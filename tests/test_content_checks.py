@@ -260,3 +260,12 @@ def test_check_for_nested_lists():
     assert con.check_for_nested_lists(subs6['heading'], {})
     assert not con.check_for_nested_lists(subs7['heading'], {})
 
+
+
+def test_a_list_of_the_same_block_is_not_a_table():
+    # `- _help: ...` twice is two blocks, not a two-row table with a "_help" column.
+    assert not con.check_for_tables([{"_help": None}, {"_help": "_table"}], {})
+    assert not con.check_for_tables(
+        [{"_dumpjson": {"path": "a.json"}}, {"_dumpjson": {"path": "b.json"}}], {}
+    )
+    assert con.check_for_tables([{"Member": "B01"}, {"Member": "B02"}], {})

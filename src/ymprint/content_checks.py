@@ -112,6 +112,9 @@ def check_for_tables(
     if not all([isinstance(elem, dict) for elem in value]):
         return False
     table_keys = [tuple([k for k in elem]) for elem in value]
+    # Keys starting with "_" are blocks (`- _help: ...` twice), not table columns.
+    if any(str(k).startswith("_") for keys in table_keys for k in keys):
+        return False
     if (
         len(set([len(elem) for elem in value])) == 1
         and len(set(table_keys)) == 1
