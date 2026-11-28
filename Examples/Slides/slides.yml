@@ -7,7 +7,7 @@
 _vars:
   title: YMPrint Slides
   author: Connor Ferster  ·  Structural Python
-  year: 2000
+  project: Riverside Pedestrian Bridge
 
 _doc:
   page-size: [1920, 1080]     # 1 pt = 1 px on a 1080p display
@@ -53,34 +53,34 @@ _doc:
 _style:
   headings:
     font: Montserrat
-    color: "#1b1446"
+    color: "#0E2238"
     ratio: minor third         # h1 = 38 × 1.2⁵ ≈ 95 pt
   body:
     font: Inter
     size: 38
-    color: "#2e2856"
+    color: "#2B3A4A"
     spacing: 1.4
     bullets:
       font: DejaVuSans
       size: 30
-      color: "#e0218a"
-      symbols: "▸▹•◦"
+      color: "#D98A1E"
+      symbols: "▪▫•◦"
       spacing: 14
       indent-bullet: 4
       indent-text: 52
   styles:
-    hero:                      # light text for the dark synthwave slides
+    hero:                      # light text for the navy slides
       body:
         size: 40
-        color: "#d9d4ff"
-        bullets: {color: "#22e4ff"}
+        color: "#C9D6E3"
+        bullets: {color: "#F2A541"}
       headings:
         color: "#ffffff"
         ratio: major third
     closing:
       body:
         size: 40
-        color: "#d9d4ff"
+        color: "#C9D6E3"
         align: center
       headings:
         color: "#ffffff"
@@ -94,28 +94,28 @@ _style:
       body:
         font: Montserrat
         size: 46
-        color: "#e0218a"
+        color: "#D98A1E"
         align: center
 
 _tablestyle:
   cell-padding: {top: 14, left: 28, right: 28, bottom: 14}
   headers:
     text: {font: Montserrat, size: 30, color: "#ffffff", bold: true}
-    row: {color: "#1b1446", lines: []}
+    row: {color: "#0E2238", lines: []}
   body:
-    text: {font: Inter, size: 30, color: "#1b1446"}
+    text: {font: Inter, size: 30, color: "#0E2238"}
     rows:
-      color: {even: "#ffffff", odd: "#eceafa"}
+      color: {even: "#ffffff", odd: "#E9EEF4"}
       lines: []
 
 
 # ---------------------------------------------------------------------------
 
-"**YMPrint** <font color='#22e4ff'>Slides</font>":
+"**YMPrint** <font color='#F2A541'>Slides</font>":
   - _slide: {layout: hero, template: hero}
   - _textstyle: hero
-  - Desktop publishing with YAML, now in 16:9.
-  - "<font size='26' color='#ff8ad8'>{{author}}</font>"
+  - Calculation reports and presentations from the same YAML.
+  - "<font size='26' color='#7FA6C9'>{{author}}</font>"
 
 A deck is just a YAML file:
   - _slide: {layout: code-right, template: content}
@@ -145,7 +145,7 @@ A deck is just a YAML file:
               caption: slides.yml — this very slide
               source: ...
 
-"<font color='#22e4ff'>01</font> Layouts & frames":
+"<font color='#F2A541'>01</font> Layouts & frames":
   - _slide: {layout: hero, template: section}
   - _textstyle: hero
   - Put anything anywhere, as long as it is a rectangle.
@@ -171,16 +171,16 @@ Layouts are named rectangles:
 Images drop into any frame:
   - _slide: {layout: figure-right, template: content}
   - _textstyle: small
-  - "Our logo, faithfully preserved at full **year {{year}}** fidelity."
+  - "Logos, site photos and sketches all go in the same way."
   - _spacer: 20
   - "An `_img` with `width_ratio: 1` fills its frame. A frame with `valign: middle` centres it."
   - _frame: figure
   - _img:
       source: ../../ymprintlogolarge.png
       width_ratio: 1.6     # small images are scaled up
-      caption: "Figure 1: Desktop publishing, circa 2000"
+      caption: "Figure 1: The YMPrint logo"
 
-"<font color='#22e4ff'>02</font> Code that runs":
+"<font color='#F2A541'>02</font> Code that runs":
   - _slide: {layout: hero, template: section}
   - _textstyle: hero
   - Python executes while the PDF renders. The results land on the slide.
@@ -231,7 +231,7 @@ Images drop into any frame:
         M = beam["w"] * x * (beam["L"] - x) / 2
         V = beam["w"] * (beam["L"] / 2 - x)
 
-        ink, magenta, cyan = "#1b1446", "#e0218a", "#0fb5d4"
+        ink, magenta, cyan = "#0E2238", "#D98A1E", "#3D74A6"
         plt.rcParams.update({"font.size": 15, "text.color": ink, "axes.labelcolor": ink,
                              "xtick.color": ink, "ytick.color": ink, "axes.edgecolor": ink})
         bmd_fig, (ax_m, ax_v) = plt.subplots(2, 1, figsize=(10, 6.8), sharex=True)
@@ -263,7 +263,7 @@ Images drop into any frame:
       fig: $bmd_fig
       scale_ratio: 1
 
-"<font color='#22e4ff'>03</font> Words, lists & tables":
+"<font color='#F2A541'>03</font> Words, lists & tables":
   - _slide: {layout: hero, template: section}
   - _textstyle: hero
   - Everything a document can do, a slide can do.
@@ -272,8 +272,8 @@ Inline markup & variables:
   - _slide: {layout: code-right, template: content}
   - _textstyle: small
   - Write **bold**, *italic* and `inline code` in plain YAML strings.
-  - "Variables interpolate anywhere: this deck honours the year {{year}}."
-  - "ReportLab markup passes through, for <font color='#e0218a'>colour</font> and <font size='44'>size</font>."
+  - "Variables interpolate anywhere: this deck is for the {{project}}."
+  - "ReportLab markup passes through, for <font color='#D98A1E'>colour</font> and <font size='44'>size</font>."
   - _spacer: 30
   - _p:
       style: callout
@@ -286,9 +286,9 @@ Inline markup & variables:
         - Write **bold**, *italic* and `inline code`
           in plain YAML strings.
         - "Variables interpolate anywhere: this deck
-          honours the year {{year}}."
+          is for the {{project}}."
         - "ReportLab markup passes through, for
-          <font color='#e0218a'>colour</font> and
+          <font color='#D98A1E'>colour</font> and
           <font size='44'>size</font>."
         - _p:
             style: callout
@@ -329,24 +329,25 @@ Tables are lists of mappings:
   - _spacer: 20
   - "Header and row colours come from `_tablestyle`."
   - _frame: code
-  - - Year: "1984"
-      Technology: PostScript
-      Role in this slide: The page description idea
-    - Year: "1993"
-      Technology: PDF 1.0
-      Role in this slide: The file you are looking at
-    - Year: "2000"
-      Technology: ReportLab & Python 2.0
-      Role in this slide: The renderer and its language
-    - Year: "2001"
-      Technology: YAML
-      Role in this slide: The source format
-    - Year: "2026"
-      Technology: YMPrint slides
-      Role in this slide: The glue
+  - - Member: B1
+      Section: W310x39
+      Span (m): "6.0"
+      Utilization: "0.82"
+    - Member: B2
+      Section: W360x45
+      Span (m): "7.5"
+      Utilization: "0.91"
+    - Member: B3
+      Section: W250x33
+      Span (m): "4.8"
+      Utilization: "0.67"
+    - Member: G1
+      Section: W460x60
+      Span (m): "9.0"
+      Utilization: "0.88"
 
-"Thank <font color='#ff2bd6'>you</font>":
+"Thank <font color='#F2A541'>you</font>":
   - _slide: {layout: closing, template: closing}
   - _textstyle: closing
-  - "<font face='DejaVuSansMono' color='#22e4ff'>$ ym convert slides.yml</font>"
-  - The technology of the year {{year}}… today!
+  - "<font face='DejaVuSansMono' color='#F2A541'>$ ym convert slides.yml</font>"
+  - One YAML file, one vector PDF.

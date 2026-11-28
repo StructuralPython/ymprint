@@ -37,8 +37,8 @@ pip install ymprint
 ## From source
 
 ```bash
-git clone https://github.com/StructuralPython/yamlreports.git
-cd yamlreports
+git clone https://github.com/StructuralPython/ymprint.git
+cd ymprint
 uv sync
 uv run ym --help
 ```

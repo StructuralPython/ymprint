@@ -1,7 +1,7 @@
 # Examples
 
 Each example below is a complete, runnable report from the
-[`Examples/`](https://github.com/StructuralPython/yamlreports/tree/main/Examples) directory.
+[`Examples/`](https://github.com/StructuralPython/ymprint/tree/main/Examples) directory.
 Every preview on this page is the **actual rendered PDF** — produced by running:
 
 ```bash
@@ -139,8 +139,10 @@ values. See [Variables](guide/variables.md).
 ## PDF backgrounds
 
 Overlay the document onto a designed PDF template and auto-populate its form fields from
-`_vars` (here: `field_a`, `field_b`, `field_c`, `field_d`). See
-[PDF backgrounds](guide/pdf-backgrounds.md).
+`_vars`. The A4 letterhead for a fictional engineering firm has a title block with four form
+fields, `project_no`, `client`, `site` and `fee_estimate`, filled from the variables of the
+same names. The letterhead is a vector PDF drawn with PyMuPDF by `make_background.py`,
+which sits next to the report. See [PDF backgrounds](guide/pdf-backgrounds.md).
 
 ```{literalinclude} ../Examples/PDF Backgrounds/report.yml
 :language: yaml
@@ -148,7 +150,7 @@ Overlay the document onto a designed PDF template and auto-populate its form fie
 
 ::::{container} ym-single-shot
 ```{image} _static/examples/pdf-backgrounds.png
-:alt: PDF backgrounds — content overlaid on a custom template with populated form fields
+:alt: PDF backgrounds — a report on a letterhead whose title block is filled from variables
 :class: ym-page-shot
 ```
 ::::
@@ -213,8 +215,9 @@ See the [Blocks reference](reference/blocks.md).
 A 1080p deck (`page-size: [1920, 1080]`) in slide mode: custom layouts and frames, a
 different PDF background for title, section, content and closing slides, and most of the
 block catalogue (code, executed Python, matplotlib, admonitions, tables) sized for a
-screen. The four backgrounds are vector PDFs drawn with ReportLab by
-`make_backgrounds.py`, which sits next to the deck. See
+screen. The four backgrounds, navy title and section slides with a drawing-sheet grid and
+light content slides, are vector PDFs drawn with ReportLab by `make_backgrounds.py`, which
+sits next to the deck. See
 [Slide presentations](guide/slides.md).
 
 ```{literalinclude} ../Examples/Slides/slides.yml
@@ -230,7 +233,7 @@ screen. The four backgrounds are vector PDFs drawn with ReportLab by
 :class: ym-page-shot
 ```
 +++
-<p class="ym-page-caption">Slide — Title slide — custom hero background</p>
+<p class="ym-page-caption">Slide — Title slide</p>
 :::
 
 :::{grid-item}
