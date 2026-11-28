@@ -40,17 +40,27 @@ Report title:
       a key/value pair. The key becomes the heading.
   - Standard content types:
     - Bullets:
-      - Bullet 1
-      - Bullet 2
+        _ul:
+          - Bullet 1
+          - Bullet 2
     - Tables:
       - Item: 12.01
         Location: Under the stairs
+      - Item: 12.02
+        Location: Kitchen
 ```
 
 ```bash
 ym convert report.yml
 # ✍️ .... 📝 ... PDF created: report.pdf
 ```
+
+::::{container} ym-single-shot
+```{image} _static/examples/index-example.png
+:alt: The example report rendered to PDF, captured from the top of page 1
+:class: ym-page-shot
+```
+::::
 
 ::::{grid} 1 1 2 2
 :gutter: 3
