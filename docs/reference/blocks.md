@@ -725,8 +725,8 @@ paragraph being misinterpreted as a bullet when it's immediately followed by a l
 (block-help)=
 ## `_help` — Help while you write
 
-Shows help over the page, in a box that is hard to miss, while you write a document in
-[`ym live`](cli.md#ym-live). Put it anywhere content goes:
+Shows help over the page while you write a document in [`ym live`](cli.md#ym-live), in a
+dark panel styled like a [Rich](https://rich.readthedocs.io) panel in a terminal. Put it anywhere content goes:
 
 ```yaml
 Beam B1:
@@ -739,12 +739,12 @@ Beam B1:
 | --- | --- |
 | nothing, or `blocks` | Every block (built in, from your application and from installed packages) and document key (`_vars`, `_data`, `_ul`, ...), with a line about each. |
 | a block or key name | Its help: what it does, the keys it takes and an example. A block from a [custom application](../guide/custom-applications.md) shows its function's docstring. A misspelt name suggests the closest ones: `Unknown block _imgg: did you mean _img?` |
-| `$var` | The variable's type and size (`dict, 3 items`) and its value, printed like Python's `pprint`. An undefined variable lists the variables that are defined at that point. |
+| `$var` | The variable's type and size (`dict, 3 items`) and its value, printed like Python's `pprint` and coloured as Rich colours a repr. An undefined variable lists the variables that are defined at that point. |
 | anything else | The value the same way. Text is rendered first, so `_help: "{{ beam.span }}"` shows the number. |
 
-The box covers the page the `_help` is on. Several `_help` blocks on one page share one
-box, in order. Help too long for the box continues on extra pages inserted after that
-page. They aren't pages of your document, so they have no background.
+The panel is drawn over the page the `_help` is on, which is dimmed behind it, and is as
+tall as its content. Several `_help` blocks on one page share one panel, in order. Help
+too long for one page continues on extra pages inserted after that page. They aren't pages of your document, so they have no background.
 
 `_help` is for writing only:
 

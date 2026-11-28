@@ -191,7 +191,7 @@ def test_long_help_continues_on_inserted_pages(tmp_path):
     pages = page_texts(tmp_path / "out.pdf")
     assert len(pages) > 2
     assert "key_0'" in pages[0]
-    assert all("HELP  (continued)" in page for page in pages[1:-1])
+    assert all("HELP (continued)" in page for page in pages[1:-1])
     assert "key_149'" in pages[-2]
     assert "Next page." in pages[-1] and "HELP" not in pages[-1]
 

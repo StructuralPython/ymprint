@@ -1,5 +1,5 @@
 """
-The `_help` block: help for a block, or a look at a value, drawn as a loud modal over
+The `_help` block: help for a block, or a look at a value, drawn as a panel over
 the page while a document is being written.
 
     - _help:            # every block and document key
@@ -21,12 +21,13 @@ import difflib
 import inspect
 import pathlib
 import pprint
+import re
 import warnings
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import Flowable, Frame, Paragraph, Preformatted
+from reportlab.platypus import Flowable, Frame, Paragraph, XPreformatted
 
 from ..content_checks import check_for_variable
 from ..errors import BlockError
@@ -43,13 +44,14 @@ LEFT_IN_WARNING = (
     "before publishing (`ym build` refuses documents that still have one)."
 )
 
-# The look: loud on purpose.
-PINK = colors.HexColor("#FF1F8E")
-DARK_PINK = colors.HexColor("#7A0A45")
-YELLOW = colors.HexColor("#FFE31D")
-PAPER = colors.HexColor("#FFF7B8")
-INK = colors.HexColor("#1B1B1B")
-SHADOW = colors.HexColor("#160F22")
+# The look: a Rich Panel in a dark terminal, in xterm-256 colours.
+BG = colors.HexColor("#1A1823")
+FG = colors.HexColor("#E4E0EA")
+DIM = colors.HexColor("#8C8799")
+BORDER = colors.HexColor("#FF5FAF")
+BORDER_DIM = colors.HexColor("#5F5A6E")
+ACCENT = colors.HexColor("#FF5FAF")
+YELLOW = colors.HexColor("#FFD75F")
 
 
 # --- the block ------------------------------------------------------------------
@@ -240,7 +242,7 @@ def value_section(title: str, value, metrics: "Metrics") -> dict:
     if isinstance(value, str):
         text = value
     else:
-        text = pprint.pformat(plain(value), width=metrics.chars, sort_dicts=False)
+        text = pprint.pformat(plain(value), width=metrics.chars - 2, sort_dicts=False)
     return {"title": title, "items": [("type", describe(value)), ("pre", text)]}
 
 
@@ -267,70 +269,135 @@ class HelpMarker(Flowable):
 
 
 class Metrics:
-    """The modal's sizes for a page, scaled from its size."""
+    """The panel's sizes for a page, scaled from its size."""
 
     def __init__(self, page_width: float, page_height: float):
         self.page_width, self.page_height = page_width, page_height
         self.size = max(8.0, min(page_width, page_height * 0.8) / 50)
         self.inset = 0.09 * min(page_width, page_height)
-        self.stripe = self.size * 0.8
-        self.header = self.size * 2.6
-        self.footer = self.size * 2.0
-        self.padding = self.size * 1.1
-        self.shadow = self.size * 0.7
-        self.mono = self.size * 0.85
-        self.box = (
-            self.inset,
-            self.inset,
-            page_width - 2 * self.inset,
-            page_height - 2 * self.inset,
-        )
-        x, y, width, height = self.box
-        self.frame = (
-            x + self.padding,
-            y + self.footer,
-            width - 2 * self.padding,
-            height - self.stripe - self.header - self.footer - self.padding * 0.5,
-        )
-        # Courier is 0.6 em wide.
-        self.chars = max(20, int(self.frame[2] / (0.6 * self.mono)))
+        # Everything is set in Courier, like a terminal: one size, one line height.
+        self.mono = self.size * 0.9
+        self.line = self.mono * 1.3
+        self.cell = self.mono * 0.6  # Courier is 0.6 em wide.
+        self.pad_x, self.pad_y = self.cell * 3, self.line * 1.5
+        self.set_box(page_height - 2 * self.inset)
+
+    def set_box(self, height: float) -> None:
+        """Sets the panel's height, centred on the page, and the frame inside it."""
+        width = self.page_width - 2 * self.inset
+        x, y = self.inset, (self.page_height - height) / 2
+        self.box = (x, y, width, height)
+        # The border runs through the middle of the outer character cells; the
+        # content keeps two cells and a line clear of it, as a Rich Panel does.
+        self.border = (x + self.cell / 2, y + self.line / 2, width - self.cell, height - self.line)
+        self.frame = (x + self.pad_x, y + self.pad_y, width - 2 * self.pad_x, height - 2 * self.pad_y)
+        self.chars = max(20, int(self.frame[2] / self.cell))
+
+    def fit(self, story: list) -> None:
+        """Shrinks the panel to the story's height, as a Rich Panel fits its content."""
+        width, room = self.frame[2], self.frame[3]
+        needed = 0.0
+        for flowable in story:
+            needed += flowable.wrap(width, room)[1]
+            needed += flowable.getSpaceBefore() + flowable.getSpaceAfter()
+            if needed > room:
+                return
+        # A little slack for the frame's own rounding.
+        self.set_box(needed + 2 * self.pad_y + self.line * 0.5)
 
 
 def _styles(m: Metrics) -> dict:
-    size = m.size
+    def style(name, font="Courier", color=FG, **extra):
+        return ParagraphStyle(
+            f"help-{name}", fontName=font, fontSize=m.mono, leading=m.line, textColor=color, **extra
+        )
+
     return {
-        "title": ParagraphStyle(
-            "help-title", fontName="Helvetica-Bold", fontSize=size * 1.3, leading=size * 1.6,
-            textColor=DARK_PINK, spaceBefore=size * 0.4, spaceAfter=size * 0.3,
-        ),
-        "text": ParagraphStyle(
-            "help-text", fontName="Helvetica", fontSize=size, leading=size * 1.35,
-            textColor=INK, spaceAfter=size * 0.3,
-        ),
-        "label": ParagraphStyle(
-            "help-label", fontName="Helvetica-Bold", fontSize=size * 0.8, leading=size * 1.2,
-            textColor=DARK_PINK, spaceBefore=size * 0.5, spaceAfter=size * 0.2,
-        ),
-        "type": ParagraphStyle(
-            "help-type", fontName="Helvetica-Oblique", fontSize=size * 0.9, leading=size * 1.3,
-            textColor=DARK_PINK, spaceAfter=size * 0.2,
-        ),
-        "key": ParagraphStyle(
-            "help-key", fontName="Helvetica", fontSize=size, leading=size * 1.3,
-            textColor=INK, leftIndent=size * 2, firstLineIndent=-size * 1.2, spaceAfter=size * 0.15,
-        ),
-        "pre": ParagraphStyle(
-            "help-pre", fontName="Courier", fontSize=m.mono, leading=m.mono * 1.25,
-            textColor=INK, leftIndent=size * 0.6, spaceBefore=size * 0.15, spaceAfter=size * 0.4,
-        ),
+        "text": style("text", spaceAfter=m.line * 0.4),
+        "label": style("label", "Courier-Bold", YELLOW, spaceBefore=m.line * 0.4),
+        "type": style("type", "Courier-Oblique", DIM, spaceAfter=m.line * 0.3),
+        "key": style("key", leftIndent=m.cell * 4, firstLineIndent=-m.cell * 2),
+        "pre": style("pre", leftIndent=m.cell * 2, spaceBefore=m.line * 0.3, spaceAfter=m.line * 0.5),
     }
+
+
+class SectionRule(Flowable):
+    """A section title as a Rich Rule: `── _img ──────────`."""
+
+    def __init__(self, title: str, m: Metrics):
+        super().__init__()
+        self.title, self.m = title, m
+
+    def wrap(self, available_width, available_height):
+        self.width = available_width
+        return available_width, self.m.line * 1.8
+
+    def draw(self):
+        m, canvas = self.m, self.canv
+        baseline = m.line * 0.5
+        middle = baseline + m.mono * 0.3
+        text = f" {self.title} "
+        start = m.cell * 2
+        end = start + canvas.stringWidth(text, "Courier-Bold", m.mono)
+        canvas.setStrokeColor(BORDER_DIM)
+        canvas.setLineWidth(max(0.5, m.size * 0.07))
+        canvas.line(0, middle, start, middle)
+        canvas.line(end, middle, self.width, middle)
+        canvas.setFillColor(ACCENT)
+        canvas.setFont("Courier-Bold", m.mono)
+        canvas.drawString(start, baseline, text)
+
+
+# Rich's repr highlighting, roughly: strings, numbers, constants and brackets.
+REPR_TOKENS = re.compile(
+    r"""(?P<str>'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")"""
+    r"""|(?P<num>(?<![\w.])-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?(?!\w))"""
+    r"""|(?P<true>\b(?:True|true)\b)|(?P<false>\b(?:False|false)\b)|(?P<none>\b(?:None|null)\b)"""
+    r"""|(?P<brace>[{}\[\]()])"""
+)
+REPR_FONTS = {
+    "str": ("Courier", "#87D787"),
+    "num": ("Courier-Bold", "#5FD7FF"),
+    "true": ("Courier-Oblique", "#87FF87"),
+    "false": ("Courier-Oblique", "#FF5F5F"),
+    "none": ("Courier-Oblique", "#D787FF"),
+    "brace": ("Courier-Bold", None),
+}
+
+
+def highlight(text: str, chars: int) -> str:
+    """'text' as XPreformatted markup, highlighted and hard-wrapped at 'chars'."""
+    lines = []
+    for line in text.split("\n"):
+        spans, at = [], 0
+        for match in REPR_TOKENS.finditer(line):
+            spans.append((line[at:match.start()], None))
+            spans.append((match.group(), match.lastgroup))
+            at = match.end()
+        spans.append((line[at:], None))
+        out, column = [], 0
+        for piece, kind in spans:
+            while piece:
+                if column == chars:
+                    out.append("\n")
+                    column = 0
+                chunk, piece = piece[: chars - column], piece[chars - column :]
+                column += len(chunk)
+                if kind is None:
+                    out.append(escape(chunk))
+                else:
+                    font, color = REPR_FONTS[kind]
+                    color = f' color="{color}"' if color else ""
+                    out.append(f'<font name="{font}"{color}>{escape(chunk)}</font>')
+        lines.append("".join(out))
+    return "\n".join(lines)
 
 
 def _flowables(sections: list[dict], m: Metrics) -> list:
     styles = _styles(m)
     story = []
     for section in sections:
-        story.append(Paragraph(escape(section["title"]), styles["title"]))
+        story.append(SectionRule(section["title"], m))
         for item in section["items"]:
             kind = item[0]
             if kind == "text":
@@ -338,67 +405,45 @@ def _flowables(sections: list[dict], m: Metrics) -> list:
             elif kind == "type":
                 story.append(Paragraph(escape(item[1]), styles["type"]))
             elif kind == "label":
-                story.append(Paragraph(escape(item[1]).upper(), styles["label"]))
+                story.append(Paragraph(escape(item[1]), styles["label"]))
             elif kind == "key":
                 name, meaning = escape(item[1]), escape(item[2])
-                story.append(Paragraph(f'<font name="Courier-Bold" color="#7A0A45">{name}</font>&nbsp;&nbsp;&nbsp;{meaning}', styles["key"]))
+                story.append(Paragraph(
+                    f'<font name="Courier-Bold" color="#5FD7FF">{name}</font>&nbsp;&nbsp;{meaning}',
+                    styles["key"],
+                ))
             elif kind == "pre":
-                story.append(Preformatted(item[1], styles["pre"], maxLineLength=m.chars))
+                width = m.chars - 2  # less the indent
+                story.append(XPreformatted(highlight(item[1], width), styles["pre"]))
     return story
 
 
 def _draw_modal(canvas, m: Metrics, continued: bool) -> None:
     x, y, width, height = m.box
     canvas.saveState()
-    # Dim the page under the modal.
+    # Dim the page, then the panel: a terminal-dark box with a rounded border.
     canvas.setFillColor(colors.Color(0, 0, 0, alpha=0.45))
     canvas.rect(0, 0, m.page_width, m.page_height, stroke=0, fill=1)
-    # A hard shadow, then the box.
-    canvas.setFillColor(SHADOW)
-    canvas.rect(x + m.shadow, y - m.shadow, width, height, stroke=0, fill=1)
-    canvas.setFillColor(PAPER)
-    canvas.rect(x, y, width, height, stroke=0, fill=1)
-    # Hazard stripes along the top.
-    top = y + height
-    canvas.setFillColor(YELLOW)
-    canvas.rect(x, top - m.stripe, width, m.stripe, stroke=0, fill=1)
-    path = canvas.beginPath()
-    path.rect(x, top - m.stripe, width, m.stripe)
-    canvas.clipPath(path, stroke=0, fill=0)
-    canvas.setFillColor(INK)
-    step = m.stripe * 1.6
-    offset = x - m.stripe
-    while offset < x + width:
-        stripe = canvas.beginPath()
-        stripe.moveTo(offset, top - m.stripe)
-        stripe.lineTo(offset + step / 2, top - m.stripe)
-        stripe.lineTo(offset + step / 2 + m.stripe, top)
-        stripe.lineTo(offset + m.stripe, top)
-        stripe.close()
-        canvas.drawPath(stripe, stroke=0, fill=1)
-        offset += step
+    canvas.setFillColor(BG)
+    canvas.roundRect(x, y, width, height, m.cell, stroke=0, fill=1)
+    bx, by, bw, bh = m.border
+    canvas.setStrokeColor(BORDER)
+    canvas.setLineWidth(max(0.75, m.size * 0.1))
+    canvas.roundRect(bx, by, bw, bh, m.cell * 1.2, stroke=1, fill=0)
+    # The title and subtitle sit in the border, centred, with a space either side.
+    _border_text(canvas, m, by + bh, " HELP (continued) " if continued else " HELP ", "Courier-Bold", ACCENT)
+    _border_text(canvas, m, by, " remove before ym build ", "Courier-Oblique", DIM)
     canvas.restoreState()
 
-    canvas.saveState()
-    # The header bar and its title.
-    header_y = top - m.stripe - m.header
-    canvas.setFillColor(PINK)
-    canvas.rect(x, header_y, width, m.header, stroke=0, fill=1)
-    canvas.setFillColor(colors.white)
-    canvas.setFont("Helvetica-Bold", m.size * 1.5)
-    canvas.drawString(x + m.padding, header_y + m.header * 0.32, "HELP" + ("  (continued)" if continued else ""))
-    # The footer note.
-    canvas.setFillColor(DARK_PINK)
-    canvas.setFont("Helvetica-Oblique", m.size * 0.75)
-    canvas.drawString(
-        x + m.padding, y + m.footer * 0.4,
-        "_help is for writing only: ym build refuses documents that still have one.",
-    )
-    # A thick border over it all.
-    canvas.setStrokeColor(PINK)
-    canvas.setLineWidth(m.size * 0.35)
-    canvas.rect(x, y, width, height, stroke=1, fill=0)
-    canvas.restoreState()
+
+def _border_text(canvas, m: Metrics, line_y: float, text: str, font: str, color) -> None:
+    text_width = canvas.stringWidth(text, font, m.mono)
+    left = m.page_width / 2 - text_width / 2
+    canvas.setFillColor(BG)
+    canvas.rect(left, line_y - m.line / 2, text_width, m.line, stroke=0, fill=1)
+    canvas.setFillColor(color)
+    canvas.setFont(font, m.mono)
+    canvas.drawString(left, line_y - m.mono * 0.3, text)
 
 
 def _fill(frame: Frame, story: list, canvas, note_style: ParagraphStyle) -> None:
@@ -435,8 +480,11 @@ def draw_help_pages(canvas) -> None:
     m = Metrics(page_width, page_height)
     story = _flowables(sections, m)
     note_style = _styles(m)["text"]
+    full_height = m.box[3]
     continued = False
     while True:
+        m.set_box(full_height)
+        m.fit(story)
         _draw_modal(canvas, m, continued)
         frame = Frame(*m.frame, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
         _fill(frame, story, canvas, note_style)

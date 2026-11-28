@@ -103,7 +103,7 @@ ym live report.yml
 ```
 
 **Help while you write.** Put [`_help`](blocks.md#block-help) in the document (`_help:
-_table`, `_help: $beam`) and the next render shows the help, or the value, in a box over
+_table`, `_help: $beam`) and the next render shows the help, or the value, in a panel over
 that page. Remove it when you're done: `ym build` refuses documents that still have one.
 
 ```text
