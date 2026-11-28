@@ -35,6 +35,7 @@ The build runs:
 - every document with a [`_render`](parameterized-documents.md) entry, rendered as that
   entry says (once per parameter set, to its `output`).
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 # project.ymprint.yml
 _data:

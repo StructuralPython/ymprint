@@ -6,6 +6,7 @@ effect, it **declares** what it produces, and YMPrint writes it.
 
 ## Declaring exports
 
+<!-- snippet: vars=beam -->
 ```yaml
 # 5-validation/beams/calc.yml
 _export:
@@ -19,6 +20,12 @@ Beam design – {{ member_name }}:
       ...
 ```
 
+```{image} /_static/snippets/guide-document-exports-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 459px
+```
+
 Exports are evaluated **after** the document's content is built, so every `_py` and `_hc`
 block has run. A `$var` exports the object itself; any other string is a Jinja template
 (its result is text). Mappings and lists can nest. A missing variable is an authoring error
@@ -27,6 +34,7 @@ that names the document and its parameter set.
 A `$var.part.part` path exports part of a variable, as the object itself rather than text.
 Each part is a mapping key, a list index, or else an attribute (not one starting with `_`):
 
+<!-- snippet: skip only _export; it draws nothing -->
 ```yaml
 _export:
   model: $b1.model                 # an object inside a mapping
@@ -47,6 +55,7 @@ source; they never see a path. A producer can also be a Python script, which cal
 `publish()` instead of declaring `_export`; see
 [Produced data — `from:`](#produced-data) for the two side by side.
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 # project.ymprint.yml
 _data:
@@ -64,8 +73,15 @@ _render:
 ```yaml
 # 5-validation/utilizations.yml
 Utilizations:
-  - _py: |
-      dcr = {m: loads[m]["Vf"] / capacities[m]["Vr"] for m in capacities}
+  - _py:
+      source: |
+        dcr = {m: loads[m]["Vf"] / capacities[m]["Vr"] for m in capacities}
+```
+
+```{image} /_static/snippets/guide-document-exports-4.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 557px
 ```
 
 - A document rendered [once per parameter set](parameterized-documents.md) produces one
@@ -89,6 +105,7 @@ removed rather than left stale, so consumers fail loudly instead of reading old 
 
 A source with one producer can give a `path`, to put the file somewhere visible:
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 _data:
   beam_capacities:
@@ -100,6 +117,7 @@ _data:
 
 Produced data is stored under `<project root>/build`. Change it in the project config:
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 _build:
   dir: _build

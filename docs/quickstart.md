@@ -30,6 +30,12 @@ Site inspection report:
         Location: Kitchen
 ```
 
+```{image} /_static/snippets/quickstart-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 680px
+```
+
 A few things are happening here:
 
 - `Site inspection report:` is the **document heading** (an `<h1>`).
@@ -89,6 +95,12 @@ Site inspection report:
     Everything below inherits the styles above.
 ```
 
+```{image} /_static/snippets/quickstart-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 344px
+```
+
 Configuration can live inline (as above) or in a shared project config file so several
 documents look alike. See [Configuration](guide/configuration.md).
 
@@ -106,6 +118,12 @@ Report:
       width_ratio: 0.5
   - _info: Remember to file this report by end of week.
   - _pagebreak:
+```
+
+```{image} /_static/snippets/quickstart-3.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 572px
 ```
 
 The full catalogue is in the [Blocks reference](reference/blocks.md).

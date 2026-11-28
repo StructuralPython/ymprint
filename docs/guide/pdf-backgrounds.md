@@ -24,6 +24,12 @@ Custom styling with PDF backgrounds:
     can carry your letterhead, borders, watermarks, and form fields.
 ```
 
+```{image} /_static/snippets/guide-pdf-backgrounds-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 794px
+```
+
 `relative-to` may be `source` (resolve the path against the report file), `config`
 (against the project config directory) or `cwd` (against the directory `ym` runs in).
 Without `relative-to`, the path resolves against the file that declares the background: the
@@ -68,6 +74,12 @@ Auto-populated PDF form fields from variables:
   - >
     The form fields named project_no, client, site and fee_estimate in
     background.pdf are filled from the variables above and then flattened.
+```
+
+```{image} /_static/snippets/guide-pdf-backgrounds-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 794px
 ```
 
 This lets you build documents with dynamic headers — reference numbers, addresses,

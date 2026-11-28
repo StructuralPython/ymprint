@@ -14,6 +14,12 @@ Beam B01:
   - "Governing moment: {{ b1.M_f }}"
 ```
 
+```{image} /_static/snippets/guide-partials-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 636px
+```
+
 ## Writing a partial
 
 A partial is an ordinary YAML content file. It may start with two kinds of front matter:
@@ -21,6 +27,7 @@ A partial is an ordinary YAML content file. It may start with two kinds of front
 - `_data`: files the partial uses, with paths **relative to the partial**.
 - `_vars`: defaults for its parameters.
 
+<!-- snippet: skip a partial; the documents that include it show its output -->
 ```yaml
 # ~/eng-lib/partials/beam_check.yml
 _data:
@@ -53,6 +60,7 @@ belong to whole documents. Its `_data` can't declare produced data (`from:`).
 As with [`_hc` `path`](#block-hc), a document names a partial rather than giving its
 path. Declare it once in the project config:
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 # project.ymprint.yml
 _data:
@@ -105,6 +113,12 @@ Beam B02:
 Summary: "B01: {{ b1.M_f }}, B02: {{ b2.M_f }}"
 ```
 
+```{image} /_static/snippets/guide-partials-4.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 636px
+```
+
 The copy is shallow. A partial that changes an object it got from the document (for
 example by appending to a list) changes the document's object too. To give a partial a
 value, pass it in `with`.
@@ -119,6 +133,12 @@ Its first heading becomes a sub-heading of the heading that holds the `_include`
 Calculations:          # h1
   - Beam B01:          # h2
     - _include: beam_check   # a heading in the partial is h3
+```
+
+```{image} /_static/snippets/guide-partials-5.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 636px
 ```
 
 So the same partial fits at any depth. See [Heading levels](#heading-levels). Heading

@@ -1,0 +1,13 @@
+_data:
+  calc: beam_check.py
+_vars:
+  span: 6.0
+  w: 12.5
+  caption: Bending moment diagram
+_content:
+  - _hc:
+      path: calc
+  - _matplotfig:
+      fig: $fig
+      caption: "{{ caption }}"
+      scale_ratio: 0.6

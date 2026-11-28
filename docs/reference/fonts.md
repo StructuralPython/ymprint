@@ -6,12 +6,19 @@ machine — no system font installation required. Reference a family by name in
 
 ## Using a font
 
+<!-- snippet: after=sample-body.yml -->
 ```yaml
 _style:
   body:
     font: NotoSans
   headings:
     font: AppleGaramond
+```
+
+```{image} /_static/snippets/reference-fonts-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 629px
 ```
 
 The name is the family name (case-sensitive). Each bundled family ships with regular, bold,
@@ -41,12 +48,19 @@ correctly.
 The built-in defaults also use the standard PDF core fonts (Helvetica, Times, and Courier), which are
 always available. You can name them directly:
 
+<!-- snippet: after=sample-body.yml -->
 ```yaml
 _style:
   body:
     font: Helvetica
   headings:
     font: Times 
+```
+
+```{image} /_static/snippets/reference-fonts-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 633px
 ```
 
 The standard fonts cover Western European characters only. Bullet symbols are drawn in

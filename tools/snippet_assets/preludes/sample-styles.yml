@@ -1,0 +1,6 @@
+Beam B1:
+  - Body text in the default family. Beam B1 is a W310x39 spanning 6.0 m.
+  - _textstyle: fine-print
+  - Fine print, from the fine-print family. Values are approximate.
+  - _textstyle: callout
+  - A callout, from the callout family.

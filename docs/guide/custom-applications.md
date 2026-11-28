@@ -61,6 +61,7 @@ calcsheet convert beam-B1.yml
 calcsheet live beam-B1.yml
 ```
 
+<!-- snippet: skip needs the custom application on this page (its _beam block and project variables) -->
 ```yaml
 # beam-B1.yml
 "{{project.name}} ({{project.number}})":

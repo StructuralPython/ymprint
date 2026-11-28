@@ -13,7 +13,7 @@
   }
 
   ready(function () {
-    var shots = document.querySelectorAll("img.ym-page-shot");
+    var shots = document.querySelectorAll("img.ym-page-shot, img.ym-snippet-shot");
     if (!shots.length) return;
 
     // Build the overlay once and reuse it.

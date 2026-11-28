@@ -55,6 +55,12 @@ Customizing your document:
     Everything below inherits the styles above.
 ```
 
+```{image} /_static/snippets/guide-configuration-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 368px
+```
+
 ## Project configuration
 
 To make several documents share a look, place a config file named `*.ymprint.yml` in a
@@ -81,6 +87,7 @@ Controls the page itself. Page size and orientation are document-wide; margins a
 backgrounds are set per **named page template**. Declare one or more templates under
 `templates` — the **first one listed is the template your document starts on**.
 
+<!-- snippet: after=@guide-configuration-4 -->
 ```yaml
 _doc:
   page-size: a4          # a4, letter, etc., or [width, height] in points (document-wide)
@@ -104,6 +111,12 @@ _doc:
       background: null
 ```
 
+```{image} /_static/snippets/guide-configuration-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 794px
+```
+
 | Key | Meaning |
 | --- | --- |
 | `page-size` | Named page size, e.g. `a4`, `letter`, or an explicit `[width, height]` in points, e.g. `[960, 540]`. Document-wide. |
@@ -118,9 +131,16 @@ _doc:
 Pass `page-size` a `[width, height]` list (in points, 72 pt = 1 inch) for any page
 size or screen format:
 
+<!-- snippet: after=sample-body.yml -->
 ```yaml
 _doc:
   page-size: [960, 540]   # 16:9, 13.33 × 7.5 in (the PowerPoint widescreen size)
+```
+
+```{image} /_static/snippets/guide-configuration-3.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 901px
 ```
 
 Because sizes are in points, `[1920, 1080]` is a 26.7 × 15 in page. PDF viewers scale
@@ -137,6 +157,7 @@ Within your report content, switch templates with two blocks:
 - `_nextpagetemplate: <name-or-index>` — arm the template to switch to at the **next** page
   break, without inserting a break itself.
 
+<!-- snippet: before=@guide-configuration-2 -->
 ```yaml
 Report:
   - The cover page uses the "cover" template.
@@ -146,6 +167,12 @@ Report:
   - _pagebreak:            # the break applies the armed template
 ```
 
+```{image} /_static/snippets/guide-configuration-4.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 794px
+```
+
 (cfg-style)=
 ## Text styles — `_style`
 
@@ -153,6 +180,7 @@ Controls body and heading typography. Alongside the default `body` and `headings
 `_style` can define **named text styles** under `styles` — alternate families you switch
 between within the document with the [`_textstyle`](#style-switching) block.
 
+<!-- snippet: after=sample-styles.yml -->
 ```yaml
 _style:
   headings:
@@ -185,6 +213,12 @@ _style:
         align: center
       headings:
         ratio: major third
+```
+
+```{image} /_static/snippets/guide-configuration-5.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 450px
 ```
 
 ### Headings
@@ -225,6 +259,7 @@ inherited by named styles like any other field.
 | `size` | 0.9 × `body.size` | Code text size in points. |
 | `spacing` | `1.55` | Line spacing, as a multiple of `size`. |
 
+<!-- snippet: after=sample-code.yml -->
 ```yaml
 _style:
   code: {size: 9}
@@ -232,6 +267,12 @@ _style:
     dark-slide:
       body: {color: "#f3effa"}
       code: {theme: dark, size: 24}
+```
+
+```{image} /_static/snippets/guide-configuration-6.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 558px
 ```
 
 Like `body` and `headings`, `code` is inherited by named styles, so after
@@ -246,6 +287,7 @@ override** of the default family — you specify only what differs, and every un
 (fonts, colours, bullets, alignment …) is inherited from `body`/`headings`. This mirrors the
 inherit-from-defaults behaviour of the config system itself.
 
+<!-- snippet: after=sample-styles.yml -->
 ```yaml
 _style:
   body:     { font: NotoSans, size: 10, color: black, spacing: 1.7 }
@@ -261,6 +303,12 @@ _style:
         align: center
       headings:
         ratio: major third
+```
+
+```{image} /_static/snippets/guide-configuration-7.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 471px
 ```
 
 Switching to a named style swaps the **whole family** — body paragraphs, bullet lists,
@@ -285,6 +333,7 @@ There is no need to switch back manually unless you want to change style *within
 section. (This differs from page templates, which persist across sections until you switch
 them again.)
 
+<!-- snippet: before=@guide-configuration-7 -->
 ```yaml
 Legal disclaimer:
   - _textstyle: fine-print     # applies from here down in THIS section
@@ -298,6 +347,12 @@ Next section:
   - Body style again — the disclaimer's scope ended with its list.
 ```
 
+```{image} /_static/snippets/guide-configuration-8.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 409px
+```
+
 :::{note}
 Named styles apply to **paragraphs, headings, and bullet/numbered lists**. Other blocks
 (admonitions, quotes, code, images, tables) keep their own styling regardless of the active
@@ -309,6 +364,7 @@ text style.
 
 Controls how tables (lists of mappings) are drawn.
 
+<!-- snippet: after=sample-table.yml -->
 ```yaml
 _tablestyle:
   cell-padding:
@@ -340,6 +396,12 @@ _tablestyle:
         - above
 ```
 
+```{image} /_static/snippets/guide-configuration-9.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 466px
+```
+
 | Section | Meaning |
 | --- | --- |
 | `cell-padding` | Inner padding of every cell, in points. |
@@ -369,4 +431,10 @@ Custom styling with PDF backgrounds:
   - >
     Only the background, body size, and heading ratio are overridden. Margins,
     colours, bullet styles, and table styling all come from the defaults.
+```
+
+```{image} /_static/snippets/guide-configuration-10.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 600px
 ```

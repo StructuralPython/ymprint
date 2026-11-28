@@ -26,6 +26,12 @@ What you just saw:
   - The ideas are over 60 years old
 ```
 
+```{image} /_static/snippets/guide-slides-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 640px
+```
+
 Each top-level heading is the slide's title and its content fills the slide. Nested
 headings stay on their slide.
 
@@ -42,6 +48,7 @@ along. See [Custom page sizes](configuration.md#custom-page-sizes).
 A **layout** is a named set of **frames**, which are rectangles on the slide. Pick a slide's layout
 with `_slide` as its **first** item, then send content to a frame with `_frame`:
 
+<!-- snippet: before=slides-front.yml -->
 ```yaml
 Here is what people were doing in 1966:
   - _slide: two-column
@@ -51,6 +58,12 @@ Here is what people were doing in 1966:
   - _img:
       source: bbc_1966.png
       caption: BBC, 1966
+```
+
+```{image} /_static/snippets/guide-slides-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 640px
 ```
 
 - Content before any `_frame` goes to the layout's first frame other than `title`.
@@ -77,6 +90,7 @@ Here is what people were doing in 1966:
 Define your own layouts under `_doc.layouts`. A layout with the same name as a built-in
 one replaces it.
 
+<!-- snippet: after=slide-image-right.yml -->
 ```yaml
 _doc:
   page-size: [960, 540]
@@ -89,6 +103,12 @@ _doc:
         box: [0.6, 0.25, 0.4, 0.75]
         valign: middle
         overflow: shrink
+```
+
+```{image} /_static/snippets/guide-slides-3.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 640px
 ```
 
 Each frame is `[x, y, width, height]`, measured from the **top-left** corner of the page
@@ -112,12 +132,19 @@ can share them. Layouts defined in the document are added to those from config f
 
 `_slide` must be the first item of a slide. Give it a layout name, or a mapping:
 
+<!-- snippet: before=slides-front.yml -->
 ```yaml
 Thank you:
   - _slide:
       layout: title
       template: closing     # a page template from _doc.templates
   - Questions?
+```
+
+```{image} /_static/snippets/guide-slides-4.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 640px
 ```
 
 | Setting | Meaning |
@@ -132,11 +159,18 @@ cover (for example one of several cover designs in a shared config).
 
 A `_textstyle` among a slide's leading items restyles the whole slide, title included:
 
+<!-- snippet: before=slides-front.yml after=slide-fine-print.yml -->
 ```yaml
 Fine print:
   - _textstyle: fine-print
   - _slide: two-column
   - ...
+```
+
+```{image} /_static/snippets/guide-slides-5.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 640px
 ```
 
 ## Things to know
