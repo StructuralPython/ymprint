@@ -4,6 +4,7 @@ from PIL import Image as PillowImg
 from reportlab.platypus import Image, Table, Paragraph
 from . import content_box
 from . import blockstyles
+from ..content_converters import render_template
 from ..errors import BlockError
 
 
@@ -96,6 +97,8 @@ def convert_image_block(block_key: str, block_value: dict, context: dict) -> lis
     caption_textstyle = blockstyles.get_text_styles(blockstyles.block_scale(context)).get('image_caption')
     # Caption is optional: when absent/empty, no caption row is rendered.
     caption = value.get('caption')
+    if caption:
+        caption = render_template(str(caption), context["vars"])
     img_width, img_height = get_photo_size(image_path)
     aspect = img_height / img_width
     available_width = content_box(context)['width']

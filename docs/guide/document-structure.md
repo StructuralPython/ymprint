@@ -15,6 +15,12 @@ Report title:
   - Second paragraph under the heading.
 ```
 
+```{image} /_static/snippets/guide-document-structure-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 256px
+```
+
 Because a YAML key can only have **one** value, anything with more than a single piece of
 content underneath a heading must be written as a **list**. A list is a **sequence of
 content items rendered in order**: a string becomes a paragraph, a mapping becomes a
@@ -36,6 +42,12 @@ Report title:
       its value the content beneath it.
 ```
 
+```{image} /_static/snippets/guide-document-structure-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 586px
+```
+
 ### Heading → paragraph (repeated)
 
 If you only ever have one paragraph per heading, you can skip the list and use a plain
@@ -46,6 +58,12 @@ Introduction: >
   A single paragraph under the "Introduction" heading.
 Scope: >
   A single paragraph under the "Scope" heading.
+```
+
+```{image} /_static/snippets/guide-document-structure-3.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 342px
 ```
 
 (heading-levels)=
@@ -62,10 +80,22 @@ Report:
     - Details: text
 ```
 
+```{image} /_static/snippets/guide-document-structure-4.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 154px
+```
+
 ```yaml
 Report:
   Scope:
     Details: text
+```
+
+```{image} /_static/snippets/guide-document-structure-5.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 154px
 ```
 
 Text styles define six heading levels. A heading nested more deeply renders in the
@@ -91,6 +121,12 @@ Notes:
     This is a second paragraph.
 ```
 
+```{image} /_static/snippets/guide-document-structure-6.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 620px
+```
+
 :::{tip}
 Inline markdown is supported inside text — see [Inline formatting](#inline-formatting)
 below.
@@ -108,6 +144,12 @@ Standard content types:
     - Bullet 1
     - Bullet 2
     - Bullet 3
+```
+
+```{image} /_static/snippets/guide-document-structure-7.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 447px
 ```
 
 :::{note}
@@ -132,6 +174,12 @@ _ul:
   - Bullet 3
 ```
 
+```{image} /_static/snippets/guide-document-structure-8.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 179px
+```
+
 Two other spellings give the same result: a nested list as its own item
 (`- - Sub-bullet A`), or the parent bullet written as a key (`- Bullet 2:`) with the
 sub-bullets beneath it. The same forms work in `_ol`.
@@ -148,6 +196,12 @@ _ul:
   - Third
 ```
 
+```{image} /_static/snippets/guide-document-structure-9.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 77px
+```
+
 ## Ordered lists — `_ol`
 
 Wrap the items in an `_ol` block. Numbering is automatic by position, and nesting a list
@@ -160,6 +214,12 @@ Ordered list:
     - Second item
     - - Nested first
       - Nested second
+```
+
+```{image} /_static/snippets/guide-document-structure-10.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 240px
 ```
 
 ## Tables
@@ -182,6 +242,12 @@ Tables:
     Location: This table
 ```
 
+```{image} /_static/snippets/guide-document-structure-11.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 696px
+```
+
 Table appearance (padding, header style, row banding, rule lines) is controlled by
 `_tablestyle`. See [Configuration → Table styles](#cfg-tablestyle).
 
@@ -192,6 +258,7 @@ Data computed in a `_py` block, or read from a [`_data`](data-sources.md) source
 a table when you use it as content with `$name`. It must be a list of mappings: one per row,
 with the keys as the column headers.
 
+<!-- snippet: vars=beam -->
 ```yaml
 Utilization summary:
   - _py:
@@ -199,6 +266,12 @@ Utilization summary:
       source: |
         rows = [{"Member": k, "DCR": v["DCR"]} for k, v in utilizations.items()]
   - $rows
+```
+
+```{image} /_static/snippets/guide-document-structure-12.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 419px
 ```
 
 The cells are shown as they are (`str(value)`), not run through Jinja, so a computed value
@@ -225,6 +298,12 @@ Notes:
     always wins over *project* config.
 ```
 
+```{image} /_static/snippets/guide-document-structure-13.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 607px
+```
+
 ## Configuration and blocks
 
 Two kinds of underscore-prefixed keys change the default behaviour:
@@ -245,6 +324,12 @@ Report:
     _img:          # a block
       source: photo.png
       caption: "Figure 1"
+```
+
+```{image} /_static/snippets/guide-document-structure-14.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 640px
 ```
 
 ## A complete example
@@ -269,4 +354,10 @@ Report title:
         Location: Under the stairs
       - Item Number: 12.02
         Location: Kitchen
+```
+
+```{image} /_static/snippets/guide-document-structure-15.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 494px
 ```

@@ -1,0 +1,5 @@
+Image on the right:
+  - _slide: image-right
+  - Text goes in the first frame of the layout, on the left.
+  - _frame: image
+  - _img: {source: photo.png}

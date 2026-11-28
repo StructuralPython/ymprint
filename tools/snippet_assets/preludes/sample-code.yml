@@ -1,0 +1,8 @@
+Code:
+  - _code:
+      source: |
+        M_f = w_f * L**2 / 8
+  - _textstyle: dark-slide
+  - _code:
+      source: |
+        M_f = w_f * L**2 / 8

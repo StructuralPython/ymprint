@@ -1,0 +1,8 @@
+Beam B1:
+  - >
+    Beam B1 is a simply supported W310x39 spanning 6.0 m between grid lines A and B.
+    It carries a dead load of 3.0 kN/m and a live load of 4.5 kN/m.
+  - Loads:
+      _ul:
+        - Dead load, 3.0 kN/m
+        - Live load, 4.5 kN/m

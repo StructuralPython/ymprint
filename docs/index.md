@@ -30,6 +30,7 @@ YMPrint is built upon the incredible ReportLab library.
 
 ## An example report
 
+<!-- snippet: skip has its own picture below -->
 ```yaml
 Report title:
   - >

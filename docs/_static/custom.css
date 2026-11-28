@@ -140,3 +140,15 @@ body.ym-lightbox-open {
     max-width: 100%;
   }
 }
+
+/* The rendered output under a YAML snippet (made by tools/doc_snippets.py) */
+img.ym-snippet-shot {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: -0.4rem 0 1.6rem !important;
+  border: 1px solid var(--sy-c-border, #d0d7de);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}

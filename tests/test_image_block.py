@@ -77,3 +77,20 @@ def test_relative_image_resolves_against_base_dir(tmp_path):
 
 def test_base_dir_defaults_to_source_directory(ctx):
     assert ctx["base_dir"] == REPO_ROOT
+
+
+def test_caption_renders_variables(ctx):
+    ctx["vars"]["figure_no"] = 3
+    flowables = convert_blocks("_img", {"source": str(IMAGE), "caption": "Figure {{ figure_no }}"}, ctx)
+    assert _rows(flowables)[1][0].text == "Figure 3"
+
+
+def test_matplotfig_caption_renders_variables(ctx):
+    matplotlib = pytest.importorskip("matplotlib")
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, _ = plt.subplots(figsize=(2, 1))
+    ctx["vars"]["caption"] = "Moment diagram"
+    flowables = convert_blocks("_matplotfig", {"fig": fig, "caption": "{{ caption }}"}, ctx)
+    assert _rows(flowables)[1][0].text == "Moment diagram"

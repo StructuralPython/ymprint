@@ -25,6 +25,7 @@ value (`n='3'`) to keep it as text. Repeat `--var` for several variables.
 
 ## Declaring the renders — `_render`
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 # project.ymprint.yml
 _data:
@@ -45,6 +46,12 @@ Beam design – {{ member_name }}:
       Z_x = sections[design[member_name]["section"]]["Zx"]
 ```
 
+```{image} /_static/snippets/guide-parameterized-documents-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 445px
+```
+
 `ym convert 5-validation/beams/calc.yml` now renders one PDF per beam in `design.yml`.
 Adding `B05` to `design.yml` produces `B05.pdf`, and no other file changes.
 
@@ -58,6 +65,7 @@ Adding `B05` to `design.yml` produces `B05.pdf`, and no other file changes.
 The keys of `_render` are document paths, relative to the config file. An entry without
 `for_each` just sets where that document's PDF goes:
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 _render:
   6-documentation/report.yml:
@@ -66,10 +74,12 @@ _render:
 
 Several variables per render: give mappings, or tuples with `as`.
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 for_each: "[{'member_name': k, 'group': v['group']} for k, v in design.items()]"
 ```
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 for_each: "[(k, v['group']) for k, v in design.items()]"
 as: [member_name, group]

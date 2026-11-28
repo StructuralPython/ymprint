@@ -12,6 +12,7 @@ document with no project config above it is its own root: its directory is used.
 
 ## Declaring data sources
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 # project.ymprint.yml  (at the project root)
 _data:
@@ -35,10 +36,17 @@ Beam B01:
       Z_x = sections[design["B01"]["section"]]["Zx"]
 ```
 
+```{image} /_static/snippets/guide-data-sources-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 399px
+```
+
 Renaming the `4-design/` folder means editing one line in the project config.
 
 ### Long form
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 _data:
   frame:
@@ -57,6 +65,7 @@ _data:
 A document can declare its own `_data` in its front matter. Its entries are added to the
 project's, and replace a project entry of the same name.
 
+<!-- snippet: skip a _data declaration; it draws nothing -->
 ```yaml
 _data:
   local_loads: loads.yml      # relative to this document
@@ -93,6 +102,7 @@ differs is how the producer hands its values over:
 - A **script** calls `publish(name, value)` from `ymprint.project`. The script writes the
   file itself, when that line runs.
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 # project.ymprint.yml
 _data:
@@ -135,6 +145,7 @@ that name, nothing is written, and documents that read the source fail with
 One script can produce several sources. Name it in each entry's `from:` and call `publish`
 once for each:
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 _data:
   forces:    {from: analysis/frame.py}
@@ -148,6 +159,7 @@ publish("reactions", {m: v["w"] * v["L"] / 2 for m, v in loads.items()})
 
 ### A document as producer
 
+<!-- snippet: vars=beam -->
 ```yaml
 # calcs/beams.yml
 _export:
@@ -158,6 +170,12 @@ Beam capacities:
   - _hc: |
       Mr_B01 = phi * Z_x * f_y
       ...
+```
+
+```{image} /_static/snippets/guide-data-sources-7.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 413px
 ```
 
 The document never names `capacities`. It declares what it produces, and every `_data`
@@ -185,6 +203,7 @@ not by `ym live`, `--var` or `--only` renders. A document named in `from:` witho
 `from:` can list several producers, documents and scripts mixed. Each producer's output is
 stored separately, and readers see the **union** of their mappings:
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 _data:
   capacities:
@@ -193,8 +212,15 @@ _data:
       - analysis/joists.py          # publish("capacities", {"J01": ...})
 ```
 
+<!-- snippet: wrap -->
 ```yaml
 - "Joist J01: Mr = {{ capacities.J01.Mr }}, beam B01: Mr = {{ capacities.B01.Mr }}"
+```
+
+```{image} /_static/snippets/guide-data-sources-9.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 288px
 ```
 
 Each producer must produce a mapping, and no two producers may give the same key: every
@@ -208,6 +234,7 @@ value has exactly one author. A source with several producers can't have a `path
 | no `path` | `build/.ym/exports/<source name>/<producer>.json` |
 | a `path` (one producer only) | that path, e.g. to keep the file somewhere visible |
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 _data:
   forces:
@@ -277,10 +304,18 @@ that needs project paths uses the reserved variable `ym`:
 | `ym.path(name)` | The resolved path of data source `name`, for code that does its own I/O (not for a source with several producers) |
 | `ym.params` | The current parameter set, for documents rendered once per parameter set |
 
+<!-- snippet: wrap -->
 ```yaml
-- _py: |
-    import pandas as pd
-    loads = pd.read_csv(ym.path("load_schedule"))
+- _py:
+    source: |
+      import pandas as pd
+      loads = pd.read_csv(ym.path("load_schedule"))
+```
+
+```{image} /_static/snippets/guide-data-sources-11.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 486px
 ```
 
 ## Calculations in `.py` files
@@ -288,6 +323,7 @@ that needs project paths uses the reserved variable `ym`:
 A `_data` entry can name a `.py` file that holds an [`_hc`](#block-hc)
 calculation. The `_hc` block's `path` option runs and typesets it by name:
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 # project.ymprint.yml
 _data:
@@ -299,6 +335,12 @@ _data:
 Beam B01:
   - _hc: {path: beam_calc}
   - "Factored moment: {{ M_f }} kN·m"
+```
+
+```{image} /_static/snippets/guide-data-sources-13.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 636px
 ```
 
 The file is never loaded as data (there is no `.py` loader). `_hc` only asks for its path,

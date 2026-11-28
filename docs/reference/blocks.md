@@ -21,6 +21,12 @@ Report:
   - _pagebreak:
 ```
 
+```{image} /_static/snippets/reference-blocks-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 640px
+```
+
 All block codes accept an optional, user-defined **id** after a second underscore, e.g. `_hrule_red` and
 `_hrule_blue` are both handled by the `_hrule` block — the id simply keeps the YAML keys
 unique when you use several in one list and allows you to meaningfully identify them if you are using several in a row.
@@ -70,11 +76,18 @@ Installed packages can add more blocks; see
 Embed a raster image (PNG, JPEG, …) with a caption. Paths are relative to the report file
 (or absolute).
 
+<!-- snippet: wrap -->
 ```yaml
 _img:
   source: catpuccin.png
   caption: "Figure 1: The catpuccin cat"
   width_ratio: 0.3
+```
+
+```{image} /_static/snippets/reference-blocks-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 212px
 ```
 
 | Parameter | Required | Default | Meaning |
@@ -98,6 +111,12 @@ The BBC visits the Atlas computer:
   - _img_site:
       source: images/qr.png
       link: https://structuralpython.com
+```
+
+```{image} /_static/snippets/reference-blocks-3.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 642px
 ```
 
 Whether a click opens a *local file* depends on the PDF viewer. Okular opens it; Acrobat asks
@@ -125,6 +144,12 @@ Report:
       fig: $fig
       caption: "Figure 1: A computed plot"
       scale_ratio: 0.8
+```
+
+```{image} /_static/snippets/reference-blocks-4.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 532px
 ```
 
 | Parameter | Required | Default | Meaning |
@@ -155,6 +180,12 @@ Report:
   - _note: This is useful when you want to give a note.
 ```
 
+```{image} /_static/snippets/reference-blocks-5.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 571px
+```
+
 | Block | Use for |
 | --- | --- |
 | `_info` | General information. |
@@ -180,6 +211,12 @@ _blockquote:
   attribution: Jane Goodall
 ```
 
+```{image} /_static/snippets/reference-blocks-6.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 517px
+```
+
 | Parameter | Required | Meaning |
 | --- | --- | --- |
 | `quote` | ✅ | The quotation text. |
@@ -201,6 +238,12 @@ _code:
     more examples:
       - - cell-padding
         - cell_size
+```
+
+```{image} /_static/snippets/reference-blocks-7.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 486px
 ```
 
 | Parameter | Required | Default | Meaning |
@@ -240,6 +283,12 @@ _py:
     c = math.sin(a / b)
 ```
 
+```{image} /_static/snippets/reference-blocks-8.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 486px
+```
+
 :::{note}
 The `|` after `source:` tells the YAML parser that this is preformatted text, to respect the line breaks exactly as written, and that text should not be wrapped. 
 
@@ -268,10 +317,17 @@ YMPrint is **not** intended to be operated as a public-facing web app.
 
 After execution the variables are usable everywhere:
 
+<!-- snippet: wrap before=@reference-blocks-8 -->
 ```yaml
   - - a = {{py1.a}}
     - b = {{py1.b}}
     - c = {{py1.c}}
+```
+
+```{image} /_static/snippets/reference-blocks-9.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 560px
 ```
 
 See [Variables → Computing variables in Python](#vars-computing-python).
@@ -300,6 +356,12 @@ Beam design:
   - The factored moment is {{ M_f }} kN·m.
 ```
 
+```{image} /_static/snippets/reference-blocks-10.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 636px
+```
+
 Like `_py`, the source runs in the document's variables: it can use `_vars` and the
 results of earlier blocks, and anything it creates is available to the rest of the
 document. As in handcalcs, `## ...` comments are headings, `# ...` comments are prose,
@@ -307,11 +369,18 @@ inline comments annotate their line, and `# hc:` commands work as usual.
 
 The value is the source itself, as above, or a mapping:
 
+<!-- snippet: wrap vars=beam -->
 ```yaml
 _hc_moment:
   source: |
     M_f = w_f * L**2 / 8
   theme_color: "#7A1F1F"
+```
+
+```{image} /_static/snippets/reference-blocks-11.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 262px
 ```
 
 | Parameter | Required | Default | Meaning |
@@ -327,16 +396,24 @@ _hc_moment:
 With `path`, the calculation lives in its own `.py` file. Declare the file once in the
 project's `_data`, then use its name:
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 # project.ymprint.yml
 _data:
   beam_calc: calcs/beam_moment.py
 ```
 
+<!-- snippet: wrap -->
 ```yaml
 - _hc:
     path: beam_calc
     namespace: beam
+```
+
+```{image} /_static/snippets/reference-blocks-13.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 636px
 ```
 
 A relative `path` is an error: declare the file in `_data` so documents contain no paths.
@@ -362,6 +439,12 @@ Calculations:          # h1
         path: beam_calc   # `## Moment check` is h3, `### Factored moment` is h4
 ```
 
+```{image} /_static/snippets/reference-blocks-14.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 636px
+```
+
 In every mode, the calc follows the active [text style](#block-textstyle): its base size
 is that style's body size, `# ...` prose comments use its body font and headings use its
 heading font. Math stays in DejaVuSans, which has the Greek letters and operators that a
@@ -384,10 +467,17 @@ For data that several documents use, declare it once in the project config with
 [`_data`](../guide/data-sources.md) instead; documents then use it by name, with no path.
 :::
 
+<!-- snippet: wrap after=@reference-blocks-16 -->
 ```yaml
 _loadjson:
   path: extra_vars.json
   namespace: extra_vars
+```
+
+```{image} /_static/snippets/reference-blocks-15.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 102px
 ```
 
 | Parameter | Required | Meaning |
@@ -395,9 +485,16 @@ _loadjson:
 | `path` | ✅ | Path to the JSON file, relative to the report file. |
 | `namespace` | | Nest the loaded values under this name (access as `{{namespace.key}}`). Without it, they load at the top level. |
 
+<!-- snippet: wrap before=@reference-blocks-15 -->
 ```yaml
   - - bn = {{extra_vars.bn}}
     - dx = {{extra_vars.dx}}
+```
+
+```{image} /_static/snippets/reference-blocks-16.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 102px
 ```
 
 ---
@@ -415,6 +512,7 @@ For values that other documents in the project use, declare them with
 build for you.
 :::
 
+<!-- snippet: skip writes JSON files; it draws nothing -->
 ```yaml
 _vars:
   beam: {span: 6.0, load: 12}
@@ -448,6 +546,7 @@ a value with no JSON form (and no registered serializer) is an error.
 Render tabular data (a list of mappings) with presentation options. For a plain table of
 computed data, `- $rows` is enough; see [Tables from data](#tables-from-data).
 
+<!-- snippet: wrap vars=rows -->
 ```yaml
 - _table:
     data: $rows                 # or the name of a _data source: utilizations
@@ -457,6 +556,12 @@ computed data, `- $rows` is enough; see [Tables from data](#tables-from-data).
     sort: [-DCR]
     row_style: "{{ 'danger' if row.DCR > 1.0 else ('warning' if row.DCR > 0.9 else '') }}"
     caption: "Table 1: Member utilizations"
+```
+
+```{image} /_static/snippets/reference-blocks-18.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 298px
 ```
 
 | Parameter | Required | Meaning |
@@ -490,9 +595,16 @@ Report:
   - _p: A follow-up paragraph, no heading required.
 ```
 
+```{image} /_static/snippets/reference-blocks-19.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 575px
+```
+
 Use the mapping form to pick a **text style** — any family defined in
 [`_style.styles`](../guide/configuration.md#named-text-styles):
 
+<!-- snippet: vars=figure before=@guide-configuration-7 -->
 ```yaml
 Report:
   - _matplotfig:
@@ -501,6 +613,12 @@ Report:
   - _p:
       content: Figures are approximate; see the appendix for exact values.
       style: fine-print
+```
+
+```{image} /_static/snippets/reference-blocks-20.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 572px
 ```
 
 | Parameter | Required | Default | Meaning |
@@ -529,6 +647,12 @@ Findings:
       - another sub-point
 ```
 
+```{image} /_static/snippets/reference-blocks-21.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 345px
+```
+
 `_ul` works as the value of a heading key (as above) or as a list item
 (`- _ul: [...]`). Bullet glyph, colour, and indentation come from `_style.body.bullets`
 (see [Configuration → Text styles](#cfg-style)).
@@ -547,6 +671,12 @@ Beam B01:
       path: beam_check      # a `_data` name, or an absolute path
       namespace: b1         # optional: run in its own scope
       with: {span: 6.0}     # optional: parameters
+```
+
+```{image} /_static/snippets/reference-blocks-22.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 636px
 ```
 
 | Parameter | Required | Meaning |
@@ -577,6 +707,12 @@ Recommended actions:
       - Nested step two
 ```
 
+```{image} /_static/snippets/reference-blocks-23.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 444px
+```
+
 ---
 
 (block-pagebreak)=
@@ -586,6 +722,7 @@ Force a page break. Called with no value, it just breaks the page and keeps the 
 [page template](#cfg-doc). Pass the **name or 0-based index** of a page
 template to switch to it for the pages that follow.
 
+<!-- snippet: before=@guide-configuration-2 -->
 ```yaml
 Report:
   - >
@@ -597,6 +734,12 @@ Report:
   - _pagebreak: 1          # equivalently, by index
 ```
 
+```{image} /_static/snippets/reference-blocks-24.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 794px
+```
+
 ---
 
 (block-nextpagetemplate)=
@@ -606,11 +749,18 @@ Arm the [page template](#cfg-doc) to switch to at the **next** page break,
 without inserting a break itself. Useful when the break is produced elsewhere (for example,
 by content overflowing the page). Takes the template **name or 0-based index**.
 
+<!-- snippet: before=@guide-configuration-2 -->
 ```yaml
 Report:
   - _nextpagetemplate: body   # the next page break will switch to "body"
   - >
     Long content that flows onto a second page, which will use the "body" template.
+```
+
+```{image} /_static/snippets/reference-blocks-25.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 794px
 ```
 
 ---
@@ -632,6 +782,7 @@ If a `_textstyle` switch is the **first** content item under a heading, that hea
 the switched style too — so writing it at the top of a section restyles the whole section,
 title included.
 
+<!-- snippet: before=@guide-configuration-7 -->
 ```yaml
 Legal disclaimer:
   - _textstyle: fine-print     # applies from here down in THIS section
@@ -645,6 +796,12 @@ Next section:
   - Body style again — the disclaimer's scope ended with its list.
 ```
 
+```{image} /_static/snippets/reference-blocks-26.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 409px
+```
+
 See [Switching text styles](#style-switching) for the full behaviour.
 
 ---
@@ -656,6 +813,7 @@ Only in [slide mode](#slides) (`_doc: slides: true`). `_slide` must be the first
 slide and takes a layout name or a mapping of `layout` and `template`. `_frame` sends the
 content that follows into the named frame of the slide's layout.
 
+<!-- snippet: before=slides-front.yml -->
 ```yaml
 Here is what people were doing in 1966:
   - _slide: two-column
@@ -663,6 +821,12 @@ Here is what people were doing in 1966:
   - _frame: right
   - _img:
       source: bbc_1966.png
+```
+
+```{image} /_static/snippets/reference-blocks-27.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 640px
 ```
 
 See [Slide presentations](#slides) for layouts, frames and overflow.
@@ -675,6 +839,7 @@ See [Slide presentations](#slides) for layouts, frames and overflow.
 Unlike a markdown rule, `_hrule` is configurable — width, thickness, colour, and line cap.
 Use ids (`_hrule_red`, `_hrule_blue`) to keep multiple rules unique in one list.
 
+<!-- snippet: wrap -->
 ```yaml
 - _hrule_default: null
 - _hrule_red:
@@ -686,6 +851,12 @@ Use ids (`_hrule_red`, `_hrule_blue`) to keep multiple rules unique in one list.
     thickness: 3
     color: "#4422dd"
     cap: round
+```
+
+```{image} /_static/snippets/reference-blocks-28.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 635px
 ```
 
 | Parameter | Default | Meaning |
@@ -713,6 +884,12 @@ Report:
   - There is a 20 pt spacer above.
 ```
 
+```{image} /_static/snippets/reference-blocks-29.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 212px
+```
+
 The value is the height of the space in points. 
 
 :::{tip}
@@ -728,6 +905,7 @@ paragraph being misinterpreted as a bullet when it's immediately followed by a l
 Shows help over the page while you write a document in [`ym live`](cli.md#ym-live), in a
 dark panel styled like a [Rich](https://rich.readthedocs.io) panel in a terminal. Put it anywhere content goes:
 
+<!-- snippet: skip pictures of the _help panel follow below -->
 ```yaml
 Beam B1:
   - _help:            # every block and document key, one line each

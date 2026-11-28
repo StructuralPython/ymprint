@@ -1,0 +1,430 @@
+{
+ "guide-building-projects-1": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-configuration-1": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-configuration-10": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-configuration-2": {
+  "pages": 2,
+  "status": "rendered"
+ },
+ "guide-configuration-3": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-configuration-4": {
+  "pages": 2,
+  "status": "rendered"
+ },
+ "guide-configuration-5": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-configuration-6": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-configuration-7": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-configuration-8": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-configuration-9": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-custom-applications-1": {
+  "status": "skipped",
+  "why": "needs the custom application on this page (its _beam block and project variables)"
+ },
+ "guide-data-sources-1": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-data-sources-10": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-data-sources-11": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-data-sources-12": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-data-sources-13": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-data-sources-2": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-data-sources-3": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-data-sources-4": {
+  "status": "skipped",
+  "why": "a _data declaration; it draws nothing"
+ },
+ "guide-data-sources-5": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-data-sources-6": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-data-sources-7": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-data-sources-8": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-data-sources-9": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-exports-1": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-exports-2": {
+  "status": "skipped",
+  "why": "only _export; it draws nothing"
+ },
+ "guide-document-exports-3": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-document-exports-4": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-exports-5": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-document-exports-6": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-document-structure-1": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-10": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-11": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-12": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-13": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-14": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-15": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-2": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-3": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-4": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-5": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-6": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-7": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-8": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-document-structure-9": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-parameterized-documents-1": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-parameterized-documents-2": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-parameterized-documents-3": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-parameterized-documents-4": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-parameterized-documents-5": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-partials-1": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-partials-2": {
+  "status": "skipped",
+  "why": "a partial; the documents that include it show its output"
+ },
+ "guide-partials-3": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-partials-4": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-partials-5": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-pdf-backgrounds-1": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-pdf-backgrounds-2": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-slides-1": {
+  "pages": 2,
+  "status": "rendered"
+ },
+ "guide-slides-2": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-slides-3": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-slides-4": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-slides-5": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-variables-1": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-variables-2": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-variables-3": {
+  "status": "skipped",
+  "why": "a one-line fragment"
+ },
+ "guide-variables-4": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-variables-5": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-variables-6": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-variables-7": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-variables-8": {
+  "status": "skipped",
+  "why": "writes a JSON file; it draws nothing"
+ },
+ "index-1": {
+  "status": "skipped",
+  "why": "has its own picture below"
+ },
+ "quickstart-1": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "quickstart-2": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "quickstart-3": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-1": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-10": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-11": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-12": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "reference-blocks-13": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-14": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-15": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-16": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-17": {
+  "status": "skipped",
+  "why": "writes JSON files; it draws nothing"
+ },
+ "reference-blocks-18": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-19": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-2": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-20": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-21": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-22": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-23": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-24": {
+  "pages": 3,
+  "status": "rendered"
+ },
+ "reference-blocks-25": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-26": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-27": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-28": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-29": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-3": {
+  "pages": 2,
+  "status": "rendered"
+ },
+ "reference-blocks-30": {
+  "status": "skipped",
+  "why": "pictures of the _help panel follow below"
+ },
+ "reference-blocks-4": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-5": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-6": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-7": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-8": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-9": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-fonts-1": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-fonts-2": {
+  "pages": 1,
+  "status": "rendered"
+ }
+}

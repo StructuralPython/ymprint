@@ -1,0 +1,9 @@
+# A mock project for rendering the docs' snippets: the data sources they name.
+_data:
+  design: 4-design/design.yml
+  sections: 1-reference/sections.yml
+  capacities: data/capacities.yml
+  loads: data/loads.yml
+  load_schedule: data/load_schedule.csv
+  beam_check: partials/beam_check.yml
+  beam_calc: calcs/beam_moment.py

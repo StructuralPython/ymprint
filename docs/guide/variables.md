@@ -8,6 +8,7 @@ your content, or as data passed into blocks.
 Add a `_vars` mapping to the **root** of your report. Values can be any native YAML type:
 string, integer, float, `null`, boolean, list, or mapping.
 
+<!-- snippet: after=@guide-variables-2 -->
 ```yaml
 _vars:
   a: "hello"
@@ -18,6 +19,12 @@ _vars:
   f: ['val1', 'val2']
 ```
 
+```{image} /_static/snippets/guide-variables-1.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 398px
+```
+
 There are two distinct ways to use a variable: **Jinja interpolation** for display text,
 and the **`$var` syntax** for passing objects into blocks.
 
@@ -26,6 +33,7 @@ and the **`$var` syntax** for passing objects into blocks.
 Inside any displayed string, reference a variable with double braces. Values are rendered
 with Jinja and **stringified** — you see `str(value)`.
 
+<!-- snippet: before=@guide-variables-1 -->
 ```yaml
 Document Variables:
   - >
@@ -38,12 +46,19 @@ Document Variables:
     - f = {{f}}
 ```
 
+```{image} /_static/snippets/guide-variables-2.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 398px
+```
+
 Use dotted access (`{{e.key2}}`) to reach into nested mappings.
 
 :::{tip}
 A paragraph immediately followed by a list can sometimes be misread as a bullet. A common
 fix is a zero-height spacer between them:
 
+<!-- snippet: skip a one-line fragment -->
 ```yaml
   - _spacer: 0    # prevents the paragraph above being read as a bullet
 ```
@@ -64,6 +79,12 @@ Report:
   - Some text.
   - _spacer: $small_space    # reuse a consistent spacer everywhere
   - More text.
+```
+
+```{image} /_static/snippets/guide-variables-4.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 154px
 ```
 
 :::{important}
@@ -94,6 +115,12 @@ Report:
     - c = {{py1.c}}
 ```
 
+```{image} /_static/snippets/guide-variables-5.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 560px
+```
+
 This is how you construct objects that don't exist in YAML — such as a matplotlib figure —
 and hand them to a block via `$var`:
 
@@ -108,6 +135,12 @@ Report:
   - _matplotfig:
       fig: $fig
       caption: "Figure 1: A computed plot"
+```
+
+```{image} /_static/snippets/guide-variables-6.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 532px
 ```
 
 See [Namespaces](#namespaces) for what `namespace: py1` does.
@@ -133,12 +166,19 @@ Report:
     - dx = {{extra_vars.dx}}
 ```
 
+```{image} /_static/snippets/guide-variables-7.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 154px
+```
+
 (vars-dumpjson)=
 ## Writing variables to JSON — `_dumpjson`
 
 The [`_dumpjson` block](#block-dumpjson) writes variables defined so far in the document
 to a JSON file. A dotted name writes a nested value:
 
+<!-- snippet: skip writes a JSON file; it draws nothing -->
 ```yaml
 Report:
   - _dumpjson:
