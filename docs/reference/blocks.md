@@ -746,6 +746,48 @@ The panel is drawn over the page the `_help` is on, which is dimmed behind it, a
 tall as its content. Several `_help` blocks on one page share one panel, in order. Help
 too long for one page continues on extra pages inserted after that page. They aren't pages of your document, so they have no background.
 
+This is how it looks on a letter page. Click a page to enlarge it.
+
+::::{grid} 1 2 2 2
+:gutter: 3
+
+:::{grid-item}
+```{image} ../_static/examples/help-blocks.png
+:alt: The help panel showing _table and _vars
+:class: ym-page-shot
+```
++++
+<p class="ym-page-caption"><code>_help: _table</code> and <code>_help: _vars</code></p>
+:::
+
+:::{grid-item}
+```{image} ../_static/examples/help-values.png
+:alt: The help panel showing a dict, a numpy array and a dataclass
+:class: ym-page-shot
+```
++++
+<p class="ym-page-caption"><code>$combos</code>, <code>$moments</code> and <code>$section</code>, made in a <code>_py</code> block</p>
+:::
+
+:::{grid-item}
+```{image} ../_static/examples/help-typos.png
+:alt: The help panel suggesting _table and $beam for misspelt names
+:class: ym-page-shot
+```
++++
+<p class="ym-page-caption"><code>_help: _tabel</code> and <code>_help: $bean</code></p>
+:::
+
+:::{grid-item}
+```{image} ../_static/examples/help-continued.png
+:alt: A continuation page of a long value
+:class: ym-page-shot
+```
++++
+<p class="ym-page-caption">A long value continues on an inserted page</p>
+:::
+::::
+
 `_help` is for writing only:
 
 - `ym live` shows it.
