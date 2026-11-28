@@ -358,7 +358,7 @@ A document that changes only what it needs, inheriting everything else:
 _doc:
   background: background.pdf
 _vars:
-  field_a: 1645
+  project_no: NS-2026-114
 _style:
   body:
     size: 9

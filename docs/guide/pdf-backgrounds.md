@@ -59,19 +59,21 @@ _doc:
         filepath: background.pdf
         relative-to: source
 _vars:
-  field_a: 1645
-  field_b: 99 Sycamore St, Canada
-  field_c: $4434.04
-  field_d: An enormous moose
+  project_no: NS-2026-114
+  client: Riverside Developments
+  site: 99 Sycamore Street, Vancouver
+  fee_estimate: $4,434.04
 
 Auto-populated PDF form fields from variables:
   - >
-    The form fields named field_a … field_d in background.pdf are filled from the
-    variables above and then flattened.
+    The form fields named project_no, client, site and fee_estimate in
+    background.pdf are filled from the variables above and then flattened.
 ```
 
 This lets you build documents with dynamic headers — reference numbers, addresses,
-totals — that update automatically from your variables.
+totals — that update automatically from your variables. The
+[PDF backgrounds example](../examples.md#pdf-backgrounds) shows a letterhead whose title
+block is filled this way.
 
 ## Avoiding accidental fills
 

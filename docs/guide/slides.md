@@ -154,6 +154,6 @@ Fine print:
 
 ## Example deck
 
-[`Examples/Slides`](https://github.com/StructuralPython/yamlreports/tree/main/Examples/Slides)
+[`Examples/Slides`](https://github.com/StructuralPython/ymprint/tree/main/Examples/Slides)
 is a complete 1080p deck with its own title, section, content and closing backgrounds.
 See it on the [Examples](../examples.md#slides) page.
