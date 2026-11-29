@@ -17,6 +17,8 @@ from reportlab.lib.fonts import tt2ps
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from jinja2 import Template, Environment, DebugUndefined
+from jinja2.exceptions import UndefinedError
+from ymprint.errors import TextTemplateError
 from ymprint.config.docstyles import ReportStyles
 from ymprint.config.font_registry import FALLBACK_FONT, font_has_glyph
 from .markdown.inline import convert_inline_markdown
@@ -38,6 +40,8 @@ def render_template(text: str, variables: dict) -> str:
     context = template.new_context(ChainMap(variables, template.globals), shared=True)
     try:
         return jinja_env.concat(template.root_render_func(context))
+    except UndefinedError as exc:
+        raise TextTemplateError(text, exc) from None
     except Exception:
         return jinja_env.handle_exception()
 

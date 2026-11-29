@@ -57,7 +57,7 @@ _data:
 | Option | Meaning |
 | --- | --- |
 | `path` | The file, relative to the file that declares the entry. |
-| `loader` | The loader to read it with. Built in: `yaml` (`.yml`, `.yaml`) and `json` (`.json`). |
+| `loader` | The loader to read it with. Built in: `yaml` (`.yml`, `.yaml`), `json` (`.json`), `csv` (`.csv`) and `xlsx` (`.xlsx`, `.xlsm`). See [Spreadsheets](#spreadsheets). |
 | `from` | The document(s) or script(s) that produce this data, instead of a person writing it. See [Produced data](#produced-data). |
 
 ### In a document
@@ -74,6 +74,51 @@ _data:
 A `_vars` name that is also a data source name is an error: rename one of them.
 Variables passed in at render time (for example by a `before_render` hook) take
 precedence over data sources.
+
+(spreadsheets)=
+## Spreadsheets: CSV and Excel
+
+A table is read as a list of rows, each row a mapping keyed by the header (the first
+non-empty row):
+
+<!-- snippet: skip a CSV file; it draws nothing -->
+```text
+case,w,P
+D,12.5,40
+L,18,25
+```
+
+reads as `[{"case": "D", "w": 12.5, "P": 40}, {"case": "L", "w": 18, "P": 25}]`, so a
+document can use `{{ loads[0].w }}`, `$loads` in a [`_table`](#block-table), or
+`loads[0]["w"]` in `_py` and `_hc`.
+
+- **CSV.** A cell that reads as a number becomes one; an empty cell is `None`; everything
+  else stays text. Blank rows are skipped, and a short row is padded with `None`.
+- **Excel.** A workbook reads as a mapping of sheet name to rows, so `loads["ULS"][0].w`
+  works and adding a sheet never changes the shape of the others. Cells keep Excel's types
+  (numbers, text, dates). A formula gives the result Excel last saved with the file. A
+  file written by a program that doesn't calculate (openpyxl or pandas, say) has no saved
+  results, and reading one of its formulas is an error naming the cell: open the file in
+  Excel or LibreOffice and save it.
+- **Install.** Reading `.xlsx` needs openpyxl: `pip install "ymprint[xlsx]"`. CSV needs
+  nothing extra.
+
+A header cell left blank, a column name used twice, or a row with more values than the
+header has columns is an error that says which.
+
+A parameter table (one row per item) is often easier to use as a mapping. Build one in a
+`_py` block:
+
+<!-- snippet: skip needs loads.xlsx -->
+```yaml
+- _py:
+    echo: false
+    source: |
+      area = {row["item"]: row["kPa"] for row in loads["Area loads"]}
+```
+
+`ymproj add loads.xlsx --data loads` registers a spreadsheet you already have; see
+[Starting a project](starting-a-project.md).
 
 ## How data is loaded
 

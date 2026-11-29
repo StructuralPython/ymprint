@@ -612,6 +612,8 @@ class AddResult:
     # How the file is already built, when it was not added to `_build.documents`.
     already_built: Optional[str] = None
     notes: list[str] = field(default_factory=list)
+    # The file was an existing data file, registered as it is (nothing written).
+    existing: bool = False
 
 
 def data_suffixes() -> list[str]:
@@ -658,13 +660,18 @@ def project_for(app: "Ymprint", config_path: pathlib.Path) -> Project:
     return Project(root=config_path.parent, config_paths=(*layers, config_path))
 
 
+def project_cli_name(app: "Ymprint") -> str:
+    """The name of 'app''s project commands: `ymproj` for ymprint itself."""
+    return "ymproj" if app.name == "ym" else app.name
+
+
 def data_notes(app: "Ymprint", config_path: pathlib.Path, kind: FileKind) -> str:
     """The commented list of the project's data sources, with a usage hint for 'kind'."""
     project = project_for(app, config_path)
     sources = project.catalog().sources
     lines = [f"# Data sources in this project (from {config_path.name}):"]
     if not sources:
-        lines.append("#   none yet: declare them with `ymproj add --data NAME` or `--from NAME`.")
+        lines.append(f"#   none yet: declare them with `{project_cli_name(app)} add --data NAME` or `--from NAME`.")
         return "\n".join(lines) + "\n"
     width = max(len(name) for name in sources)
 
@@ -720,6 +727,9 @@ DATA_TEMPLATES = {
     ".json": "{{}}\n",
 }
 
+# Data formats ymproj cannot start an empty file in: the file must exist already.
+BINARY_DATA_SUFFIXES = {".xlsx", ".xlsm"}
+
 DATA_YAML_TEMPLATE = """\
 # The data source `{data_name}` (declared in {config_name}).
 # Documents read it as {{{{ {data_name} }}}} or ${data_name}; scripts with data("{data_name}").
@@ -766,6 +776,9 @@ def add_file(
     Raises ScaffoldError, with nothing written, when the file exists or cannot
     be registered. 'on_written' is called with the result once the file and
     config are written, before the after_add hooks run.
+
+    An existing file with role "data" (a spreadsheet made elsewhere, say) is
+    registered as it is: nothing is written and no add hooks run.
     """
     config_path = pathlib.Path(config_path).resolve()
     if (data_name is None) != (role is None):
@@ -785,9 +798,23 @@ def add_file(
         vars={"title": title_for(path), "data_name": data_name},
     )
     config = ProjectConfig(config_path)
-    config.relative(path)  # raises when it is outside the project
+    relative = config.relative(path)  # raises when it is outside the project
+    if role == "data" and path.is_file():
+        config.register_data(data_name, relative)
+        config.save()
+        result = AddResult(event, written=path, existing=True, notes=list(config.notes))
+        result.registered.append(f"`_data`: {data_name}: {relative}")
+        if on_written is not None:
+            on_written(result)
+        return result
     if path.exists():
-        raise ScaffoldError(f"{path} already exists; ymproj add only creates new files.")
+        hint = " To use an existing data file, add it with --data NAME." if role is None else ""
+        raise ScaffoldError(f"{path} already exists; {project_cli_name(app)} add only creates new files.{hint}")
+    if role == "data" and path.suffix.lower() in BINARY_DATA_SUFFIXES:
+        raise ScaffoldError(
+            f"{project_cli_name(app)} add can't start an empty {path.suffix} file. Make {path.name} in Excel or "
+            f"LibreOffice, then run this again to register it."
+        )
 
     for hook in app.add_hooks.before_add:
         hook(event)
@@ -797,7 +824,7 @@ def add_file(
     event.kind = file_kind(event.path, event.role)
     relative = config.relative(event.path)
     if event.path.exists():
-        raise ScaffoldError(f"{event.path} already exists; ymproj add only creates new files.")
+        raise ScaffoldError(f"{event.path} already exists; {project_cli_name(app)} add only creates new files.")
 
     result = AddResult(event)
     # Register first, in memory, so a clash stops the add before anything is written.
@@ -835,7 +862,7 @@ def add_file(
     event.text = text
 
     if event.path.exists():
-        raise ScaffoldError(f"{event.path} already exists; ymproj add only creates new files.")
+        raise ScaffoldError(f"{event.path} already exists; {project_cli_name(app)} add only creates new files.")
     write_text_atomic(event.path, text)
     result.written = event.path
     config.save()

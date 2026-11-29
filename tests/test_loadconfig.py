@@ -82,3 +82,12 @@ def test_load_doc_config():
 
     # assert document.first_page.cat
 
+
+
+def test_a_fractional_body_size_is_allowed(tmp_path):
+    from ymprint import Ymprint
+
+    doc = tmp_path / "doc.yml"
+    doc.write_text("_style:\n  body:\n    size: 9.5\nDoc:\n  - text\n")
+    event = Ymprint().render(doc, tmp_path / "out.pdf", discover_config=False)
+    assert event.pdf.exists()

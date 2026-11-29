@@ -161,7 +161,7 @@ ymproj edit [FOLDER] [--no-live]
 | Command | What it does |
 | --- | --- |
 | `init` | Writes `<folder>.ymprint.yml`. With no `FOLDER`, you choose the current folder or a parent, up to the git root or home; the git root is the default. `--name` names the file; `--force` nests a project inside another. In a git repository, it asks whether to add `build/` to `.gitignore`. |
-| `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`). `--no-build` creates it without registering it. Never overwrites. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. |
+| `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. |
 | `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
 | `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
 | `edit` | A numbered browser of the project's documents. The chosen one opens in `$VISUAL`/`$EDITOR` (or the system opener) with `ym live` running on it; `--no-live` opens the editor only. |

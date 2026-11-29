@@ -81,6 +81,17 @@ or, with uv, `uv tool install "ymprint[hc]"`. ym-handcalcs brings handcalcs 2.0 
 
 YMPrint registers `_hc` automatically when ym-handcalcs is installed.
 
+## Excel data (optional)
+
+[Data sources](guide/data-sources.md#spreadsheets) can be Excel workbooks (`.xlsx`). Reading
+them needs openpyxl, installed with the `xlsx` extra:
+
+```bash
+pip install "ymprint[xlsx]"
+```
+
+Extras combine: `pip install "ymprint[hc,xlsx]"`.
+
 ## Live preview (optional)
 
 The [`ym live`](reference/cli.md#ym-live) command opens the rendered PDF in the

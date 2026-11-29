@@ -98,8 +98,113 @@ def _load_json(path: pathlib.Path) -> Any:
         return json.load(file, object_hook=decode_typed)
 
 
+def _cell(text: str) -> Any:
+    """A CSV cell: a number when it reads as one, None when empty, else the text."""
+    text = text.strip()
+    if text == "":
+        return None
+    for kind in (int, float):
+        try:
+            return kind(text)
+        except ValueError:
+            pass
+    return text
+
+
+def _header(cells: Iterable[Any], where: str) -> list[str]:
+    """The column names in a table's first row, without trailing empty cells."""
+    names = ["" if c is None else str(c).strip() for c in cells]
+    while names and names[-1] == "":
+        names.pop()
+    for i, name in enumerate(names, start=1):
+        if name == "":
+            raise DataSourceError(f"{where}: column {i} of the header row has no name.")
+    duplicates = sorted({n for n in names if names.count(n) > 1})
+    if duplicates:
+        raise DataSourceError(
+            f"{where}: the header row names {', '.join(map(repr, duplicates))} more than once."
+        )
+    return names
+
+
+def _table(lines: list[list[Any]], where: str) -> list[dict]:
+    """
+    A table as a list of rows keyed by its header (the first non-empty row).
+    Empty rows are skipped; a short row is padded with None.
+    """
+    first = next((i for i, line in enumerate(lines) if any(c is not None for c in line)), None)
+    if first is None:
+        return []
+    header = _header(lines[first], where)
+    rows = []
+    for number, line in enumerate(lines[first + 1:], start=first + 2):
+        line = list(line)
+        if all(v is None for v in line):
+            continue
+        if any(v is not None for v in line[len(header):]):
+            raise DataSourceError(
+                f"{where}, row {number} has more values than the header has columns "
+                f"({len(header)}). Name the extra columns, or remove the values."
+            )
+        line += [None] * (len(header) - len(line))
+        rows.append(dict(zip(header, line)))
+    return rows
+
+
+def _load_csv(path: pathlib.Path) -> list[dict]:
+    """A CSV file as a list of rows keyed by its header; numbers are converted."""
+    import csv
+
+    with open(path, encoding="utf-8-sig", newline="") as file:
+        lines = [[_cell(c) for c in line] for line in csv.reader(file)]
+    return _table(lines, path.name)
+
+
+def _load_xlsx(path: pathlib.Path) -> dict[str, list[dict]]:
+    """
+    An Excel workbook as a mapping of sheet name to rows (as for CSV). A formula
+    gives the result last saved with the file; a formula with no saved result
+    is an error, since there is no value to read.
+    """
+    try:
+        import openpyxl
+        from openpyxl.utils import get_column_letter
+    except ImportError:
+        raise DataSourceError(
+            f"Reading {path.name} needs openpyxl: pip install 'ymprint[xlsx]'."
+        ) from None
+    values = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    formulas = None
+    data = {}
+    try:
+        for sheet in values.worksheets:
+            where = f"{path.name}, sheet {sheet.title!r}"
+            lines = [list(line) for line in sheet.iter_rows(values_only=True)]
+            # A formula reads as None when the file holds no result for it.
+            for r, line in enumerate(lines, start=1):
+                for c, value in enumerate(line, start=1):
+                    if value is not None:
+                        continue
+                    if formulas is None:
+                        formulas = openpyxl.load_workbook(path)
+                    written = formulas[sheet.title].cell(row=r, column=c).value
+                    if isinstance(written, str) and written.startswith("="):
+                        raise DataSourceError(
+                            f"{where}, cell {get_column_letter(c)}{r} holds the formula {written} "
+                            f"but no saved result. The file was saved by a program that doesn't "
+                            f"calculate formulas (openpyxl or pandas, say): open it in Excel or "
+                            f"LibreOffice and save it."
+                        )
+            data[sheet.title] = _table(lines, where)
+    finally:
+        values.close()
+    return data
+
+
 register_loader("yaml", load_yaml, extensions=[".yml", ".yaml"])
 register_loader("json", _load_json, extensions=[".json"])
+register_loader("csv", _load_csv, extensions=[".csv"])
+register_loader("xlsx", _load_xlsx, extensions=[".xlsx", ".xlsm"])
 
 
 def get_loader(name: str) -> Loader:

@@ -1,7 +1,7 @@
 from reportlab.platypus import Table, KeepTogether
 from . import content_box
 from .code_block_styles import CodeLookError, python_code_block
-from ..errors import BlockError, PythonBlockError, block_filename
+from ..errors import BlockError, PythonBlockError, YmprintAuthoringError, block_filename
 from typing import Callable
 
 
@@ -25,6 +25,10 @@ def convert_python_block(block_key: str, block_value: dict, context: dict) -> li
         # this block defines shows this block's lines, not the failing block's.
         code = compile(source, block_filename(block_key, source), "exec")
         exec(code, globals=context['vars'], locals=local_namespace)
+    except YmprintAuthoringError:
+        # ymprint's own message (a data source that can't be read, say) says
+        # what is wrong; ymprint's frames under the author's line don't help.
+        raise
     except Exception as e:
         # The author's own code raised — surface it as an authoring error that
         # keeps the source and traceback for a compact, actionable report.

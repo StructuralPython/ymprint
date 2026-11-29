@@ -87,6 +87,21 @@ class BlockError(YmprintAuthoringError):
         super().__init__(message)
 
 
+class TextTemplateError(YmprintAuthoringError):
+    """A `{{ }}` expression in the document's text uses a name that isn't defined."""
+
+    def __init__(self, text: str, original: BaseException):
+        self.text = text
+        self.original = original
+        snippet = " ".join(text.split())
+        if len(snippet) > 70:
+            snippet = snippet[:67] + "..."
+        super().__init__(
+            f"{original} in the text {snippet!r}. Check the name: it is not a `_vars` entry, "
+            "a variable set by a block, or a data source in `_data`."
+        )
+
+
 class PythonBlockError(YmprintAuthoringError):
     """An author's Python (`_py`) block raised an exception during execution.
 
