@@ -1,0 +1,402 @@
+"""
+`ymproj`: start a project and keep its config up to date.
+
+    ymproj init                       # choose a folder; writes <folder>.ymprint.yml
+    ymproj add 3-analysis/frame.py --from frame
+    ymproj add 6-documentation/report.yml --notes --edit
+    ymproj list
+    ymproj remove 6-documentation/old.yml --delete
+    ymproj edit
+
+The logic is in ymprint.scaffold; this module asks and prints. An application
+gets the same commands, with its own hooks and starter document, from
+`app.project_cli()`.
+"""
+from __future__ import annotations
+
+import os
+import pathlib
+import shlex
+import subprocess
+import sys
+from typing import TYPE_CHECKING, Annotated, Optional
+
+import typer
+from rich.console import Console
+from rich.markup import escape
+from rich.table import Table
+from typer import Typer
+
+from ..errors import YmprintAuthoringError
+from ..scaffold import (
+    DOCUMENT_SUFFIXES,
+    ExistingProjectError,
+    ScaffoldError,
+    add_file,
+    add_to_gitignore,
+    eligible_files,
+    find_project_config,
+    folder_choice,
+    gitignore_needed,
+    init_project,
+    list_project,
+    remove_file,
+)
+from .live import run_live
+
+if TYPE_CHECKING:
+    from ..app import Ymprint
+
+
+def _console() -> Console:
+    return Console(highlight=False, soft_wrap=True)
+
+
+def _fail(console: Console, message: str, code: int = 1) -> None:
+    console.print(f"[red]{escape(message)}[/red]")
+    raise typer.Exit(code=code)
+
+
+def choose_folder(console: Console, start: pathlib.Path, question: str) -> pathlib.Path:
+    """Asks which of 'start' and its parents (up to the git root or home) the project config goes in."""
+    choice = folder_choice(start)
+    if len(choice.folders) == 1:
+        return choice.folders[0]
+    console.print(question)
+    for i, folder in enumerate(choice.folders, start=1):
+        console.print(f"  [bold]{i}[/bold]  {escape(choice.label(folder))}")
+    while True:
+        answer = typer.prompt("Folder", default=str(choice.default + 1))
+        if answer.isdigit() and 1 <= int(answer) <= len(choice.folders):
+            return choice.folders[int(answer) - 1]
+        console.print(f"[yellow]Choose a number from 1 to {len(choice.folders)}.[/yellow]")
+
+
+def create_project(console: Console, folder: pathlib.Path, name: Optional[str], force: bool) -> pathlib.Path:
+    """Writes the project config in 'folder', then offers to ignore the build folder in git."""
+    try:
+        config = init_project(folder, name, force=force)
+    except ExistingProjectError as exc:
+        _fail(console, f"{exc} Use --force to start a project nested inside it.")
+    except (ScaffoldError, OSError) as exc:
+        _fail(console, str(exc))
+    console.print(f"[green]Created the project config {escape(str(config))}.[/green]")
+    gitignore = gitignore_needed(config.parent)
+    if gitignore is not None and typer.confirm(
+        f"Add build/ (where `ym build` keeps its records) to {gitignore}?", default=False
+    ):
+        add_to_gitignore(gitignore)
+        console.print(f"Added build/ to {escape(str(gitignore))}.")
+    return config
+
+
+def open_in_editor(path: pathlib.Path) -> str:
+    """
+    Opens 'path' in $VISUAL or $EDITOR, detached, or else the system's opener.
+    Returns what it was opened with.
+    """
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
+    if editor:
+        command = [*shlex.split(editor), str(path)]
+    elif sys.platform == "win32":
+        os.startfile(path)  # type: ignore[attr-defined]
+        return "the system opener"
+    elif sys.platform == "darwin":
+        command = ["open", str(path)]
+    else:
+        command = ["xdg-open", str(path)]
+    subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return command[0]
+
+
+def edit_file(console: Console, ym_app: "Ymprint", path: pathlib.Path, live: bool, document: bool = True) -> int:
+    """Opens 'path' in the editor and, for a document, runs live mode on it in the foreground."""
+    try:
+        opener = open_in_editor(path)
+    except OSError as exc:
+        console.print(f"[yellow]Could not open an editor ({escape(str(exc))}). Set $VISUAL or $EDITOR.[/yellow]")
+    else:
+        console.print(f"Opened {escape(path.name)} with {escape(opener)}.")
+    if not live:
+        return 0
+    if not document or path.suffix.lower() not in DOCUMENT_SUFFIXES:
+        console.print(f"[dim]{escape(path.name)} is not a document, so live mode is not started.[/dim]")
+        return 0
+    return run_live(ym_app, path, console=console)
+
+
+def browse(console: Console, eligible, start: pathlib.Path) -> Optional[pathlib.Path]:
+    """
+    A numbered folder browser over the eligible files. Folders holding some
+    are shown bold, others greyed out (and can't be entered). Returns the
+    chosen file, or None.
+    """
+    root = eligible.root
+    folder = start.resolve()
+    if folder != root and root not in folder.parents:
+        folder = root
+    while True:
+        folders, files = eligible.listing(folder)
+        where = folder.relative_to(root).as_posix() if folder != root else "."
+        console.print(f"\n[bold]{escape(root.name)}[/bold] / {escape(where)}")
+        entries: list[pathlib.Path] = []
+        if folder != root:
+            console.print("  [bold] 0[/bold]  ..")
+        for sub, has_files in folders:
+            if has_files:
+                entries.append(sub)
+                console.print(f"  [bold]{len(entries):>2}[/bold]  [bold cyan]{escape(sub.name)}/[/bold cyan]")
+            else:
+                console.print(f"  [dim]    {escape(sub.name)}/  (no documents)[/dim]")
+        for f in files:
+            entries.append(f)
+            console.print(f"  [bold]{len(entries):>2}[/bold]  {escape(f.name)}")
+        if not entries and folder == root:
+            console.print("[yellow]There are no documents to edit in this project yet. Add one with `add`.[/yellow]")
+            return None
+        try:
+            answer = typer.prompt("Open (q to quit)", default="q").strip().lower()
+        except typer.Abort:
+            return None
+        if answer in {"q", "quit", ""}:
+            return None
+        if answer in {"0", ".."} and folder != root:
+            folder = folder.parent
+            continue
+        if not answer.isdigit() or not 1 <= int(answer) <= len(entries):
+            console.print("[yellow]Choose one of the numbers shown.[/yellow]")
+            continue
+        chosen = entries[int(answer) - 1]
+        if chosen.is_dir():
+            folder = chosen
+            continue
+        return chosen
+
+
+def require_project(console: Console, start: pathlib.Path) -> pathlib.Path:
+    config = find_project_config(start)
+    if config is None:
+        _fail(console, f"No project config (*.ymprint.yml) at or above {start}. Start one with `init`.")
+    return config
+
+
+def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
+    """
+    Returns a Typer app with `init`, `add`, `list`, `remove` and `edit` for
+    'ym_app': its add hooks, starter document and config.
+    """
+    cli_name = name or ("ymproj" if ym_app.name == "ym" else ym_app.name)
+    cli = Typer(name=cli_name, no_args_is_help=True, help="Start a ymprint project and keep its config up to date.")
+
+    @cli.command(name="init")
+    def init(
+        folder: Annotated[Optional[str], typer.Argument(
+            help="The folder for the project config. Default: choose the current folder or a parent."
+        )] = None,
+        name: Annotated[Optional[str], typer.Option(
+            "--name", help="The project config's name: NAME.ymprint.yml. Default: the folder's name."
+        )] = None,
+        force: Annotated[bool, typer.Option(
+            "--force", help="Start a project even inside an existing one (a nested project)."
+        )] = False,
+    ):
+        """
+        Start a project: write a project config (FOLDER.ymprint.yml) with an
+        empty `_data` and `_build`.
+
+        With no FOLDER, choose between the current folder and its parents, up
+        to the git root or your home folder; the git root is the default.
+        """
+        console = _console()
+        if folder is None:
+            here = pathlib.Path.cwd()
+            existing = find_project_config(here)
+            if existing is not None and not force:
+                _fail(console, f"This folder is already in a project: {existing}. Use --force to nest one.")
+            target = choose_folder(console, here, "Where should the project config go?")
+        else:
+            target = pathlib.Path(folder).expanduser()
+        create_project(console, target, name, force)
+
+    @cli.command(name="add")
+    def add(
+        path: Annotated[str, typer.Argument(help="The new file: a document (.yml) or a script (.py).")],
+        data: Annotated[Optional[str], typer.Option(
+            "--data", metavar="NAME", help="The file is data: declare it as the data source NAME (not built)."
+        )] = None,
+        from_: Annotated[Optional[str], typer.Option(
+            "--from", metavar="NAME", help="The file produces the data source NAME (`from:`), so it is built."
+        )] = None,
+        notes: Annotated[bool, typer.Option(
+            "--notes", help="Start the file with notes listing the project's data sources."
+        )] = False,
+        edit: Annotated[bool, typer.Option("--edit", help="Then open it, as `edit` does.")] = False,
+        no_live: Annotated[bool, typer.Option("--no-live", help="With --edit: open the editor only.")] = False,
+    ):
+        """
+        Create a document or script and register it in the project config.
+
+        A plain file goes in `_build.documents` (unless a glob there already
+        matches it); --data NAME declares it as a data source and --from NAME
+        as a producer of one. With no project yet, choose where to start one.
+        The file is never overwritten.
+        """
+        console = _console()
+        if data and from_:
+            _fail(console, "Use --data or --from, not both.", code=2)
+        target = pathlib.Path(path).expanduser().absolute()
+        config = find_project_config(target.parent)
+        if config is None:
+            console.print(f"[yellow]{escape(str(target.name))} is not in a project yet.[/yellow]")
+            folder = choose_folder(console, target.parent, "Where should the project config go?")
+            config = create_project(console, folder, None, False)
+        role = "data" if data else "from" if from_ else None
+        try:
+            result = add_file(ym_app, config, target, data_name=data or from_, role=role, notes=notes)
+        except (ScaffoldError, YmprintAuthoringError) as exc:
+            _fail(console, str(exc))
+        if result.written is None:
+            for note in result.notes:
+                console.print(f"[yellow]{escape(note)}[/yellow]")
+            raise typer.Exit(code=1)
+        written = result.written
+        console.print(f"[green]Created {escape(str(written))}.[/green]")
+        for line in result.registered:
+            console.print(f"Registered in {escape(config.name)}: {escape(line)}")
+        if result.already_built:
+            console.print(f"Not added to `_build.documents`: already built by {escape(result.already_built)}.")
+        for note in result.notes:
+            console.print(f"[yellow]{escape(note)}[/yellow]")
+        if edit:
+            code = edit_file(console, ym_app, written, live=not no_live, document=result.event.kind == "document")
+            if code:
+                raise typer.Exit(code=code)
+
+    @cli.command(name="list")
+    def list_(
+        project: Annotated[Optional[str], typer.Option(
+            help="A folder inside the project. Default: the current folder."
+        )] = None,
+    ):
+        """
+        List the project's documents and scripts, with what `ym build` would do
+        with each, and its data sources.
+        """
+        console = _console()
+        config = require_project(console, pathlib.Path(project or ".").expanduser().absolute())
+        try:
+            listing = list_project(ym_app, config)
+        except (ScaffoldError, YmprintAuthoringError) as exc:
+            _fail(console, str(exc))
+        console.print(f"[bold]Project[/bold] {escape(str(listing.root))}  ({escape(config.name)})")
+        steps = Table(title="Documents and scripts", title_justify="left", show_edge=False)
+        for column in ("File", "Kind", "Built by", "Status"):
+            steps.add_column(column)
+        colours = {"up-to-date": "dim", "would build": "yellow", "missing": "red", "unknown": "red"}
+        for step in listing.steps:
+            status = step.status + (f" ({'; '.join(step.reasons)})" if step.reasons else "")
+            colour = colours.get(step.status, "")
+            steps.add_row(
+                escape(step.id), step.kind, escape(step.origin),
+                f"[{colour}]{escape(status)}[/{colour}]" if colour else escape(status),
+            )
+        if listing.steps:
+            console.print(steps)
+        else:
+            console.print("No documents or scripts yet. Add one with `add`.")
+        sources = Table(title="Data sources", title_justify="left", show_edge=False)
+        for column in ("Name", "Read from / produced by", "File"):
+            sources.add_column(column)
+        for source in listing.sources:
+            arrow = "<- " if source.produced else ""
+            exists = "[green]exists[/green]" if source.exists else (
+                "[yellow]not produced yet[/yellow]" if source.produced else "[red]missing[/red]"
+            )
+            sources.add_row(escape(source.name), escape(arrow + source.origin), exists)
+        if listing.sources:
+            console.print(sources)
+        else:
+            console.print("No data sources yet.")
+        if listing.problem:
+            console.print(f"[red]`ym build` cannot plan this project: {escape(listing.problem)}[/red]")
+
+    @cli.command(name="remove")
+    def remove(
+        path: Annotated[str, typer.Argument(help="The document, script or data file to take out of the project.")],
+        delete: Annotated[bool, typer.Option("--delete", help="Also delete the file (after you confirm).")] = False,
+    ):
+        """
+        Take a file out of the project config: `_build.documents`, `_data`,
+        `from:` lists and `_render`. The file stays unless --delete.
+        """
+        console = _console()
+        target = pathlib.Path(path).expanduser().absolute()
+        config = require_project(console, target.parent)
+        try:
+            result = remove_file(ym_app, config, target)
+        except (ScaffoldError, YmprintAuthoringError) as exc:
+            _fail(console, str(exc))
+        for change in result.changes:
+            console.print(f"{escape(config.name)}: {escape(change)}.")
+        if result.still_built_by:
+            console.print(
+                f"[yellow]{escape(result.relative)} is still built: `_build.documents` entry "
+                f"`{escape(result.still_built_by)}` matches it. Change that glob to leave it out.[/yellow]"
+            )
+        if not result.changes and not result.still_built_by:
+            console.print(f"{escape(result.relative)} is not registered in {escape(config.name)}.")
+        for note in result.notes:
+            console.print(f"[yellow]{escape(note)}[/yellow]")
+        if result.readers:
+            console.print("[yellow]These steps read data this file provided, on their last build:[/yellow]")
+            for reader in result.readers:
+                console.print(f"[yellow]  {escape(reader)}[/yellow]")
+        if delete:
+            if not target.exists():
+                console.print(f"{escape(result.relative)} does not exist, so there is nothing to delete.")
+            elif typer.confirm(f"Delete {result.relative}?", default=False):
+                target.unlink()
+                console.print(f"Deleted {escape(result.relative)}.")
+            else:
+                console.print("Kept the file.")
+
+    @cli.command(name="edit")
+    def edit(
+        folder: Annotated[Optional[str], typer.Argument(
+            help="Where to start browsing. Default: the project root."
+        )] = None,
+        no_live: Annotated[bool, typer.Option("--no-live", help="Open the editor only; don't start live mode.")] = False,
+    ):
+        """
+        Pick a document from the project and open it: in $VISUAL or $EDITOR
+        (a GUI editor, opened alongside), with `ym live` running on it here.
+        """
+        console = _console()
+        start = pathlib.Path(folder).expanduser().absolute() if folder else pathlib.Path.cwd()
+        config = require_project(console, start)
+        try:
+            eligible = eligible_files(ym_app, config)
+        except (ScaffoldError, YmprintAuthoringError) as exc:
+            _fail(console, str(exc))
+        chosen = browse(console, eligible, start if folder else config.parent)
+        if chosen is None:
+            return
+        code = edit_file(console, ym_app, chosen, live=not no_live)
+        if code:
+            raise typer.Exit(code=code)
+
+    return cli
+
+
+def _default_project_cli() -> Typer:
+    from ..app import default_app
+    return default_app.project_cli()
+
+
+app = _default_project_cli()

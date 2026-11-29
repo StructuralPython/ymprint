@@ -106,6 +106,70 @@ def tool_versions() -> dict[str, str]:
     return versions
 
 
+
+def relative_to_root(path: pathlib.Path, root: pathlib.Path) -> str:
+    """'path' relative to the project 'root', with / separators (absolute if outside it)."""
+    try:
+        return path.resolve().relative_to(root).as_posix()
+    except ValueError:
+        return path.resolve().as_posix()
+
+
+def make_step(path: pathlib.Path, root: pathlib.Path, why: str) -> Step:
+    """The Step for 'path'; 'why' starts the error when it is not a document or script, or is missing."""
+    path = path.resolve()
+    if path.suffix in DOCUMENT_SUFFIXES:
+        kind: StepKind = "document"
+    elif path.suffix in SCRIPT_SUFFIXES:
+        kind = "script"
+    else:
+        raise BuildError(f"{why} {relative_to_root(path, root)}, which is not a document (.yml) or a script (.py).")
+    if not path.is_file():
+        raise BuildError(f"{why} {relative_to_root(path, root)}, which does not exist.")
+    return Step(path=path, kind=kind, id=relative_to_root(path, root))
+
+
+def discover_steps(project: Project, catalog=None, *, strict: bool = True) -> dict[pathlib.Path, Step]:
+    """
+    Returns the project's steps, sorted by id: the documents matched by
+    `_build.documents`, the producers named in `from:`, and the documents
+    with a `_render` entry. With 'strict' (as `ym build` runs), a pattern
+    that matches nothing or a step that is missing or of the wrong kind is a
+    BuildError; otherwise it is left out.
+    """
+    root = project.root
+    catalog = catalog if catalog is not None else project.catalog()
+    steps: dict[pathlib.Path, Step] = {}
+
+    def add(path: pathlib.Path, why: str) -> None:
+        try:
+            step = make_step(path, root, why)
+        except BuildError:
+            if strict:
+                raise
+            return
+        steps[step.path] = step
+
+    for settings, declared_in in config_declarations(project.config_paths, "_build"):
+        patterns = settings.get("documents") or [] if isinstance(settings, dict) else []
+        if isinstance(patterns, str):
+            patterns = [patterns]
+        for pattern in patterns:
+            matches = sorted(p for p in declared_in.parent.glob(str(pattern)) if p.is_file())
+            if not matches and strict:
+                raise BuildError(
+                    f"`_build.documents` pattern {pattern!r} in {declared_in.name} matches no files."
+                )
+            for match in matches:
+                add(match, f"`_build.documents` pattern {pattern!r} matches")
+    for source in catalog.sources.values():
+        for producer in source.producers:
+            add(producer, f"`_data` entry {source.name!r} names producer")
+    for document in render_specs(project.config_paths):
+        add(document, "`_render` has an entry for")
+    return dict(sorted(steps.items(), key=lambda item: item[1].id))
+
+
 class Build:
     """
     One `ym build` run over the project containing 'start'.
@@ -146,46 +210,13 @@ class Build:
     # --- the graph ---------------------------------------------------------------
 
     def relative(self, path: pathlib.Path) -> str:
-        try:
-            return path.resolve().relative_to(self.root).as_posix()
-        except ValueError:
-            return path.resolve().as_posix()
+        return relative_to_root(path, self.root)
 
     def _step(self, path: pathlib.Path, why: str) -> Step:
-        path = path.resolve()
-        if path.suffix in DOCUMENT_SUFFIXES:
-            kind: StepKind = "document"
-        elif path.suffix in SCRIPT_SUFFIXES:
-            kind = "script"
-        else:
-            raise BuildError(f"{why} {self.relative(path)}, which is not a document (.yml) or a script (.py).")
-        if not path.is_file():
-            raise BuildError(f"{why} {self.relative(path)}, which does not exist.")
-        return Step(path=path, kind=kind, id=self.relative(path))
+        return make_step(path, self.root, why)
 
     def _discover_steps(self) -> dict[pathlib.Path, Step]:
-        steps: dict[pathlib.Path, Step] = {}
-        for settings, declared_in in config_declarations(self.project.config_paths, "_build"):
-            patterns = settings.get("documents") or [] if isinstance(settings, dict) else []
-            if isinstance(patterns, str):
-                patterns = [patterns]
-            for pattern in patterns:
-                matches = sorted(p for p in declared_in.parent.glob(str(pattern)) if p.is_file())
-                if not matches:
-                    raise BuildError(
-                        f"`_build.documents` pattern {pattern!r} in {declared_in.name} matches no files."
-                    )
-                for match in matches:
-                    step = self._step(match, f"`_build.documents` pattern {pattern!r} matches")
-                    steps[step.path] = step
-        for source in self.catalog.sources.values():
-            for producer in source.producers:
-                step = self._step(producer, f"`_data` entry {source.name!r} names producer")
-                steps[step.path] = step
-        for document in render_specs(self.project.config_paths):
-            step = self._step(document, "`_render` has an entry for")
-            steps[step.path] = step
-        return dict(sorted(steps.items(), key=lambda item: item[1].id))
+        return discover_steps(self.project, self.catalog)
 
     def produces(self, step: Step) -> list[DataSource]:
         return [s for s in self.catalog.sources.values() if step.path in s.producers]

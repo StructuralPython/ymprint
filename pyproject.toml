@@ -25,6 +25,7 @@ hc = ["ym-handcalcs>=0.6.4"]
 
 [project.scripts]
 ym = "ymprint.cli.main:app"
+ymproj = "ymprint.cli.project:app"
 
 [build-system]
 requires = ["flit_core>=3.9,<4"]

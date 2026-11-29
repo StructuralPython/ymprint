@@ -122,6 +122,8 @@ ym live report.yml
   in every document; render a document once per item (`_render`); declare what a
   document produces (`_export`); and build everything in dependency order with
   `ym build`. See the guides under *Project data* in the docs.
+  `ymproj` starts a project and keeps its config up to date as you add documents,
+  scripts and data (`ymproj init`, `ymproj add`, `ymproj edit`).
 
 ## Examples
 

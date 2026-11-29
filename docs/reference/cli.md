@@ -145,6 +145,27 @@ Print the project's data sources, their producers, and what each step read on it
 ym graph [--format text|dot|mermaid] [--project DIR]
 ```
 
+## `ymproj`
+
+Start a project and keep its project config up to date. See
+[Starting a project](../guide/starting-a-project.md).
+
+```bash
+ymproj init [FOLDER] [--name NAME] [--force]
+ymproj add PATH [--data NAME | --from NAME] [--notes] [--edit] [--no-live]
+ymproj list [--project DIR]
+ymproj remove PATH [--delete]
+ymproj edit [FOLDER] [--no-live]
+```
+
+| Command | What it does |
+| --- | --- |
+| `init` | Writes `<folder>.ymprint.yml`. With no `FOLDER`, you choose the current folder or a parent, up to the git root or home; the git root is the default. `--name` names the file; `--force` nests a project inside another. In a git repository, it asks whether to add `build/` to `.gitignore`. |
+| `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`). Never overwrites. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. |
+| `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
+| `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
+| `edit` | A numbered browser of the project's documents. The chosen one opens in `$VISUAL`/`$EDITOR` (or the system opener) with `ym live` running on it; `--no-live` opens the editor only. |
+
 ## Config discovery
 
 YMPrint walks **up** from the source file's directory looking for a config file (a
@@ -157,5 +178,6 @@ This enables a whole tree of documents to share one project style. See
 ## Your own CLI
 
 The `convert` and `live` commands can be served by your own application, with its own
-blocks, render hooks and house style. For example, `calcsheet convert beam.yml`. See
-[Custom applications](../guide/custom-applications.md).
+blocks, render hooks and house style. For example, `calcsheet convert beam.yml`. The
+`ymproj` commands can be too, with the application's own templates (`app.project_cli()`).
+See [Custom applications](../guide/custom-applications.md).

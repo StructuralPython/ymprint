@@ -1,0 +1,204 @@
+# Starting a project — `ymproj`
+
+A project is a folder of documents, scripts and data with one project config,
+`<name>.ymprint.yml`, at its root. The config names the project's
+[data sources](data-sources.md) and lists the documents [`ym build`](building-projects.md)
+builds. `ymproj` writes that config for you and keeps it up to date as you add files.
+It ships with ymprint.
+
+```bash
+ymproj init                                     # start a project
+ymproj add 4-design/design.yml --data design    # a data file, read as `design`
+ymproj add 3-analysis/frame.py --from frame     # a script that produces `frame`
+ymproj add 6-documentation/report.yml --notes   # a document `ym build` renders
+ymproj list                                     # what's in the project, and what's stale
+ymproj edit                                     # pick a document; open it with `ym live`
+ymproj remove 6-documentation/old.yml --delete  # take it out of the project
+```
+
+## `ymproj init`
+
+`init` writes the project config. With no folder given, it offers the current folder and
+each folder above it, up to the git root or your home folder, whichever comes first.
+The git root is the default, so pressing Enter puts the project at the top of the repository:
+
+```text
+$ ymproj init
+Where should the project config go?
+  1  /home/me/bridge/calcs  (here)
+  2  /home/me/bridge  (git root)
+Folder [2]:
+Created the project config /home/me/bridge/bridge.ymprint.yml.
+Add build/ (where `ym build` keeps its records) to /home/me/bridge/.gitignore? [y/N]:
+```
+
+The config is named after its folder; `--name` chooses another name. It starts empty:
+
+<!-- snippet: skip a project config; it draws nothing -->
+```yaml
+# bridge.ymprint.yml
+_data:
+_build:
+  documents: []
+```
+
+`ym build` keeps its records in `build/`. In a git repository, `init` asks whether to add
+`build/` to `.gitignore`. It doesn't ask if a `.gitignore` already ignores it.
+
+If the folder is already inside a project, `init` says where that project's config is and
+stops. `--force` starts a nested project anyway.
+
+## `ymproj add`
+
+`add PATH` creates a new file and registers it in the project config. The extension decides
+what it is: `.yml` is a document, `.py` is a script. `add` never overwrites a file that exists.
+
+| Command | The new file | In the project config |
+| --- | --- | --- |
+| `add report.yml` | A starter document. | Appended to `_build.documents`. |
+| `add calc.py` | A script importing `data` and `publish`. | Appended to `_build.documents`. |
+| `add design.yml --data design` | A data file (`.yml`, `.json` or `.csv`). | `_data: {design: design.yml}`. Not built. |
+| `add frame.py --from frame` | A script ending in `publish("frame", ...)`. | `_data: {frame: {from: frame.py}}`. |
+| `add caps.yml --from caps` | A document with an `_export: {}` to fill in. | `_data: {caps: {from: caps.yml}}`. |
+
+After these five commands, the project config reads:
+
+<!-- snippet: skip a project config; it draws nothing -->
+```yaml
+_data:
+  design: design.yml
+  frame:
+    from: frame.py
+  caps:
+    from: caps.yml
+_build:
+  documents:
+    - report.yml
+    - calc.py
+```
+
+A few rules:
+
+- **Globs.** If a `_build.documents` glob already matches the new document, such as
+  `6-documentation/*.yml`, the document isn't added again. `add` says which entry builds it.
+- **Producers.** A `--from` file isn't also added to `_build.documents`: naming it in `from:`
+  is enough for `ym build` to run it. Several files can produce the same name; each new one
+  joins the `from:` list.
+- **Clashes.** `--data NAME` stops if `NAME` is already declared. `--from NAME` stops if
+  `NAME` is read from a file rather than produced. Either way nothing is written.
+- **No project yet.** If no project config is found above `PATH`, `add` offers to start
+  one, in `PATH`'s folder or one of its parents.
+
+The new document is the same starter `ym live` creates, titled from its file name. For
+`6-documentation/report.yml`:
+
+```yaml
+Report:
+  - >
+    Start writing your report here. This paragraph sits under the heading above.
+    Edit this file and save — live mode will hot-reload the PDF.
+```
+
+```{image} /_static/snippets/guide-starting-a-project-3.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 624px
+```
+
+`--notes` starts the file with a comment listing the project's data sources and how to
+use them:
+
+<!-- snippet: skip only comments and the starter shown above -->
+```yaml
+# Data sources in this project (from bridge.ymprint.yml):
+#   design =  4-design/design.yml
+#   frame  <- 3-analysis/frame.py
+# Use them as {{ design }} in text, $design in blocks, and design in _py / _hc.
+```
+
+In a script, the hint is `design = data("design")`.
+
+`--edit` opens the new file straight away, as `edit` does.
+
+### How the config is edited
+
+`ymproj` edits the project config in place and keeps what you wrote: comments, key order,
+quotes and indentation. It writes the file atomically, so a failure never leaves it
+half-written. Paths are written relative to the config, with `/` separators. If a part it
+changes is in flow style (`_data: {design: d.yml}`) or uses YAML anchors, the result is
+still correct, but that part's layout may change; `ymproj` says so.
+
+## `ymproj list`
+
+`list` shows the project's documents and scripts, what puts each in the build, and what
+`ym build` would do with it. It works this out with a dry run, so nothing is built. It also
+lists the data sources and whether their files exist yet:
+
+```text
+Project /home/me/bridge  (bridge.ymprint.yml)
+Documents and scripts
+ File                         Kind      Built by      Status
+ 3-analysis/frame.py          script    from: frame   up-to-date
+ 6-documentation/report.yml   document  _build        would build (source changed)
+Data sources
+ Name     Read from / produced by    File
+ design   4-design/design.yml        exists
+ frame    <- 3-analysis/frame.py     exists
+```
+
+## `ymproj edit`
+
+`edit` lists the project's documents in a numbered folder browser. Folders that contain
+documents are highlighted. Folders without any are greyed out and can't be entered.
+Choosing a file opens it in your editor and runs `ym live` on it, so the PDF updates each
+time you save:
+
+```text
+bridge / .
+   1  3-analysis/
+      4-design/  (no documents)
+   2  6-documentation/
+Open (q to quit) [q]: 2
+
+bridge / 6-documentation
+   0  ..
+   1  report.yml
+Open (q to quit) [q]: 1
+Opened report.yml with code.
+```
+
+The documents it offers are:
+
+- everything `ym build` would run;
+- any other `.yml` under the project that holds a mapping, such as a draft not yet added
+  to the build.
+
+It leaves out project configs, the files declared as `_data`, the `build/` folder, hidden
+folders and nested projects.
+
+The editor is `$VISUAL`, else `$EDITOR`, else your system's default opener for the file.
+It is opened alongside, so it should be a GUI editor (VS Code, gedit, Sublime Text, …);
+live mode runs in the terminal until Ctrl+C. `--no-live` opens the editor only. A script
+opens in the editor only.
+
+## `ymproj remove`
+
+`remove PATH` takes a file out of the project config:
+
+- an exact entry in `_build.documents`;
+- the `_data` entry that reads it;
+- its place in a `from:` list. If it was the only producer, the whole entry goes;
+- its `_render` entry.
+
+If a `_build.documents` glob matches the file, `remove` leaves the glob alone and says the
+file is still built. Change the glob to leave it out.
+
+`remove` warns you when other steps read data the file provided, going by what they read
+on their last build. Removing their source would break them.
+
+The file itself stays. `--delete` deletes it too, after you confirm.
+
+## In your own application
+
+An application built on ymprint can offer the same commands with its own templates and
+house style; see [Project commands](custom-applications.md#project-commands).
