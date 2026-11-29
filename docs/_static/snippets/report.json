@@ -251,6 +251,22 @@
   "pages": 1,
   "status": "rendered"
  },
+ "guide-starting-a-project-1": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-starting-a-project-2": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-starting-a-project-3": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-starting-a-project-4": {
+  "status": "skipped",
+  "why": "only comments and the starter shown above"
+ },
  "guide-variables-1": {
   "pages": 1,
   "status": "rendered"

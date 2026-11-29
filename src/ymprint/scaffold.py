@@ -1,0 +1,959 @@
+"""
+Project scaffolding, the logic behind `ymproj`: create a project config, add
+documents, scripts and data files to it, take them out again, and find the
+documents an author can edit.
+
+Nothing here prompts or prints; `ymprint.cli.project` does that. Apps can call
+these functions from Python::
+
+    from ymprint import Ymprint
+    from ymprint.scaffold import add_file, init_project
+
+    app = Ymprint()
+    config = init_project(pathlib.Path("bridge"))
+    add_file(app, config, pathlib.Path("bridge/6-documentation/report.yml"))
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import re
+import tempfile
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Callable, Literal, Optional
+
+from ruamel.yaml import YAML
+from ruamel.yaml.comments import CommentedMap, CommentedSeq
+
+from .config.config_loaders import locate_config_file
+from .data_sources import DEFAULT_BUILD_DIR, YM_VAR, resolve_build_dir
+from .project import Project
+
+if TYPE_CHECKING:
+    from .app import Ymprint
+
+PROJECT_SUFFIX = ".ymprint.yml"
+DOCUMENT_SUFFIXES = {".yml", ".yaml"}
+SCRIPT_SUFFIXES = {".py"}
+DATA_SUFFIXES = {".yml", ".yaml", ".json", ".csv"}
+# Folders `edit` never looks in, besides the build folder.
+SKIPPED_FOLDERS = {"__pycache__", "node_modules"}
+
+FileKind = Literal["document", "script", "data"]
+Role = Optional[Literal["data", "from"]]
+
+PROJECT_TEMPLATE = """\
+# The ymprint project config for {name}.
+#
+# _data declares the project's data sources by name; _build.documents lists the
+# documents `ym build` renders. `ymproj add` fills both in as you add files.
+_data:
+_build:
+  documents: []
+"""
+
+
+class ScaffoldError(Exception):
+    """A request ymproj cannot carry out; the message says why."""
+
+
+class ExistingProjectError(ScaffoldError):
+    """There is already a project config at or above the folder."""
+
+    def __init__(self, config: pathlib.Path):
+        self.config = config
+        super().__init__(f"This folder is already in a project: {config}.")
+
+
+# --- where a project can go ---------------------------------------------------------
+
+
+def nearest_existing(path: pathlib.Path) -> pathlib.Path:
+    """'path', or its nearest ancestor that exists."""
+    path = pathlib.Path(path).absolute()
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    return path.resolve()
+
+
+def git_root(start: pathlib.Path) -> Optional[pathlib.Path]:
+    """The nearest folder at or above 'start' with a .git in it."""
+    for folder in [start, *start.parents]:
+        if (folder / ".git").exists():
+            return folder
+    return None
+
+
+@dataclass
+class FolderChoice:
+    """The folders a project config can go in, nearest first, and the default."""
+
+    folders: list[pathlib.Path]
+    default: int
+    git_root: Optional[pathlib.Path]
+
+    def label(self, folder: pathlib.Path) -> str:
+        notes = []
+        if folder == self.folders[0]:
+            notes.append("here")
+        if folder == self.git_root:
+            notes.append("git root")
+        if folder == pathlib.Path.home().resolve():
+            notes.append("home")
+        return f"{folder}" + (f"  ({', '.join(notes)})" if notes else "")
+
+
+def folder_choice(start: pathlib.Path) -> FolderChoice:
+    """
+    The folders from 'start' up to the git root or the home folder, whichever
+    comes first (or the filesystem root). The git root is the default; with no
+    git root, 'start'.
+    """
+    start = nearest_existing(start)
+    root = git_root(start)
+    home = pathlib.Path.home().resolve()
+    folders = []
+    for folder in [start, *start.parents]:
+        folders.append(folder)
+        if folder == root or folder == home:
+            break
+    default = folders.index(root) if root in folders else 0
+    return FolderChoice(folders, default, root)
+
+
+def project_config_name(folder: pathlib.Path, name: Optional[str] = None) -> str:
+    """The project config's file name: <name or folder name>.ymprint.yml."""
+    name = name or folder.name or "project"
+    return name if name.endswith(PROJECT_SUFFIX) else name + PROJECT_SUFFIX
+
+
+def find_project_config(start: pathlib.Path) -> Optional[pathlib.Path]:
+    """The nearest project config at or above 'start' (which need not exist yet)."""
+    return locate_config_file(nearest_existing(start))
+
+
+def init_project(folder: pathlib.Path, name: Optional[str] = None, *, force: bool = False) -> pathlib.Path:
+    """
+    Writes a new project config in 'folder' (created if need be) and returns it.
+    Raises ExistingProjectError when the folder is already in a project, unless
+    'force' (a nested project); a folder holding a project config of its own is
+    always an error.
+    """
+    folder = pathlib.Path(folder).absolute()
+    existing = find_project_config(folder)
+    if existing is not None:
+        if not force or existing.parent == folder.resolve():
+            raise ExistingProjectError(existing)
+    path = folder / project_config_name(folder, name)
+    folder.mkdir(parents=True, exist_ok=True)
+    write_atomic(path, PROJECT_TEMPLATE.format(name=folder.name or str(folder)))
+    return path.resolve()
+
+
+def gitignore_needed(project_root: pathlib.Path) -> Optional[pathlib.Path]:
+    """
+    The .gitignore to add the build folder to, when the project is in a git
+    repository and no .gitignore between the project and the git root ignores
+    it already; else None.
+    """
+    root = git_root(project_root)
+    if root is None:
+        return None
+    wanted = {DEFAULT_BUILD_DIR, f"{DEFAULT_BUILD_DIR}/"}
+    for folder in [project_root, *project_root.parents]:
+        ignore = folder / ".gitignore"
+        if ignore.is_file():
+            here = (project_root / DEFAULT_BUILD_DIR).relative_to(folder).as_posix()
+            accepted = wanted | {f"/{here}", f"/{here}/", here, f"{here}/"}
+            lines = {line.strip() for line in ignore.read_text(encoding="utf-8").splitlines()}
+            if lines & accepted:
+                return None
+        if folder == root:
+            break
+    return project_root / ".gitignore"
+
+
+def add_to_gitignore(gitignore: pathlib.Path) -> None:
+    """Appends the build folder to 'gitignore', creating it if need be."""
+    text = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
+    if text and not text.endswith("\n"):
+        text += "\n"
+    gitignore.write_text(text + f"{DEFAULT_BUILD_DIR}/\n", encoding="utf-8")
+
+
+# --- editing the project config ----------------------------------------------------
+
+
+def write_atomic(path: pathlib.Path, text: str) -> None:
+    """Writes 'text' to 'path' through a temporary file in the same folder."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        pathlib.Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+_KEY_LINE = re.compile(r"^(?P<indent> *)(?P<key>[^#\s-][^:]*):")
+_ITEM_LINE = re.compile(r"^(?P<indent> *)- ")
+
+
+def guess_indent(text: str) -> tuple[int, int, int]:
+    """
+    (mapping, sequence, offset) indents for ruamel, from the file's own nested
+    blocks: the first indented key, and the first block sequence item. Defaults
+    to 2/4/2 (`- ` indented two under its key).
+    """
+    mapping = sequence = offset = None
+    lines = text.splitlines()
+    # Prefer the blocks ymproj edits, when the file has them.
+    edited, inside = [], False
+    for line in lines:
+        if line and not line[0].isspace() and not line.startswith("#"):
+            inside = line.split(":", 1)[0].strip() in {"_data", "_build"}
+        if inside:
+            edited.append(line)
+    if any(line[:1] == " " for line in edited):
+        lines = edited
+    for i, line in enumerate(lines):
+        key = _KEY_LINE.match(line)
+        if key and mapping is None and key["indent"]:
+            mapping = len(key["indent"])
+        item = _ITEM_LINE.match(line)
+        if item and offset is None:
+            # The key this item belongs to: the nearest line above with less indent.
+            for above in reversed(lines[:i]):
+                parent = _KEY_LINE.match(above)
+                if parent and len(parent["indent"]) <= len(item["indent"]):
+                    offset = len(item["indent"]) - len(parent["indent"])
+                    break
+    mapping = mapping or 2
+    offset = 2 if offset is None else offset
+    sequence = offset + 2
+    return mapping, sequence, offset
+
+
+class ProjectConfig:
+    """
+    A project config opened for editing. ruamel.yaml round-trips it, so
+    comments, key order and quotes are kept; save() writes it atomically.
+    """
+
+    def __init__(self, path: pathlib.Path):
+        self.path = pathlib.Path(path).resolve()
+        self.root = self.path.parent
+        self.text = self.path.read_text(encoding="utf-8")
+        self.yaml = YAML()
+        self.yaml.preserve_quotes = True
+        mapping, sequence, offset = guess_indent(self.text)
+        self.yaml.indent(mapping=mapping, sequence=sequence, offset=offset)
+        self.yaml.width = 4096
+        data = self.yaml.load(self.text)
+        if data is None:
+            data = CommentedMap()
+        if not isinstance(data, CommentedMap):
+            raise ScaffoldError(f"{self.path.name} must be a mapping of settings.")
+        self.data = data
+        # Notes for the user: parts of the file whose layout may change.
+        self.notes: list[str] = []
+        self.changed = False
+
+    # paths
+
+    def relative(self, path: pathlib.Path) -> str:
+        """'path' relative to the config's folder, with / separators."""
+        path = pathlib.Path(path).absolute()
+        try:
+            return path.relative_to(self.root).as_posix()
+        except ValueError:
+            try:
+                return path.resolve().relative_to(self.root).as_posix()
+            except ValueError:
+                raise ScaffoldError(f"{path} is outside the project in {self.root}.") from None
+
+    def resolve(self, relative: str) -> pathlib.Path:
+        return (self.root / str(relative)).resolve()
+
+    # sections
+
+    def _note_layout(self, node: Any, where: str) -> None:
+        flow = getattr(getattr(node, "fa", None), "flow_style", lambda: False)()
+        anchored = getattr(getattr(node, "anchor", None), "value", None)
+        if (flow and len(node)) or anchored:
+            note = f"{where} in {self.path.name} uses {'flow style' if flow else 'an anchor'}; its layout may change."
+            if note not in self.notes:
+                self.notes.append(note)
+
+    def _block(self, node: Any) -> Any:
+        """An empty flow-style collection becomes block style before anything is added."""
+        if isinstance(node, (CommentedMap, CommentedSeq)) and not len(node):
+            node.fa.set_block_style()
+        return node
+
+    def data_section(self, create: bool = True) -> Optional[CommentedMap]:
+        section = self.data.get("_data")
+        if section is None:
+            if not create:
+                return None
+            section = CommentedMap()
+            self.data["_data"] = section
+        if not isinstance(section, CommentedMap):
+            raise ScaffoldError(f"`_data` in {self.path.name} must be a mapping of names to data sources.")
+        self._note_layout(section, "`_data`")
+        return self._block(section)
+
+    def build_documents(self, create: bool = True) -> Optional[CommentedSeq]:
+        build = self.data.get("_build")
+        if build is None:
+            if not create:
+                return None
+            build = CommentedMap()
+            self.data["_build"] = build
+        if not isinstance(build, CommentedMap):
+            raise ScaffoldError(f"`_build` in {self.path.name} must be a mapping.")
+        documents = build.get("documents")
+        if documents is None or isinstance(documents, str):
+            if documents is None and not create:
+                return None
+            documents = CommentedSeq([documents] if isinstance(documents, str) else [])
+            build["documents"] = documents
+        if not isinstance(documents, CommentedSeq):
+            raise ScaffoldError(f"`_build.documents` in {self.path.name} must be a list of paths or globs.")
+        self._note_layout(documents, "`_build.documents`")
+        return self._block(documents)
+
+    def render_entries(self) -> Optional[CommentedMap]:
+        section = self.data.get("_render")
+        return section if isinstance(section, CommentedMap) else None
+
+    # questions
+
+    def pattern_matching(self, relative: str) -> Optional[str]:
+        """The `_build.documents` entry that already builds 'relative', if any."""
+        documents = self.build_documents(create=False) or []
+        target = pathlib.PurePosixPath(relative)
+        for pattern in documents:
+            normal = pathlib.PurePosixPath(str(pattern).removeprefix("./"))
+            if normal == target or target.full_match(normal):
+                return str(pattern)
+        return None
+
+    def producers(self, entry: Any) -> list[str]:
+        if not isinstance(entry, dict):
+            return []
+        found = entry.get("from") or []
+        return [found] if isinstance(found, str) else [str(p) for p in found]
+
+    def built_elsewhere(self, relative: str) -> Optional[str]:
+        """How 'relative' is already in the build other than by `_build.documents`."""
+        target = self.resolve(relative)
+        for name, entry in (self.data_section(create=False) or {}).items():
+            if any(self.resolve(p) == target for p in self.producers(entry)):
+                return f"`from:` of `_data` entry {name!r}"
+        for document in self.render_entries() or {}:
+            if self.resolve(document) == target:
+                return "its `_render` entry"
+        return None
+
+    # changes
+
+    def register_data(self, name: str, relative: str) -> None:
+        section = self.data_section()
+        if name in section:
+            raise ScaffoldError(f"`_data` already declares {name!r} in {self.path.name}.")
+        section[name] = relative
+        self.changed = True
+
+    def register_producer(self, name: str, relative: str) -> None:
+        section = self.data_section()
+        if name not in section:
+            entry = CommentedMap()
+            entry["from"] = relative
+            section[name] = entry
+            self.changed = True
+            return
+        entry = section[name]
+        if not isinstance(entry, dict) or not entry.get("from"):
+            raise ScaffoldError(
+                f"`_data` entry {name!r} in {self.path.name} is read from a file, not produced; "
+                "a new file cannot produce it too."
+            )
+        if entry.get("path"):
+            raise ScaffoldError(
+                f"`_data` entry {name!r} in {self.path.name} has a `path`, so it can have only one producer."
+            )
+        producers = self.producers(entry)
+        if relative in producers:
+            return
+        if isinstance(entry["from"], str):
+            seq = CommentedSeq([entry["from"]])
+            entry["from"] = seq
+        self._note_layout(entry["from"], f"`from:` of {name!r}")
+        entry["from"].append(relative)
+        self.changed = True
+
+    def register_document(self, relative: str) -> Optional[str]:
+        """Adds 'relative' to `_build.documents`; returns what already builds it instead, if anything."""
+        already = self.pattern_matching(relative)
+        if already is not None:
+            return f"`_build.documents` entry `{already}`"
+        elsewhere = self.built_elsewhere(relative)
+        if elsewhere is not None:
+            return elsewhere
+        self.build_documents().append(relative)
+        self.changed = True
+        return None
+
+    def unregister(self, relative: str) -> tuple[list[str], Optional[str]]:
+        """
+        Takes 'relative' out of `_build.documents` (an exact entry), `_data`
+        and `from:` lists and `_render`. Returns what changed, and the glob that
+        still builds it, if one does.
+        """
+        changes: list[str] = []
+        target = self.resolve(relative)
+        documents = self.build_documents(create=False)
+        if documents is not None:
+            for i in reversed(range(len(documents))):
+                entry = str(documents[i])
+                if not any(c in entry for c in "*?[") and self.resolve(entry) == target:
+                    del documents[i]
+                    changes.append(f"removed `{entry}` from `_build.documents`")
+        still = self.pattern_matching(relative)
+        section = self.data_section(create=False)
+        for name in list(section or {}):
+            entry = section[name]
+            path = entry if isinstance(entry, str) else entry.get("path") if isinstance(entry, dict) else None
+            producers = self.producers(entry)
+            if path is not None and not producers and self.resolve(path) == target:
+                del section[name]
+                changes.append(f"removed `_data` entry {name!r}")
+                continue
+            keep = [p for p in producers if self.resolve(p) != target]
+            if len(keep) == len(producers):
+                continue
+            if not keep:
+                del section[name]
+                changes.append(f"removed `_data` entry {name!r} (this file was its only producer)")
+            elif isinstance(entry["from"], str):
+                entry["from"] = keep[0]
+            else:
+                for i in reversed(range(len(entry["from"]))):
+                    if self.resolve(entry["from"][i]) == target:
+                        del entry["from"][i]
+                changes.append(f"removed it from the producers of {name!r}")
+        render = self.render_entries()
+        for document in list(render or {}):
+            if self.resolve(document) == target:
+                del render[document]
+                changes.append("removed its `_render` entry")
+        if changes:
+            self.changed = True
+        return changes, still
+
+    def dump(self) -> str:
+        import io
+
+        stream = io.StringIO()
+        self.yaml.dump(self.data, stream)
+        return stream.getvalue()
+
+    def save(self) -> None:
+        if self.changed:
+            write_atomic(self.path, self.dump())
+            self.text = self.path.read_text(encoding="utf-8")
+            self.changed = False
+
+
+# --- adding a file ---------------------------------------------------------------
+
+
+@dataclass
+class AddEvent:
+    """
+    One `add`, passed to the add hooks.
+
+    'path': the new file; a before_add hook may change it.
+    'kind': "document" (.yml), "script" (.py) or "data" (with --data).
+    'data_name', 'role': the --data / --from name, and "data", "from" or None.
+    'notes': whether to write the data-source notes at the top.
+    'vars': the template variables (`title`, `data_name`, and any a hook adds).
+    'text': the file's text, set once the template step has run.
+    """
+
+    app: "Ymprint"
+    project_root: pathlib.Path
+    config_path: pathlib.Path
+    path: pathlib.Path
+    kind: FileKind
+    data_name: Optional[str] = None
+    role: Role = None
+    notes: bool = False
+    vars: dict = field(default_factory=dict)
+    text: Optional[str] = None
+    cancelled: bool = False
+    cancel_reason: str = ""
+
+    def cancel(self, reason: str = "") -> None:
+        """Stops the add: nothing is written."""
+        self.cancelled = True
+        self.cancel_reason = reason
+
+
+AddHook = Callable[[AddEvent], None]
+TemplateHook = Callable[[AddEvent], Optional[str]]
+
+
+@dataclass
+class AddHooks:
+    before_add: list[AddHook] = field(default_factory=list)
+    add_template: list[TemplateHook] = field(default_factory=list)
+    after_add: list[AddHook] = field(default_factory=list)
+
+
+@dataclass
+class AddResult:
+    event: AddEvent
+    written: Optional[pathlib.Path] = None
+    # What was registered in the project config, one line each.
+    registered: list[str] = field(default_factory=list)
+    # How the file is already built, when it was not added to `_build.documents`.
+    already_built: Optional[str] = None
+    notes: list[str] = field(default_factory=list)
+
+
+def file_kind(path: pathlib.Path, role: Role) -> FileKind:
+    suffix = path.suffix.lower()
+    if role == "data":
+        if suffix not in DATA_SUFFIXES:
+            raise ScaffoldError(
+                f"{path.name} cannot be a data file: use one of {', '.join(sorted(DATA_SUFFIXES))}."
+            )
+        return "data"
+    if suffix in DOCUMENT_SUFFIXES:
+        return "document"
+    if suffix in SCRIPT_SUFFIXES:
+        return "script"
+    raise ScaffoldError(f"{path.name} is not a document (.yml) or a script (.py).")
+
+
+def check_name(name: str) -> None:
+    if not name.isidentifier():
+        raise ScaffoldError(f"{name!r} is not a valid data source name: use a Python identifier, like `frame`.")
+    if name == YM_VAR:
+        raise ScaffoldError(f"{YM_VAR!r} is reserved by ymprint; choose another data source name.")
+
+
+def project_for(app: "Ymprint", config_path: pathlib.Path) -> Project:
+    layers = (app.config_path,) if app.config_path is not None else ()
+    return Project(root=config_path.parent, config_paths=(*layers, config_path))
+
+
+def data_notes(app: "Ymprint", config_path: pathlib.Path, kind: FileKind) -> str:
+    """The commented list of the project's data sources, with a usage hint for 'kind'."""
+    project = project_for(app, config_path)
+    sources = project.catalog().sources
+    lines = [f"# Data sources in this project (from {config_path.name}):"]
+    if not sources:
+        lines.append("#   none yet: declare them with `ymproj add --data NAME` or `--from NAME`.")
+        return "\n".join(lines) + "\n"
+    width = max(len(name) for name in sources)
+
+    def rel(path: pathlib.Path) -> str:
+        return os.path.relpath(path, project.root).replace(os.sep, "/")
+
+    for name, source in sources.items():
+        if source.producers:
+            lines.append(f"#   {name:<{width}} <- {', '.join(rel(p) for p in source.producers)}")
+        else:
+            lines.append(f"#   {name:<{width}} =  {rel(source.path)}")
+    first = next(iter(sources))
+    if kind == "script":
+        lines.append(f'# Read one with {first} = data("{first}").')
+    else:
+        lines.append(
+            f"# Use them as {{{{ {first} }}}} in text, ${first} in blocks, and {first} in _py / _hc."
+        )
+    return "\n".join(lines) + "\n"
+
+
+EXPORT_STUB = """\
+# This document produces the data source `{data_name}` (its `from:` in {config_name}).
+# Each entry of _export is written to it when the document renders, for example:
+#   _export:
+#     span: $L
+#     section: "{{{{ design.B01.section }}}}"
+_export: {{}}
+
+"""
+
+SCRIPT_TEMPLATE = '''\
+"""{title}."""
+from ymprint.project import data, publish
+
+# Read a data source by name, for example:
+#     design = data("design")
+'''
+
+PRODUCER_SCRIPT_TEMPLATE = '''\
+"""{title}: produces the data source `{data_name}` (its `from:` in {config_name})."""
+from ymprint.project import data, publish
+
+# Read the data this script needs by name, for example:
+#     design = data("design")
+
+result = {{}}
+
+publish("{data_name}", result)
+'''
+
+DATA_TEMPLATES = {
+    ".json": "{{}}\n",
+    ".csv": "",
+}
+
+DATA_YAML_TEMPLATE = """\
+# The data source `{data_name}` (declared in {config_name}).
+# Documents read it as {{{{ {data_name} }}}} or ${data_name}; scripts with data("{data_name}").
+"""
+
+
+def builtin_template(event: AddEvent) -> str:
+    """The text a new file starts with when no add_template hook gives one."""
+    values = {**event.vars, "config_name": event.config_path.name}
+    if event.kind == "data":
+        if event.path.suffix.lower() in DOCUMENT_SUFFIXES:
+            return DATA_YAML_TEMPLATE.format(**values)
+        return DATA_TEMPLATES[event.path.suffix.lower()].format(**values)
+    if event.kind == "script":
+        template = PRODUCER_SCRIPT_TEMPLATE if event.role == "from" else SCRIPT_TEMPLATE
+        return template.format(**values)
+    starter = event.app.starter_document.format(title=values["title"])
+    if event.role == "from":
+        return EXPORT_STUB.format(**values) + starter
+    return starter
+
+
+def title_for(path: pathlib.Path) -> str:
+    """A title from a file name: `beam_check` -> `Beam check`."""
+    title = " ".join(path.stem.replace("_", " ").replace("-", " ").split())
+    return title[:1].upper() + title[1:] if title else "Untitled"
+
+
+def add_file(
+    app: "Ymprint",
+    config_path: pathlib.Path,
+    path: pathlib.Path,
+    *,
+    data_name: Optional[str] = None,
+    role: Role = None,
+    notes: bool = False,
+) -> AddResult:
+    """
+    Creates 'path' in the project of 'config_path' and registers it: as data
+    source 'data_name' (role "data"), as a producer of it (role "from"), or
+    in `_build.documents`. Runs the app's add hooks. Raises ScaffoldError,
+    with nothing written, when the file exists or cannot be registered.
+    """
+    config_path = pathlib.Path(config_path).resolve()
+    if (data_name is None) != (role is None):
+        raise ValueError("'data_name' and 'role' go together.")
+    if data_name is not None:
+        check_name(data_name)
+    path = pathlib.Path(path).absolute()
+    event = AddEvent(
+        app=app,
+        project_root=config_path.parent,
+        config_path=config_path,
+        path=path,
+        kind=file_kind(path, role),
+        data_name=data_name,
+        role=role,
+        notes=notes,
+        vars={"title": title_for(path), "data_name": data_name},
+    )
+    config = ProjectConfig(config_path)
+    config.relative(path)  # raises when it is outside the project
+    if path.exists():
+        raise ScaffoldError(f"{path} already exists; ymproj add only creates new files.")
+
+    for hook in app.add_hooks.before_add:
+        hook(event)
+        if event.cancelled:
+            return AddResult(event, notes=[event.cancel_reason or "The add was cancelled by a hook."])
+    event.path = pathlib.Path(event.path).absolute()
+    event.kind = file_kind(event.path, event.role)
+    relative = config.relative(event.path)
+    if event.path.exists():
+        raise ScaffoldError(f"{event.path} already exists; ymproj add only creates new files.")
+
+    result = AddResult(event)
+    # Register first, in memory, so a clash stops the add before anything is written.
+    if event.role == "data":
+        config.register_data(event.data_name, relative)
+        result.registered.append(f"`_data`: {event.data_name}: {relative}")
+    elif event.role == "from":
+        config.register_producer(event.data_name, relative)
+        result.registered.append(f"`_data`: {event.data_name}: from: {relative}")
+    else:
+        already = config.register_document(relative)
+        if already is None:
+            result.registered.append(f"`_build.documents`: {relative}")
+        else:
+            result.already_built = already
+
+    text = None
+    for hook in app.add_hooks.add_template:
+        text = hook(event)
+        if text is not None:
+            break
+    if text is None:
+        text = builtin_template(event)
+    if event.notes:
+        if event.path.suffix.lower() in {".json", ".csv"}:
+            result.notes.append(f"No data-source notes in {event.path.name}: its format has no comments.")
+        else:
+            notes_text = data_notes(app, config_path, event.kind)
+            text = _after_docstring(text, notes_text) if event.kind == "script" else notes_text + "\n" + text
+    event.text = text
+
+    event.path.parent.mkdir(parents=True, exist_ok=True)
+    with open(event.path, "x", encoding="utf-8") as handle:
+        handle.write(text)
+    result.written = event.path
+    config.save()
+    result.notes.extend(config.notes)
+
+    for hook in app.add_hooks.after_add:
+        hook(event)
+    return result
+
+
+def _after_docstring(text: str, notes: str) -> str:
+    """Puts 'notes' after a script's leading docstring, if it has one."""
+    match = re.match(r'(\s*(?:"""|\'\'\').*?(?:"""|\'\'\')\s*\n)', text, re.S)
+    if match:
+        return match.group(1) + notes + "\n" + text[match.end():]
+    return notes + "\n" + text
+
+
+# --- removing a file -------------------------------------------------------------
+
+
+@dataclass
+class RemoveResult:
+    relative: str
+    changes: list[str]
+    # The `_build.documents` glob that still builds the file, if any.
+    still_built_by: Optional[str]
+    # The steps whose last build read data this file produced, or the data it is.
+    readers: list[str]
+    notes: list[str]
+
+
+def remove_file(app: "Ymprint", config_path: pathlib.Path, path: pathlib.Path) -> RemoveResult:
+    """
+    Takes 'path' out of the project config of 'config_path' (but does not
+    delete it). Readers are found from the last build's records.
+    """
+    config = ProjectConfig(pathlib.Path(config_path))
+    relative = config.relative(pathlib.Path(path))
+    target = config.resolve(relative)
+    project = project_for(app, config.path)
+    names = set()
+    for name, source in project.catalog().sources.items():
+        if target in source.producers or (not source.producers and source.path == target):
+            names.add(name)
+    changes, still = config.unregister(relative)
+    config.save()
+    return RemoveResult(relative, changes, still, readers_of(project, names, exclude=relative), config.notes)
+
+
+def readers_of(project: Project, names: set[str], exclude: str = "") -> list[str]:
+    """The steps whose last recorded build read any of the data sources 'names'."""
+    if not names:
+        return []
+    records_path = resolve_build_dir(project.config_paths, project.root) / ".ym" / "deps.json"
+    try:
+        records = json.loads(records_path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+    found = []
+    for step_id, record in (records.get("steps") or {}).items():
+        read = sorted(names & set(record.get("data", [])))
+        if read and step_id != exclude:
+            found.append(f"{step_id} (reads {', '.join(read)})")
+    return sorted(found)
+
+
+# --- the documents an author can edit ---------------------------------------------
+
+
+@dataclass
+class Eligible:
+    """The files `edit` offers, and the folders that hold any of them."""
+
+    root: pathlib.Path
+    files: set[pathlib.Path]
+    build_dir: Optional[pathlib.Path] = None
+
+    def has_files(self, folder: pathlib.Path) -> bool:
+        folder = folder.resolve()
+        return any(folder in f.parents for f in self.files)
+
+    def listing(self, folder: pathlib.Path) -> tuple[list[tuple[pathlib.Path, bool]], list[pathlib.Path]]:
+        """(subfolders with whether they hold eligible files, eligible files) directly in 'folder'."""
+        folder = folder.resolve()
+        subfolders = set()
+        files = []
+        for f in self.files:
+            if f.parent == folder:
+                files.append(f)
+            elif folder in f.parents:
+                subfolders.add(folder / f.relative_to(folder).parts[0])
+        others = []
+        try:
+            for child in folder.iterdir():
+                if child.is_dir() and child not in subfolders and not _skipped_folder(child, self.root, self.build_dir):
+                    others.append(child)
+        except OSError:
+            pass
+        folders = [(f, True) for f in subfolders] + [(f, False) for f in others]
+        return sorted(folders, key=lambda item: item[0].name.lower()), sorted(files, key=lambda p: p.name.lower())
+
+
+def _skipped_folder(folder: pathlib.Path, root: pathlib.Path, build_dir: Optional[pathlib.Path] = None) -> bool:
+    name = folder.name
+    return name.startswith(".") or name in SKIPPED_FOLDERS or (build_dir is not None and folder == build_dir)
+
+
+def _looks_like_document(path: pathlib.Path) -> bool:
+    from ruamel.yaml import YAML as _YAML
+
+    try:
+        data = _YAML(typ="safe", pure=True).load(path.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    return isinstance(data, dict) and bool(data)
+
+
+def eligible_files(app: "Ymprint", config_path: pathlib.Path) -> Eligible:
+    """
+    The files `edit` offers: every build step (`_build.documents`, `from:`
+    producers, `_render` documents) that exists, and any other .yml under
+    the project that parses to a non-empty mapping. Project configs, `_data`
+    files, the build folder, hidden folders and nested projects are left out.
+    """
+    from .build import discover_steps
+
+    config_path = pathlib.Path(config_path).resolve()
+    project = project_for(app, config_path)
+    root = project.root
+    catalog = project.catalog()
+    build_dir = resolve_build_dir(project.config_paths, root)
+    data_files = {s.path for s in catalog.sources.values() if not s.producers and s.path is not None}
+    files = {p for p in discover_steps(project, catalog, strict=False)}
+
+    for folder, subfolders, names in os.walk(root):
+        here = pathlib.Path(folder)
+        if here != root and any(here.glob("*" + PROJECT_SUFFIX)):
+            subfolders[:] = []
+            continue
+        subfolders[:] = [s for s in subfolders if not _skipped_folder(here / s, root, build_dir)]
+        for name in names:
+            path = (here / name).resolve()
+            if path.suffix.lower() not in DOCUMENT_SUFFIXES or name.endswith(PROJECT_SUFFIX):
+                continue
+            if path in data_files or path in files:
+                continue
+            if _looks_like_document(path):
+                files.add(path)
+    files = {f for f in files if f not in data_files and not f.name.endswith(PROJECT_SUFFIX)}
+    return Eligible(root, files, build_dir)
+
+
+# --- listing ----------------------------------------------------------------------
+
+
+@dataclass
+class ListedStep:
+    id: str
+    kind: str
+    origin: str
+    status: str
+    reasons: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ListedSource:
+    name: str
+    origin: str
+    produced: bool
+    exists: bool
+
+
+@dataclass
+class ProjectListing:
+    root: pathlib.Path
+    config_path: pathlib.Path
+    steps: list[ListedStep]
+    sources: list[ListedSource]
+    # Set when the build cannot be planned (a missing file, an empty glob).
+    problem: Optional[str] = None
+
+
+def list_project(app: "Ymprint", config_path: pathlib.Path) -> ProjectListing:
+    """The project's steps, with their status from a dry-run build, and its data sources."""
+    from .build import Build, discover_steps
+    from .fanout import render_specs
+
+    config_path = pathlib.Path(config_path).resolve()
+    project = project_for(app, config_path)
+    catalog = project.catalog()
+    root = project.root
+
+    def rel(path: pathlib.Path) -> str:
+        return os.path.relpath(path, root).replace(os.sep, "/")
+
+    sources = []
+    for name, source in catalog.sources.items():
+        files = source.files()
+        origin = ", ".join(rel(p) for p in source.producers) if source.producers else rel(source.path)
+        sources.append(ListedSource(name, origin, bool(source.producers), all(f.exists() for f in files)))
+
+    statuses: dict[str, tuple[str, list[str]]] = {}
+    problem = None
+    try:
+        build = Build(app, root, dry_run=True)
+        for result in build.run().results:
+            label = "would build" if result.status == "planned" else result.status
+            statuses[result.step.id] = (label, result.reasons)
+    except Exception as exc:  # A broken project still lists what it declares.
+        problem = str(exc)
+
+    origins: dict[pathlib.Path, list[str]] = {}
+    config = ProjectConfig(config_path)
+    for path in discover_steps(project, catalog, strict=False):
+        origins[path] = []
+        if config.pattern_matching(rel(path)) is not None:
+            origins[path].append("_build")
+    for source in catalog.sources.values():
+        for producer in source.producers:
+            origins.setdefault(producer, []).append(f"from: {source.name}")
+    for document in render_specs(project.config_paths):
+        origins.setdefault(document, []).append("_render")
+
+    steps = []
+    for path, why in sorted(origins.items(), key=lambda item: rel(item[0])):
+        step_id = rel(path)
+        kind = "script" if path.suffix in SCRIPT_SUFFIXES else "document"
+        if not path.exists():
+            status, reasons = "missing", []
+        else:
+            status, reasons = statuses.get(step_id, ("unknown", []))
+        steps.append(ListedStep(step_id, kind, ", ".join(why) or "_build", status, reasons))
+    return ProjectListing(root, config_path, steps, sources, problem)

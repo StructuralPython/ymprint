@@ -287,3 +287,72 @@ def batch(folder: str):
     for path in sorted(Path(folder).glob("*.yml")):
         app.render(path, mode="convert")
 ```
+
+## Project commands
+
+`app.project_cli()` returns the [`ymproj`](starting-a-project.md) commands (`init`, `add`,
+`list`, `remove` and `edit`) for your application. New documents start from its
+`starter_document`, `edit` runs live mode with its blocks and hooks, and its house style
+applies as always. Point a console script at it next to the render commands:
+
+```toml
+[project.scripts]
+calcsheet = "calcsheet:cli"                  # cli = app.cli()
+calcsheet-proj = "calcsheet:project_cli"     # project_cli = app.project_cli()
+```
+
+`project_cli()` names the Typer app after the application; `project_cli(name="...")`
+chooses another name. Like `cli()`, it returns a plain Typer app, so you can add commands
+to it.
+
+### Add hooks
+
+Three hooks shape what `add` writes. Each receives an `AddEvent`:
+
+```python
+from ymprint import Ymprint
+
+app = Ymprint(name="calcsheet")
+
+@app.before_add
+def calcs_folder(event):
+    """Put new calc sheets in calcs/, and refuse names with spaces."""
+    if " " in event.path.name:
+        event.cancel("Calc sheet names can't have spaces.")
+    if event.kind == "document" and event.role is None:
+        event.path = event.project_root / "calcs" / event.path.name
+    event.vars["engineer"] = "C. Ferster"
+
+@app.add_template
+def calc_sheet(event):
+    """New documents start as a calc sheet; anything else gets the built-in template."""
+    if event.kind == "document" and event.role is None:
+        return f"_vars:\n  engineer: {event.vars['engineer']}\n{event.vars['title']}:\n  - Design basis.\n"
+    return None
+
+@app.after_add
+def announce(event):
+    print(f"New calc sheet: {event.path} ({len(event.text.splitlines())} lines)")
+```
+
+- **`before_add`** runs before anything is written. It can change `event.path` and
+  `event.vars`, or call `event.cancel(reason)` to stop the add.
+- **`add_template`** hooks give the new file's text. They are tried in order, and the
+  first to return text wins. If none does, the built-in template is used.
+- **`after_add`** runs once the file is written and registered. `event.text` holds what
+  was written.
+
+| `AddEvent` attribute | Meaning |
+| --- | --- |
+| `app`, `project_root`, `config_path` | The application and the project being added to. |
+| `path` | The new file. `before_add` may change it. |
+| `kind` | `"document"` (`.yml`), `"script"` (`.py`) or `"data"` (with `--data`). |
+| `data_name`, `role` | The `--data`/`--from` name, and `"data"`, `"from"` or `None`. |
+| `notes` | Whether `--notes` was given. |
+| `vars` | Template variables: `title` (from the file name), `data_name`, and any a hook adds. |
+| `text` | The file's text, once the template step has run. |
+| `cancel(reason)` | Stops the add; nothing is written. |
+
+The same logic is available from Python, without prompts, in `ymprint.scaffold`:
+`init_project(folder)`, `add_file(app, config_path, path, data_name=..., role=...)`,
+`remove_file(app, config_path, path)` and `list_project(app, config_path)`.

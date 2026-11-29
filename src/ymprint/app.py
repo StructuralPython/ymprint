@@ -31,6 +31,7 @@ from .fanout import (
     build_instances, matches, render_specs,
 )
 from .exports import write_exports
+from .scaffold import AddHook, AddHooks, TemplateHook
 from .plugins import plugin_blocks
 from .render import (
     ContextHook, RenderEvent, RenderHook, RenderHooks, RenderMode,
@@ -83,6 +84,7 @@ class Ymprint:
         self.blocks: BlockRegistry = BUILTIN_BLOCKS.copy() if builtin_blocks else BlockRegistry()
         self.plugin_blocks = plugin_blocks
         self.hooks = RenderHooks()
+        self.add_hooks = AddHooks()
 
     def __repr__(self) -> str:
         return f"Ymprint(name={self.name!r})"
@@ -137,6 +139,30 @@ class Ymprint:
     def after_render(self, fn: RenderHook) -> RenderHook:
         """Registers fn(event) to run after every render that wrote the PDF."""
         self.hooks.after_render.append(fn)
+        return fn
+
+    # --- project hooks (`ymproj add`) --------------------------------------------
+
+    def before_add(self, fn: AddHook) -> AddHook:
+        """
+        Registers fn(event) to run before `add` creates a file (an AddEvent). It
+        may change event.path and event.vars, or call event.cancel().
+        """
+        self.add_hooks.before_add.append(fn)
+        return fn
+
+    def add_template(self, fn: TemplateHook) -> TemplateHook:
+        """
+        Registers fn(event) -> text | None, giving a new file's starting text.
+        The first hook to return text wins; with none, the built-in template
+        is used.
+        """
+        self.add_hooks.add_template.append(fn)
+        return fn
+
+    def after_add(self, fn: AddHook) -> AddHook:
+        """Registers fn(event) to run once `add` has written and registered the file (event.text is set)."""
+        self.add_hooks.after_add.append(fn)
         return fn
 
     # --- rendering ---------------------------------------------------------------
@@ -412,6 +438,18 @@ class Ymprint:
         """
         from .cli.main import build_cli
         return build_cli(self)
+
+    def project_cli(self, name: Optional[str] = None):
+        """
+        Returns a new Typer app with the project commands, `init`, `add`,
+        `list`, `remove` and `edit`, for this application: its add hooks,
+        starter document and house style. `ymproj` is this for ymprint itself.
+
+            [project.scripts]
+            calcsheet-proj = "calcsheet:project_cli"   # where project_cli = app.project_cli()
+        """
+        from .cli.project import build_project_cli
+        return build_project_cli(self, name)
 
 
 # The application behind `ym` and the module-level helpers like load_report.

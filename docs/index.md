@@ -154,6 +154,7 @@ guide/document-structure
 guide/partials
 guide/configuration
 guide/variables
+guide/starting-a-project
 guide/data-sources
 guide/parameterized-documents
 guide/document-exports
