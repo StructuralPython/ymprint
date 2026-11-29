@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 
 DOCUMENT_SUFFIXES = {".yml", ".yaml"}
 SCRIPT_SUFFIXES = {".py"}
-RECORDS_VERSION = 1
+RECORDS_VERSION = 2
 
 StepKind = Literal["document", "script"]
 StepStatus = Literal["built", "up-to-date", "failed", "planned"]
@@ -85,6 +85,35 @@ class BuildSummary:
 
     def count(self, status: StepStatus) -> int:
         return sum(1 for r in self.results if r.status == status)
+
+
+def config_digest(path: pathlib.Path, data_names: list[str], step: pathlib.Path) -> Optional[str]:
+    """
+    A hash of what a step uses from one config file: everything except
+    `_build`, the `_data` entries it did not read, and the `_render` entries
+    of other documents. Registering another file in the project (what
+    `ymproj add` and `remove` change) leaves it as it was.
+    """
+    from .data_sources import load_yaml
+
+    try:
+        data = load_yaml(path) or {}
+    except FileNotFoundError:
+        return None
+    if not isinstance(data, dict):
+        return file_hash(path)
+    used = {key: value for key, value in data.items() if key not in {"_build", "_data", "_render"}}
+    if isinstance(data.get("_data"), dict):
+        used["_data"] = {name: data["_data"][name] for name in sorted(data_names) if name in data["_data"]}
+    if isinstance(data.get("_render"), dict):
+        used["_render"] = {
+            document: options for document, options in data["_render"].items()
+            if (path.parent / str(document)).resolve() == step
+        }
+    if isinstance(data.get("_build"), dict) and data["_build"].get("dir"):
+        used["_build.dir"] = data["_build"]["dir"]
+    text = json.dumps(used, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def file_hash(path: pathlib.Path) -> Optional[str]:
@@ -279,6 +308,9 @@ class Build:
         for relative, digest in record.get("inputs", {}).items():
             if file_hash(self.root / relative) != digest:
                 reasons.append(f"{produced.get(relative, relative)} changed")
+        for relative, digest in record.get("configs", {}).items():
+            if config_digest(self.root / relative, record.get("data", []), step.path) != digest:
+                reasons.append(f"{relative} changed")
         for relative in record.get("outputs", []):
             if not (self.root / relative).exists():
                 reasons.append(f"{relative} missing")
@@ -357,16 +389,20 @@ class Build:
 
         for paths in frame["data"].values():
             files.update(paths)
+        configs = set()
         for layer in self.app.config_layers(step.path.parent):
             found = config_file(layer)
             if found is not None:
-                files.add(found.resolve())
+                configs.add(found.resolve())
+        files -= configs
+        data_names = sorted(frame["data"])
         self.records[step.id] = {
             "ok": result.status == "built",
             "source": file_hash(step.path),
             "versions": self.versions,
             "data": sorted(frame["data"]),
             "inputs": {self.relative(p): file_hash(p) for p in sorted(files)},
+            "configs": {self.relative(p): config_digest(p, data_names, step.path) for p in sorted(configs)},
             "outputs": sorted(self.relative(p) for p in outputs),
         }
         self._save_records()

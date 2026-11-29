@@ -48,16 +48,22 @@ _build:
 If the folder is already inside a project, `init` says where that project's config is and
 stops. `--force` starts a nested project anyway.
 
+The list never goes above the git root or your home folder, and never offers `/` or a
+folder directly in it. When there is only one folder to offer, `init` still asks before
+writing. A project in your home folder would contain everything under it, so `init` warns
+and asks again (default no).
+
 ## `ymproj add`
 
 `add PATH` creates a new file and registers it in the project config. The extension decides
-what it is: `.yml` is a document, `.py` is a script. `add` never overwrites a file that exists.
+what it is: `.yml` (or `.yaml`) is a document, `.py` is a script. Write extensions in lower
+case, as `ym build` reads them. `add` never overwrites a file that exists.
 
 | Command | The new file | In the project config |
 | --- | --- | --- |
 | `add report.yml` | A starter document. | Appended to `_build.documents`. |
 | `add calc.py` | A script importing `data` and `publish`. | Appended to `_build.documents`. |
-| `add design.yml --data design` | A data file (`.yml`, `.json` or `.csv`). | `_data: {design: design.yml}`. Not built. |
+| `add design.yml --data design` | A data file: any extension ymprint has a loader for (`.yml`, `.yaml`, `.json`). | `_data: {design: design.yml}`. Not built. |
 | `add frame.py --from frame` | A script ending in `publish("frame", ...)`. | `_data: {frame: {from: frame.py}}`. |
 | `add caps.yml --from caps` | A document with an `_export: {}` to fill in. | `_data: {caps: {from: caps.yml}}`. |
 
@@ -86,8 +92,13 @@ A few rules:
   joins the `from:` list.
 - **Clashes.** `--data NAME` stops if `NAME` is already declared. `--from NAME` stops if
   `NAME` is read from a file rather than produced. Either way nothing is written.
+- **Scripts.** `ym build` runs every script in `_build.documents` as a step, and `add`
+  says so. For a module that is only imported, use `--no-build`: the file is created but
+  not registered.
+- **Paths** are written relative to the project config, with `.` and `..` folded away:
+  `add sub/../calc.yml` registers `calc.yml`.
 - **No project yet.** If no project config is found above `PATH`, `add` offers to start
-  one, in `PATH`'s folder or one of its parents.
+  one, in `PATH`'s folder or one of its parents, and asks before writing it.
 
 The new document is the same starter `ym live` creates, titled from its file name. For
 `6-documentation/report.yml`:
@@ -123,7 +134,8 @@ In a script, the hint is `design = data("design")`.
 ### How the config is edited
 
 `ymproj` edits the project config in place and keeps what you wrote: comments, key order,
-quotes and indentation. It writes the file atomically, so a failure never leaves it
+quotes and indentation. A comment that sits above the next key stays there when entries are
+added or removed before it. It writes the file atomically, so a failure never leaves it
 half-written. Paths are written relative to the config, with `/` separators. If a part it
 changes is in flow style (`_data: {design: d.yml}`) or uses YAML anchors, the result is
 still correct, but that part's layout may change; `ymproj` says so.
@@ -179,7 +191,8 @@ folders and nested projects.
 The editor is `$VISUAL`, else `$EDITOR`, else your system's default opener for the file.
 It is opened alongside, so it should be a GUI editor (VS Code, gedit, Sublime Text, …);
 live mode runs in the terminal until Ctrl+C. `--no-live` opens the editor only. A script
-opens in the editor only.
+opens in the editor only, and so does a document when the Okular viewer isn't installed
+(run `ym live` once to install it).
 
 ## `ymproj remove`
 
@@ -191,7 +204,8 @@ opens in the editor only.
 - its `_render` entry.
 
 If a `_build.documents` glob matches the file, `remove` leaves the glob alone and says the
-file is still built. Change the glob to leave it out.
+file is still built. Change the glob to leave it out. (With `--delete`, there's nothing left
+to build, so it doesn't say this.)
 
 `remove` warns you when other steps read data the file provided, going by what they read
 on their last build. Removing their source would break them.

@@ -186,13 +186,13 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             )
             summary = runner.run(targets or [])
         except YmprintAuthoringError as exc:
-            print_render_error(console, ym_app.name, exc)
+            print_render_error(console, ym_app.name, exc, command="build")
             raise typer.Exit(code=1)
 
         failed = [r for r in summary.results if r.status == "failed"]
         for result in failed:
             if result.error is not None:
-                print_render_error(console, ym_app.name, result.error, label=result.step.id)
+                print_render_error(console, ym_app.name, result.error, label=result.step.id, command="build")
         planned, built = summary.count("planned"), summary.count("built")
         if dry_run:
             console.print(f"{planned} of {len(summary.results)} steps would be built." if planned else "Nothing to do: everything is up to date.")
@@ -248,16 +248,18 @@ def print_step(console: Console, result) -> None:
             console.print(f"      [red]{line}[/red]")
 
 
-def print_render_error(console: Console, app_name: str, exc: BaseException, label: str = "") -> None:
-    """Prints a failed render's error; 'label' names the parameter set, if any."""
+def print_render_error(
+    console: Console, app_name: str, exc: BaseException, label: str = "", command: str = "convert"
+) -> None:
+    """Prints a failed render's error; 'label' names the parameter set or build step, if any."""
     where = f" ({label})" if label else ""
     if isinstance(exc, YmprintAuthoringError):
         # This is a problem in the author's document, not an ymprint crash. Make
         # that explicit and show the actionable, compact error.
         console.print(
             Panel(
-                format_authoring_error(exc),
-                title=f"[bold red]{app_name} convert{where} — error in your document[/bold red]",
+                format_authoring_error(exc, again=f"run `{app_name} {command}` again"),
+                title=f"[bold red]{app_name} {command}{where} — error in your document[/bold red]",
                 subtitle="[dim]this is an error in the file you authored, not an ymprint bug[/dim]",
                 border_style="red",
                 box=box.ROUNDED,
@@ -268,7 +270,7 @@ def print_render_error(console: Console, app_name: str, exc: BaseException, labe
         console.print(
             Panel(
                 format_callback_error(exc),
-                title=f"[bold red]{app_name} convert{where} — {exc.stage} hook failed[/bold red]",
+                title=f"[bold red]{app_name} {command}{where} — {exc.stage} hook failed[/bold red]",
                 border_style="red",
                 box=box.ROUNDED,
                 padding=(1, 2),
@@ -280,7 +282,7 @@ def print_render_error(console: Console, app_name: str, exc: BaseException, labe
             f"(e.g. a PDF viewer or sync client). Close it or wait, then try again.[/red]"
         )
     else:
-        console.print(Panel(format_render_error(exc), title=f"[bold red]{app_name} convert{where} — render failed[/bold red]", border_style="red"))
+        console.print(Panel(format_render_error(exc), title=f"[bold red]{app_name} {command}{where} — render failed[/bold red]", border_style="red"))
 
 
 def _default_cli() -> Typer:

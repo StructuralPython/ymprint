@@ -132,7 +132,7 @@ def test_init_never_writes_a_second_config_in_one_folder(project, repo):
     ("frame.py", "from", "from"),
     ("export.yml", "from", "from"),
     ("design.yml", "data", "data"),
-    ("loads.csv", "data", "data"),
+    ("loads.json", "data", "data"),
 ])
 def test_add_writes_and_registers_each_kind(project, repo, name, role, section):
     app = Ymprint()
@@ -452,6 +452,7 @@ def test_choosing_a_file_opens_the_editor_and_live_mode(documents, repo, monkeyp
     import ymprint.cli.project as project_cli
 
     opened, live = [], []
+    monkeypatch.setattr(project_cli, "is_okular_installed", lambda: True)
     monkeypatch.setattr(project_cli, "open_in_editor", lambda path: opened.append(path) or "gedit")
     monkeypatch.setattr(project_cli, "run_live", lambda app, path, console=None: live.append(path) or 0)
     monkeypatch.chdir(repo)
@@ -469,6 +470,7 @@ def test_add_edit_opens_the_new_document(project, repo, monkeypatch):
     import ymprint.cli.project as project_cli
 
     live = []
+    monkeypatch.setattr(project_cli, "is_okular_installed", lambda: True)
     monkeypatch.setattr(project_cli, "open_in_editor", lambda path: "gedit")
     monkeypatch.setattr(project_cli, "run_live", lambda app, path, console=None: live.append(path) or 0)
     assert run(["add", str(repo / "r.yml"), "--edit"]).exit_code == 0
@@ -506,3 +508,184 @@ def test_list_shows_a_missing_step(project, repo):
     assert "cannot plan this project" in result.output
     # Exact paths that are missing are not steps, so they are not listed with a status.
     assert result.exit_code == 0
+
+
+# --- fixes from the field test ---------------------------------------------------------
+
+
+def test_a_data_file_needs_a_loader(project, repo):
+    with pytest.raises(ScaffoldError, match="no data loader for loads.csv"):
+        add_file(Ymprint(), project, repo / "loads.csv", data_name="loads", role="data")
+    assert not (repo / "loads.csv").exists()
+
+
+def test_an_upper_case_extension_is_refused(project, repo):
+    with pytest.raises(ScaffoldError, match="lower case"):
+        add_file(Ymprint(), project, repo / "Upper.YML")
+    # Data loaders don't mind the case.
+    add_file(Ymprint(), project, repo / "Design.YML", data_name="design", role="data")
+
+
+def test_paths_are_normalised(project, repo, monkeypatch):
+    monkeypatch.chdir(repo)
+    result = run(["add", "sub/../tricky.yml"])
+    assert result.exit_code == 0, result.output
+    assert list(ProjectConfig(project).data["_build"]["documents"]) == ["tricky.yml"]
+    assert "../" not in result.output
+    assert run(["remove", "./other/../tricky.yml"]).exit_code == 0
+    assert list(ProjectConfig(project).data["_build"]["documents"]) == []
+
+
+def test_add_asks_before_starting_a_project_in_the_only_folder(home):
+    # With no git repository, a folder right in home offers itself and home: two choices.
+    # The home folder alone is one choice, and asks sternly.
+    result = run(["add", str(home / "loose.yml")], input="n\n")
+    assert result.exit_code == 1
+    assert "home folder" in result.output
+    assert not (home / "home.ymprint.yml").exists() and not (home / "loose.yml").exists()
+
+
+def test_init_in_home_asks_first(home, monkeypatch):
+    monkeypatch.chdir(home)
+    assert run(["init"], input="n\n").exit_code == 1
+    assert not (home / "home.ymprint.yml").exists()
+    assert run(["init"], input="y\n").exit_code == 0
+    assert (home / "home.ymprint.yml").exists()
+
+
+def test_the_folder_choice_never_offers_the_filesystem_root(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "elsewhere"))
+    folder = tmp_path / "a" / "b"
+    folder.mkdir(parents=True)
+    folders = folder_choice(folder).folders
+    assert folders[0] == folder.resolve()
+    assert all(len(f.parts) > 2 for f in folders)
+
+
+def test_invalid_yaml_in_the_config_is_reported_with_its_file(repo, monkeypatch):
+    write(repo / "p.ymprint.yml", "_data:\n  design: [unclosed\n")
+    monkeypatch.chdir(repo)
+    for args in (["add", "doc.yml"], ["list"], ["edit", "--no-live"], ["remove", "doc.yml"]):
+        result = run(args, input="q\n")
+        assert result.exit_code == 1, args
+        assert "p.ymprint.yml is not valid YAML (line 3" in result.output, args
+        assert "Traceback" not in result.output
+    assert not (repo / "doc.yml").exists()
+
+
+def test_comments_stay_above_the_key_they_belong_to(repo):
+    config = write(repo / "p.ymprint.yml", """\
+        _data:
+          design: d.yml  # the schedule
+          frame:
+            from: a.py
+          # Produced data ends here.
+        _build:
+          documents:
+            - 6-documentation/*.yml
+        # One calc sheet per member.
+        _render:
+          calc.yml: {}
+    """)
+    app = Ymprint()
+    add_file(app, config, repo / "doc.yml")
+    add_file(app, config, repo / "b.py", data_name="frame", role="from")
+    add_file(app, config, repo / "c.py", data_name="caps", role="from")
+    assert config.read_text() == textwrap.dedent("""\
+        _data:
+          design: d.yml  # the schedule
+          frame:
+            from:
+              - a.py
+              - b.py
+          caps:
+            from: c.py
+          # Produced data ends here.
+        _build:
+          documents:
+            - 6-documentation/*.yml
+            - doc.yml
+        # One calc sheet per member.
+        _render:
+          calc.yml: {}
+    """)
+    remove_file(app, config, repo / "doc.yml")
+    remove_file(app, config, repo / "c.py")
+    text = config.read_text()
+    assert "  # Produced data ends here.\n_build:" in text
+    assert "    - 6-documentation/*.yml\n# One calc sheet per member.\n_render:" in text
+
+
+def test_registering_another_file_does_not_make_steps_stale(project, repo):
+    app = Ymprint()
+    add_file(app, project, repo / "4-design" / "design.yml", data_name="design", role="data")
+    write(repo / "4-design" / "design.yml", "B01: {span: 6}\n")
+    add_file(app, project, repo / "docs" / "report.yml")
+    write(repo / "docs" / "report.yml", "Report:\n  - \"Span {{ design.B01.span }} m\"\n")
+    assert Build(app, repo).run().count("built") == 1
+    add_file(app, project, repo / "docs" / "appendix.yml")
+    add_file(app, project, repo / "loads.yml", data_name="loads", role="data")
+    statuses = {s.id: s.status for s in list_project(app, project).steps}
+    assert statuses["docs/report.yml"] == "up-to-date"
+    # A change to what it does use still counts.
+    text = project.read_text().replace("design: 4-design/design.yml", "design: 4-design/design.yml\n  extra: x.yml")
+    project.write_text(text.replace("_data:\n", "_style:\n  body: {size: 11}\n_data:\n"))
+    assert {s.id: s.reasons for s in list_project(app, project).steps}["docs/report.yml"] == ["repo.ymprint.yml changed"]
+
+
+def test_remove_delete_of_a_globbed_file_does_not_give_glob_advice(repo):
+    write(repo / "p.ymprint.yml", "_build:\n  documents:\n    - docs/*.yml\n")
+    write(repo / "docs" / "a.yml", "A: [x]\n")
+    deleted = run(["remove", str(repo / "docs" / "a.yml"), "--delete"], input="y\n")
+    assert "still built" not in deleted.output and "Deleted docs/a.yml" in deleted.output
+    write(repo / "docs" / "a.yml", "A: [x]\n")
+    kept = run(["remove", str(repo / "docs" / "a.yml"), "--delete"], input="n\n")
+    assert "Kept the file." in kept.output and "still built" in kept.output
+
+
+def test_no_build_and_the_script_note(project, repo):
+    helper = run(["add", str(repo / "tools" / "helper.py"), "--no-build"])
+    assert helper.exit_code == 0, helper.output
+    assert "helper.py" not in project.read_text() and (repo / "tools" / "helper.py").exists()
+    script = run(["add", str(repo / "calc.py")])
+    assert "`ym build` will run calc.py as a step" in script.output
+    assert run(["add", str(repo / "x.yml"), "--data", "x", "--no-build"]).exit_code == 2
+
+
+def test_the_flow_style_note_names_only_what_changed(repo):
+    config = write(repo / "p.ymprint.yml", "_data: {design: d.yml}\n_build: {documents: [a.yml]}\n")
+    write(repo / "a.yml", "A: [x]\n")
+    result = add_file(Ymprint(), config, repo / "b.yml")
+    assert result.notes == ["`_build.documents` in p.ymprint.yml uses flow style; its layout may change."]
+
+
+def test_after_add_runs_after_the_summary(project, repo):
+    app = Ymprint()
+
+    @app.after_add
+    def say(event):
+        print("HOOK RAN")
+
+    result = run(["add", str(repo / "doc.yml")], app=app)
+    assert result.output.index("Created") < result.output.index("HOOK RAN")
+
+
+def test_two_configs_in_one_folder_are_pointed_out(repo):
+    write(repo / "a.ymprint.yml", "_build:\n  documents: []\n")
+    write(repo / "b.ymprint.yml", "_build:\n  documents: []\n")
+    result = run(["add", str(repo / "doc.yml")])
+    assert "uses a.ymprint.yml and ignores b.ymprint.yml" in result.output
+
+
+def test_edit_without_okular_opens_the_editor_only(documents, repo, monkeypatch):
+    import ymprint.cli.project as project_cli
+
+    opened, live = [], []
+    monkeypatch.setattr(project_cli, "is_okular_installed", lambda: False)
+    monkeypatch.setattr(project_cli, "open_in_editor", lambda path: opened.append(path) or "gedit")
+    monkeypatch.setattr(project_cli, "run_live", lambda app, path, console=None: live.append(path) or 0)
+    monkeypatch.chdir(repo)
+    result = run(["edit"], input="2\n1\n")
+    assert result.exit_code == 0, result.output
+    assert opened == [repo / "6-documentation" / "report.yml"] and live == []
+    assert "Okular" in result.output and "--no-live" in result.output

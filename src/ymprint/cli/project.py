@@ -31,7 +31,9 @@ from ..errors import YmprintAuthoringError
 from ..scaffold import (
     DOCUMENT_SUFFIXES,
     ExistingProjectError,
+    ProjectConfig,
     ScaffoldError,
+    absolute,
     add_file,
     add_to_gitignore,
     eligible_files,
@@ -39,10 +41,13 @@ from ..scaffold import (
     folder_choice,
     gitignore_needed,
     init_project,
+    is_home,
     list_project,
+    other_configs,
     remove_file,
 )
 from .live import run_live
+from .okular import is_okular_installed
 
 if TYPE_CHECKING:
     from ..app import Ymprint
@@ -61,7 +66,11 @@ def choose_folder(console: Console, start: pathlib.Path, question: str) -> pathl
     """Asks which of 'start' and its parents (up to the git root or home) the project config goes in."""
     choice = folder_choice(start)
     if len(choice.folders) == 1:
-        return choice.folders[0]
+        folder = choice.folders[0]
+        # The home folder gets its own, sterner question in create_project.
+        if not is_home(folder) and not typer.confirm(f"Start the project in {folder}?", default=True):
+            raise typer.Exit(code=1)
+        return folder
     console.print(question)
     for i, folder in enumerate(choice.folders, start=1):
         console.print(f"  [bold]{i}[/bold]  {escape(choice.label(folder))}")
@@ -74,6 +83,13 @@ def choose_folder(console: Console, start: pathlib.Path, question: str) -> pathl
 
 def create_project(console: Console, folder: pathlib.Path, name: Optional[str], force: bool) -> pathlib.Path:
     """Writes the project config in 'folder', then offers to ignore the build folder in git."""
+    if is_home(folder):
+        console.print(
+            "[yellow]That is your home folder: the project would contain everything under it, "
+            "and every other project there would be nested inside it.[/yellow]"
+        )
+        if not typer.confirm("Start a project in your home folder anyway?", default=False):
+            raise typer.Exit(code=1)
     try:
         config = init_project(folder, name, force=force)
     except ExistingProjectError as exc:
@@ -117,6 +133,13 @@ def open_in_editor(path: pathlib.Path) -> str:
 
 def edit_file(console: Console, ym_app: "Ymprint", path: pathlib.Path, live: bool, document: bool = True) -> int:
     """Opens 'path' in the editor and, for a document, runs live mode on it in the foreground."""
+    is_document = document and path.suffix in DOCUMENT_SUFFIXES
+    if live and is_document and not is_okular_installed():
+        console.print(
+            "[yellow]Live mode needs the Okular PDF viewer, which isn't installed, so only the editor "
+            f"opens. Run `ym live {escape(path.name)}` once to install it, or pass --no-live.[/yellow]"
+        )
+        live = False
     try:
         opener = open_in_editor(path)
     except OSError as exc:
@@ -125,7 +148,7 @@ def edit_file(console: Console, ym_app: "Ymprint", path: pathlib.Path, live: boo
         console.print(f"Opened {escape(path.name)} with {escape(opener)}.")
     if not live:
         return 0
-    if not document or path.suffix.lower() not in DOCUMENT_SUFFIXES:
+    if not is_document:
         console.print(f"[dim]{escape(path.name)} is not a document, so live mode is not started.[/dim]")
         return 0
     return run_live(ym_app, path, console=console)
@@ -179,10 +202,25 @@ def browse(console: Console, eligible, start: pathlib.Path) -> Optional[pathlib.
         return chosen
 
 
+def check_config(console: Console, config: pathlib.Path) -> None:
+    """Stops with a clear message when the project config can't be read; warns about a second one beside it."""
+    try:
+        ProjectConfig(config)
+    except ScaffoldError as exc:
+        _fail(console, str(exc))
+    others = other_configs(config)
+    if others:
+        console.print(
+            f"[yellow]{escape(str(config.parent))} has {len(others) + 1} project configs; ymprint uses "
+            f"{escape(config.name)} and ignores {escape(', '.join(o.name for o in others))}.[/yellow]"
+        )
+
+
 def require_project(console: Console, start: pathlib.Path) -> pathlib.Path:
     config = find_project_config(start)
     if config is None:
         _fail(console, f"No project config (*.ymprint.yml) at or above {start}. Start one with `init`.")
+    check_config(console, config)
     return config
 
 
@@ -221,7 +259,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
                 _fail(console, f"This folder is already in a project: {existing}. Use --force to nest one.")
             target = choose_folder(console, here, "Where should the project config go?")
         else:
-            target = pathlib.Path(folder).expanduser()
+            target = absolute(pathlib.Path(folder))
         create_project(console, target, name, force)
 
     @cli.command(name="add")
@@ -235,6 +273,9 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
         )] = None,
         notes: Annotated[bool, typer.Option(
             "--notes", help="Start the file with notes listing the project's data sources."
+        )] = False,
+        no_build: Annotated[bool, typer.Option(
+            "--no-build", help="Create the file without adding it to `_build.documents` (e.g. a module that is only imported)."
         )] = False,
         edit: Annotated[bool, typer.Option("--edit", help="Then open it, as `edit` does.")] = False,
         no_live: Annotated[bool, typer.Option("--no-live", help="With --edit: open the editor only.")] = False,
@@ -250,15 +291,34 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
         console = _console()
         if data and from_:
             _fail(console, "Use --data or --from, not both.", code=2)
-        target = pathlib.Path(path).expanduser().absolute()
+        if no_build and (data or from_):
+            _fail(console, "--no-build is for plain documents and scripts; --data and --from files are never in `_build`.", code=2)
+        target = absolute(pathlib.Path(path))
         config = find_project_config(target.parent)
+        if config is not None:
+            check_config(console, config)
         if config is None:
             console.print(f"[yellow]{escape(str(target.name))} is not in a project yet.[/yellow]")
             folder = choose_folder(console, target.parent, "Where should the project config go?")
             config = create_project(console, folder, None, False)
         role = "data" if data else "from" if from_ else None
+
+        def summary(result) -> None:
+            console.print(f"[green]Created {escape(str(result.written))}.[/green]")
+            for line in result.registered:
+                console.print(f"Registered in {escape(config.name)}: {escape(line)}")
+            if result.already_built:
+                console.print(f"Not added to `_build.documents`: already built by {escape(result.already_built)}.")
+            if no_build:
+                console.print(f"Not registered in {escape(config.name)} (--no-build).")
+            for note in result.notes:
+                console.print(f"[yellow]{escape(note)}[/yellow]")
+
         try:
-            result = add_file(ym_app, config, target, data_name=data or from_, role=role, notes=notes)
+            result = add_file(
+                ym_app, config, target, data_name=data or from_, role=role, notes=notes,
+                build=not no_build, on_written=summary,
+            )
         except (ScaffoldError, YmprintAuthoringError) as exc:
             _fail(console, str(exc))
         if result.written is None:
@@ -266,13 +326,6 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
                 console.print(f"[yellow]{escape(note)}[/yellow]")
             raise typer.Exit(code=1)
         written = result.written
-        console.print(f"[green]Created {escape(str(written))}.[/green]")
-        for line in result.registered:
-            console.print(f"Registered in {escape(config.name)}: {escape(line)}")
-        if result.already_built:
-            console.print(f"Not added to `_build.documents`: already built by {escape(result.already_built)}.")
-        for note in result.notes:
-            console.print(f"[yellow]{escape(note)}[/yellow]")
         if edit:
             code = edit_file(console, ym_app, written, live=not no_live, document=result.event.kind == "document")
             if code:
@@ -336,7 +389,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
         `from:` lists and `_render`. The file stays unless --delete.
         """
         console = _console()
-        target = pathlib.Path(path).expanduser().absolute()
+        target = absolute(pathlib.Path(path))
         config = require_project(console, target.parent)
         try:
             result = remove_file(ym_app, config, target)
@@ -344,7 +397,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
             _fail(console, str(exc))
         for change in result.changes:
             console.print(f"{escape(config.name)}: {escape(change)}.")
-        if result.still_built_by:
+        if result.still_built_by and not (delete and target.exists()):
             console.print(
                 f"[yellow]{escape(result.relative)} is still built: `_build.documents` entry "
                 f"`{escape(result.still_built_by)}` matches it. Change that glob to leave it out.[/yellow]"
@@ -365,6 +418,11 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
                 console.print(f"Deleted {escape(result.relative)}.")
             else:
                 console.print("Kept the file.")
+                if result.still_built_by:
+                    console.print(
+                        f"[yellow]It is still built: `_build.documents` entry `{escape(result.still_built_by)}` "
+                        "matches it. Change that glob to leave it out.[/yellow]"
+                    )
 
     @cli.command(name="edit")
     def edit(

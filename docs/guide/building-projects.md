@@ -95,7 +95,10 @@ A step is **stale**, and runs, when:
 - it has never been built, or its last build failed;
 - its source file changed;
 - any file it read last time changed (by content hash): its data, images, `_loadjson`
-  files and PDF backgrounds, and the project config;
+  files and PDF backgrounds;
+- the part of the project config it uses changed: its styles and other settings, the
+  `_data` entries it read, and its own `_render` entry. Adding or removing other documents
+  and data sources (as `ymproj add` and `ymproj remove` do) doesn't make it stale;
 - one of its outputs (its PDFs, its exports) is missing; or
 - the YMPrint or plugin version changed.
 
