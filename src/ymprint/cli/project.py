@@ -31,6 +31,7 @@ from ..errors import YmprintAuthoringError
 from ..scaffold import (
     DOCUMENT_SUFFIXES,
     ExistingProjectError,
+    project_cli_name,
     ProjectConfig,
     ScaffoldError,
     absolute,
@@ -229,7 +230,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
     Returns a Typer app with `init`, `add`, `list`, `remove` and `edit` for
     'ym_app': its add hooks, starter document and config.
     """
-    cli_name = name or ("ymproj" if ym_app.name == "ym" else ym_app.name)
+    cli_name = name or project_cli_name(ym_app)
     cli = Typer(name=cli_name, no_args_is_help=True, help="Start a ymprint project and keep its config up to date.")
 
     @cli.command(name="init")
@@ -264,7 +265,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
 
     @cli.command(name="add")
     def add(
-        path: Annotated[str, typer.Argument(help="The new file: a document (.yml) or a script (.py).")],
+        path: Annotated[str, typer.Argument(help="The new file: a document (.yml) or a script (.py); with --data, a data file (new, or one you already have).")],
         data: Annotated[Optional[str], typer.Option(
             "--data", metavar="NAME", help="The file is data: declare it as the data source NAME (not built)."
         )] = None,
@@ -286,7 +287,8 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
         A plain file goes in `_build.documents` (unless a glob there already
         matches it); --data NAME declares it as a data source and --from NAME
         as a producer of one. With no project yet, choose where to start one.
-        The file is never overwritten.
+        The file is never overwritten: an existing file given --data (a
+        spreadsheet, say) is registered as it is.
         """
         console = _console()
         if data and from_:
@@ -304,7 +306,10 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
         role = "data" if data else "from" if from_ else None
 
         def summary(result) -> None:
-            console.print(f"[green]Created {escape(str(result.written))}.[/green]")
+            if result.existing:
+                console.print(f"[green]Registered the existing file {escape(str(result.written))}.[/green]")
+            else:
+                console.print(f"[green]Created {escape(str(result.written))}.[/green]")
             for line in result.registered:
                 console.print(f"Registered in {escape(config.name)}: {escape(line)}")
             if result.already_built:

@@ -514,9 +514,9 @@ def test_list_shows_a_missing_step(project, repo):
 
 
 def test_a_data_file_needs_a_loader(project, repo):
-    with pytest.raises(ScaffoldError, match="no data loader for loads.csv"):
-        add_file(Ymprint(), project, repo / "loads.csv", data_name="loads", role="data")
-    assert not (repo / "loads.csv").exists()
+    with pytest.raises(ScaffoldError, match="no data loader for loads.toml"):
+        add_file(Ymprint(), project, repo / "loads.toml", data_name="loads", role="data")
+    assert not (repo / "loads.toml").exists()
 
 
 def test_an_upper_case_extension_is_refused(project, repo):
@@ -689,3 +689,32 @@ def test_edit_without_okular_opens_the_editor_only(documents, repo, monkeypatch)
     assert result.exit_code == 0, result.output
     assert opened == [repo / "6-documentation" / "report.yml"] and live == []
     assert "Okular" in result.output and "--no-live" in result.output
+
+
+def test_an_existing_data_file_is_registered_as_it_is(project, repo):
+    loads = repo / "loads.csv"
+    loads.write_text("case,w\nD,12.5\n")
+    result = add_file(Ymprint(), project, loads, data_name="loads", role="data")
+    assert result.existing and result.written == loads
+    assert loads.read_text() == "case,w\nD,12.5\n"
+    assert "loads: loads.csv" in project.read_text()
+
+
+def test_an_existing_document_is_still_refused(project, repo):
+    (repo / "note.yml").write_text("A:\n  - b\n")
+    with pytest.raises(ScaffoldError, match="add it with --data NAME"):
+        add_file(Ymprint(), project, repo / "note.yml")
+
+
+def test_a_new_workbook_is_refused(project, repo):
+    with pytest.raises(ScaffoldError, match="can't start an empty .xlsx file"):
+        add_file(Ymprint(), project, repo / "loads.xlsx", data_name="loads", role="data")
+    assert not (repo / "loads.xlsx").exists()
+
+
+def test_messages_name_the_apps_own_command(project, repo):
+    app = Ymprint(name="des")
+    with pytest.raises(ScaffoldError, match="des add can't start an empty .xlsx"):
+        add_file(app, project, repo / "x.xlsx", data_name="x", role="data")
+    result = add_file(app, project, repo / "note.yml", notes=True)
+    assert "`des add --data NAME`" in (repo / "note.yml").read_text()

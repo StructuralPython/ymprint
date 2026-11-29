@@ -42,7 +42,7 @@ class TextStyle(FormatMixin, BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     font: str
-    size: int
+    size: float
     color: str
 
     @property

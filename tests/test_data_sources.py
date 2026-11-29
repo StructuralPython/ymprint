@@ -278,3 +278,121 @@ def test_document_background_without_relative_to_resolves_against_the_document(t
     monkeypatch.chdir(tmp_path)
     Ymprint().render(doc, tmp_path / "out.pdf", discover_config=False)
     assert (tmp_path / "out.pdf").exists()
+
+
+# --- CSV and Excel ---------------------------------------------------------------
+
+
+def test_csv_rows_keyed_by_header_with_numbers_converted(tmp_path):
+    path = write(tmp_path / "loads.csv", """\
+        case, w ,P,note
+        D,12.5,40,
+        L,18,25,"roof, snow"
+
+        W,-3e1,,W310x39
+    """)
+    assert load_file(path) == [
+        {"case": "D", "w": 12.5, "P": 40, "note": None},
+        {"case": "L", "w": 18, "P": 25, "note": "roof, snow"},
+        {"case": "W", "w": -30.0, "P": None, "note": "W310x39"},
+    ]
+
+
+def test_csv_reads_a_byte_order_mark_and_pads_short_rows(tmp_path):
+    path = tmp_path / "a.csv"
+    path.write_bytes("﻿a,b\n1\n".encode("utf-8"))
+    assert load_file(path) == [{"a": 1, "b": None}]
+
+
+def test_empty_csv_is_no_rows(tmp_path):
+    assert load_file(write(tmp_path / "a.csv", "\n\n")) == []
+
+
+@pytest.mark.parametrize("text, message", [
+    ("a,,b\n1,2,3\n", "column 2 of the header row has no name"),
+    ("a,a\n1,2\n", "names 'a' more than once"),
+    ("a,b\n1,2,3\n", "row 2 has more values than the header has columns"),
+])
+def test_bad_csv_tables_say_what_is_wrong(tmp_path, text, message):
+    with pytest.raises(DataSourceError, match=message):
+        load_file(write(tmp_path / "a.csv", text))
+
+
+def test_csv_source_in_a_document(tmp_path):
+    write(tmp_path / "loads.csv", "case,w\nD,12.5\nL,18\n")
+    doc = write(tmp_path / "doc.yml", """
+        _data: {loads: loads.csv}
+        Doc:
+          - "{{ loads | length }} cases, D is {{ loads[0].w }}"
+    """)
+    Ymprint().render(doc, tmp_path / "out.pdf", discover_config=False)
+    assert "2 cases, D is 12.5" in pdf_text(tmp_path / "out.pdf")
+
+
+def workbook(path, sheets):
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.Workbook()
+    book.remove(book.active)
+    for title, rows in sheets.items():
+        sheet = book.create_sheet(title)
+        for row in rows:
+            sheet.append(row)
+    book.save(path)
+    return path
+
+
+def test_xlsx_is_a_mapping_of_sheets_to_rows(tmp_path):
+    path = workbook(tmp_path / "loads.xlsx", {
+        "ULS": [["case", "w"], ["1.25D+1.5L", 17.1], [None, None], ["1.4D", 9]],
+        "Empty": [],
+    })
+    assert load_file(path) == {
+        "ULS": [{"case": "1.25D+1.5L", "w": 17.1}, {"case": "1.4D", "w": 9}],
+        "Empty": [],
+    }
+
+
+def test_xlsx_formula_without_a_saved_result_is_an_error(tmp_path):
+    path = workbook(tmp_path / "f.xlsx", {"S": [["a", "b"], [1, "=A2*2"]]})
+    with pytest.raises(DataSourceError, match=r"sheet 'S', cell B2 holds the formula =A2\*2"):
+        load_file(path)
+
+
+def test_xlsx_without_openpyxl_says_how_to_install_it(tmp_path, monkeypatch):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_openpyxl(name, *args, **kwargs):
+        if name.startswith("openpyxl"):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    path = tmp_path / "x.xlsx"
+    path.write_bytes(b"")
+    monkeypatch.setattr(builtins, "__import__", no_openpyxl)
+    with pytest.raises(DataSourceError, match=r"ymprint\[xlsx\]"):
+        load_file(path)
+
+
+def test_a_data_error_in_a_py_block_is_reported_as_it_is(tmp_path):
+    write(tmp_path / "a.csv", "a,a\n1,2\n")
+    doc = write(tmp_path / "doc.yml", """
+        _data: {a: a.csv}
+        Doc:
+          - _py:
+              source: rows = a
+    """)
+    with pytest.raises(DataSourceError, match="names 'a' more than once"):
+        Ymprint().render(doc, tmp_path / "out.pdf", discover_config=False)
+
+
+def test_an_undefined_name_in_text_is_an_authoring_error(tmp_path):
+    from ymprint.errors import TextTemplateError
+
+    doc = write(tmp_path / "doc.yml", """
+        Doc:
+          - "Reactions from {{ DN02.title }}."
+    """)
+    with pytest.raises(TextTemplateError, match="'DN02' is undefined in the text 'Reactions from"):
+        Ymprint().render(doc, tmp_path / "out.pdf", discover_config=False)

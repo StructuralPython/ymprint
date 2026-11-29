@@ -57,13 +57,14 @@ and asks again (default no).
 
 `add PATH` creates a new file and registers it in the project config. The extension decides
 what it is: `.yml` (or `.yaml`) is a document, `.py` is a script. Write extensions in lower
-case, as `ym build` reads them. `add` never overwrites a file that exists.
+case, as `ym build` reads them. `add` never overwrites a file that exists: with `--data`, a
+file that exists already (a spreadsheet from a colleague, say) is registered as it is.
 
 | Command | The new file | In the project config |
 | --- | --- | --- |
 | `add report.yml` | A starter document. | Appended to `_build.documents`. |
 | `add calc.py` | A script importing `data` and `publish`. | Appended to `_build.documents`. |
-| `add design.yml --data design` | A data file: any extension ymprint has a loader for (`.yml`, `.yaml`, `.json`). | `_data: {design: design.yml}`. Not built. |
+| `add design.yml --data design` | A data file: any extension ymprint has a loader for (`.yml`, `.yaml`, `.json`, `.csv`, `.xlsx`). An existing file is left as it is. `add` can't start an empty workbook: make it in Excel first. | `_data: {design: design.yml}`. Not built. |
 | `add frame.py --from frame` | A script ending in `publish("frame", ...)`. | `_data: {frame: {from: frame.py}}`. |
 | `add caps.yml --from caps` | A document with an `_export: {}` to fill in. | `_data: {caps: {from: caps.yml}}`. |
 
