@@ -564,6 +564,15 @@ wheels = [
 ]
 
 [[package]]
+name = "safer"
+version = "6.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/c9/ecd85d5b25012b9bef1b137d364f59ab4d249563900ead0e6089b2598524/safer-6.1.0.tar.gz", hash = "sha256:c60e61a639a2ca69687a5d19e3a32448897a3c4ca49f2d0422481dc8e5ca3126", size = 59827, upload-time = "2026-10-10T15:44:48.651Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e1/31/258bee8cb62ae2a7ce15dfcf3353bc00608e89ac705406b48eb1f3eebf83/safer-6.1.0-py3-none-any.whl", hash = "sha256:40a9e2cfdabf47721de1f7e4a52bef0a6f3db5a7d3cad68a5e93782f447a9f77", size = 16615, upload-time = "2026-10-10T15:44:49.643Z" },
+]
+
+[[package]]
 name = "shellingham"
 version = "1.5.4"
 source = { registry = "https://pypi.org/simple" }
@@ -652,6 +661,7 @@ dependencies = [
     { name = "pypdf" },
     { name = "reportlab" },
     { name = "ruamel-yaml" },
+    { name = "safer" },
     { name = "typer" },
     { name = "wenmode" },
 ]
@@ -679,6 +689,7 @@ requires-dist = [
     { name = "pypdf", specifier = ">=6.14.0" },
     { name = "reportlab", specifier = ">=4.5.1" },
     { name = "ruamel-yaml", specifier = ">=0.19.1" },
+    { name = "safer", specifier = ">=6.1.0" },
     { name = "typer", specifier = ">=0.26.7" },
     { name = "wenmode", specifier = ">=0.8.0" },
     { name = "ym-handcalcs", marker = "extra == 'hc'", specifier = ">=0.6.4" },

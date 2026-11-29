@@ -16,18 +16,19 @@ these functions from Python::
 from __future__ import annotations
 
 import json
-import os
 import pathlib
 import re
-import tempfile
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Literal, Optional
 
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.error import YAMLError
+from ruamel.yaml.tokens import CommentToken
 
 from .config.config_loaders import locate_config_file
-from .data_sources import DEFAULT_BUILD_DIR, YM_VAR, resolve_build_dir
+from .exports import write_text_atomic
+from .data_sources import DEFAULT_BUILD_DIR, YM_VAR, DataSourceError, loader_for, resolve_build_dir
 from .project import Project
 
 if TYPE_CHECKING:
@@ -36,7 +37,6 @@ if TYPE_CHECKING:
 PROJECT_SUFFIX = ".ymprint.yml"
 DOCUMENT_SUFFIXES = {".yml", ".yaml"}
 SCRIPT_SUFFIXES = {".py"}
-DATA_SUFFIXES = {".yml", ".yaml", ".json", ".csv"}
 # Folders `edit` never looks in, besides the build folder.
 SKIPPED_FOLDERS = {"__pycache__", "node_modules"}
 
@@ -115,11 +115,39 @@ def folder_choice(start: pathlib.Path) -> FolderChoice:
     home = pathlib.Path.home().resolve()
     folders = []
     for folder in [start, *start.parents]:
+        # Never offer the filesystem root or a folder directly in it (/, /tmp, C:\\Users).
+        if folders and len(folder.parts) <= 2:
+            break
         folders.append(folder)
         if folder == root or folder == home:
             break
     default = folders.index(root) if root in folders else 0
     return FolderChoice(folders, default, root)
+
+
+def absolute(path: pathlib.Path) -> pathlib.Path:
+    """'path' made absolute, with `.` and `..` folded away (without resolving links)."""
+    path = pathlib.Path(path).expanduser().absolute()
+    parts: list[str] = []
+    for part in path.parts[1:]:
+        if part == "..":
+            if parts:
+                parts.pop()
+        elif part != ".":
+            parts.append(part)
+    return pathlib.Path(path.anchor, *parts)
+
+
+def is_home(folder: pathlib.Path) -> bool:
+    try:
+        return absolute(folder).resolve() == pathlib.Path.home().resolve()
+    except OSError:
+        return False
+
+
+def other_configs(config: pathlib.Path) -> list[pathlib.Path]:
+    """The other project configs in the same folder as 'config' (only the first is ever used)."""
+    return sorted(p for p in config.parent.glob("*" + PROJECT_SUFFIX) if p.resolve() != config.resolve())
 
 
 def project_config_name(folder: pathlib.Path, name: Optional[str] = None) -> str:
@@ -140,14 +168,14 @@ def init_project(folder: pathlib.Path, name: Optional[str] = None, *, force: boo
     'force' (a nested project); a folder holding a project config of its own is
     always an error.
     """
-    folder = pathlib.Path(folder).absolute()
+    folder = absolute(folder)
     existing = find_project_config(folder)
     if existing is not None:
         if not force or existing.parent == folder.resolve():
             raise ExistingProjectError(existing)
     path = folder / project_config_name(folder, name)
     folder.mkdir(parents=True, exist_ok=True)
-    write_atomic(path, PROJECT_TEMPLATE.format(name=folder.name or str(folder)))
+    write_text_atomic(path, PROJECT_TEMPLATE.format(name=folder.name or str(folder)))
     return path.resolve()
 
 
@@ -183,19 +211,6 @@ def add_to_gitignore(gitignore: pathlib.Path) -> None:
 
 
 # --- editing the project config ----------------------------------------------------
-
-
-def write_atomic(path: pathlib.Path, text: str) -> None:
-    """Writes 'text' to 'path' through a temporary file in the same folder."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
-        os.replace(tmp, path)
-    except BaseException:
-        pathlib.Path(tmp).unlink(missing_ok=True)
-        raise
 
 
 _KEY_LINE = re.compile(r"^(?P<indent> *)(?P<key>[^#\s-][^:]*):")
@@ -237,6 +252,68 @@ def guess_indent(text: str) -> tuple[int, int, int]:
     return mapping, sequence, offset
 
 
+def _detach_trailing(container: Any, key: Any) -> Optional[CommentToken]:
+    """
+    Takes the comment lines that follow the last entry of 'container' (whose
+    last key or index is 'key'), which really sit above whatever comes next,
+    and returns them. A comment on the entry's own line stays.
+    """
+    value = container[key]
+    if isinstance(value, CommentedMap) and len(value):
+        return _detach_trailing(value, list(value)[-1])
+    if isinstance(value, CommentedSeq) and len(value):
+        return _detach_trailing(value, len(value) - 1)
+    position = 0 if isinstance(container, CommentedSeq) else 2
+    entry = container.ca.items.get(key)
+    token = entry[position] if entry else None
+    if token is None:
+        return None
+    text = token.value
+    end = text.find("\n")
+    if end < 0 or not text[end + 1:].strip():
+        return None
+    own, following = text[:end + 1], text[end + 1:]
+    entry[position] = CommentToken(own, token.start_mark, None) if own.strip() else None
+    return CommentToken("\n" + following, token.start_mark, None)
+
+
+def _attach_trailing(container: Any, key: Any, token: Optional[CommentToken]) -> None:
+    """Puts 'token' after the entry 'key' of 'container' (after its last nested entry)."""
+    if token is None:
+        return
+    value = container[key]
+    if isinstance(value, CommentedMap) and len(value):
+        return _attach_trailing(value, list(value)[-1], token)
+    if isinstance(value, CommentedSeq) and len(value):
+        return _attach_trailing(value, len(value) - 1, token)
+    position = 0 if isinstance(container, CommentedSeq) else 2
+    container.ca.items.setdefault(key, [None, None, None, None])[position] = token
+
+
+def append_item(seq: CommentedSeq, value: Any) -> None:
+    """Appends to 'seq', keeping a comment that followed its last item after the new one."""
+    token = _detach_trailing(seq, len(seq) - 1) if len(seq) else None
+    seq.append(value)
+    _attach_trailing(seq, len(seq) - 1, token)
+
+
+def add_entry(mapping: CommentedMap, key: str, value: Any) -> None:
+    """Adds 'key' at the end of 'mapping', keeping a comment that followed its last entry after the new one."""
+    token = _detach_trailing(mapping, list(mapping)[-1]) if len(mapping) else None
+    mapping[key] = value
+    _attach_trailing(mapping, key, token)
+
+
+def delete_entry(container: Any, key: Any) -> None:
+    """Deletes an entry; a comment that followed it, when it was the last, moves to the new last entry."""
+    last = (len(container) - 1) if isinstance(container, CommentedSeq) else (list(container)[-1] if len(container) else None)
+    token = _detach_trailing(container, key) if key == last else None
+    del container[key]
+    if token is not None and len(container):
+        new_last = len(container) - 1 if isinstance(container, CommentedSeq) else list(container)[-1]
+        _attach_trailing(container, new_last, token)
+
+
 class ProjectConfig:
     """
     A project config opened for editing. ruamel.yaml round-trips it, so
@@ -252,7 +329,13 @@ class ProjectConfig:
         mapping, sequence, offset = guess_indent(self.text)
         self.yaml.indent(mapping=mapping, sequence=sequence, offset=offset)
         self.yaml.width = 4096
-        data = self.yaml.load(self.text)
+        try:
+            data = self.yaml.load(self.text)
+        except YAMLError as exc:
+            mark = getattr(exc, "problem_mark", None)
+            where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark is not None else ""
+            problem = getattr(exc, "problem", None) or str(exc).splitlines()[0]
+            raise ScaffoldError(f"{self.path} is not valid YAML{where}: {problem}. Fix it, then try again.") from None
         if data is None:
             data = CommentedMap()
         if not isinstance(data, CommentedMap):
@@ -266,7 +349,7 @@ class ProjectConfig:
 
     def relative(self, path: pathlib.Path) -> str:
         """'path' relative to the config's folder, with / separators."""
-        path = pathlib.Path(path).absolute()
+        path = absolute(path)
         try:
             return path.relative_to(self.root).as_posix()
         except ValueError:
@@ -288,6 +371,11 @@ class ProjectConfig:
             if note not in self.notes:
                 self.notes.append(note)
 
+    def _writing(self, node: Any, where: str) -> Any:
+        """'node' is about to be changed: note an unusual layout, and make an empty one block style."""
+        self._note_layout(node, where)
+        return self._block(node)
+
     def _block(self, node: Any) -> Any:
         """An empty flow-style collection becomes block style before anything is added."""
         if isinstance(node, (CommentedMap, CommentedSeq)) and not len(node):
@@ -303,8 +391,7 @@ class ProjectConfig:
             self.data["_data"] = section
         if not isinstance(section, CommentedMap):
             raise ScaffoldError(f"`_data` in {self.path.name} must be a mapping of names to data sources.")
-        self._note_layout(section, "`_data`")
-        return self._block(section)
+        return section
 
     def build_documents(self, create: bool = True) -> Optional[CommentedSeq]:
         build = self.data.get("_build")
@@ -319,12 +406,13 @@ class ProjectConfig:
         if documents is None or isinstance(documents, str):
             if documents is None and not create:
                 return None
+            if isinstance(documents, str) and not create:
+                return CommentedSeq([documents])
             documents = CommentedSeq([documents] if isinstance(documents, str) else [])
             build["documents"] = documents
         if not isinstance(documents, CommentedSeq):
             raise ScaffoldError(f"`_build.documents` in {self.path.name} must be a list of paths or globs.")
-        self._note_layout(documents, "`_build.documents`")
-        return self._block(documents)
+        return documents
 
     def render_entries(self) -> Optional[CommentedMap]:
         section = self.data.get("_render")
@@ -365,7 +453,7 @@ class ProjectConfig:
         section = self.data_section()
         if name in section:
             raise ScaffoldError(f"`_data` already declares {name!r} in {self.path.name}.")
-        section[name] = relative
+        add_entry(self._writing(section, "`_data`"), name, relative)
         self.changed = True
 
     def register_producer(self, name: str, relative: str) -> None:
@@ -373,7 +461,7 @@ class ProjectConfig:
         if name not in section:
             entry = CommentedMap()
             entry["from"] = relative
-            section[name] = entry
+            add_entry(self._writing(section, "`_data`"), name, entry)
             self.changed = True
             return
         entry = section[name]
@@ -390,10 +478,10 @@ class ProjectConfig:
         if relative in producers:
             return
         if isinstance(entry["from"], str):
-            seq = CommentedSeq([entry["from"]])
-            entry["from"] = seq
-        self._note_layout(entry["from"], f"`from:` of {name!r}")
-        entry["from"].append(relative)
+            token = _detach_trailing(entry, "from")
+            entry["from"] = CommentedSeq([entry["from"]])
+            _attach_trailing(entry, "from", token)
+        append_item(self._writing(entry["from"], f"`from:` of {name!r}"), relative)
         self.changed = True
 
     def register_document(self, relative: str) -> Optional[str]:
@@ -404,7 +492,7 @@ class ProjectConfig:
         elsewhere = self.built_elsewhere(relative)
         if elsewhere is not None:
             return elsewhere
-        self.build_documents().append(relative)
+        append_item(self._writing(self.build_documents(), "`_build.documents`"), relative)
         self.changed = True
         return None
 
@@ -421,7 +509,7 @@ class ProjectConfig:
             for i in reversed(range(len(documents))):
                 entry = str(documents[i])
                 if not any(c in entry for c in "*?[") and self.resolve(entry) == target:
-                    del documents[i]
+                    delete_entry(self._writing(documents, "`_build.documents`"), i)
                     changes.append(f"removed `{entry}` from `_build.documents`")
         still = self.pattern_matching(relative)
         section = self.data_section(create=False)
@@ -430,26 +518,26 @@ class ProjectConfig:
             path = entry if isinstance(entry, str) else entry.get("path") if isinstance(entry, dict) else None
             producers = self.producers(entry)
             if path is not None and not producers and self.resolve(path) == target:
-                del section[name]
+                delete_entry(self._writing(section, "`_data`"), name)
                 changes.append(f"removed `_data` entry {name!r}")
                 continue
             keep = [p for p in producers if self.resolve(p) != target]
             if len(keep) == len(producers):
                 continue
             if not keep:
-                del section[name]
+                delete_entry(self._writing(section, "`_data`"), name)
                 changes.append(f"removed `_data` entry {name!r} (this file was its only producer)")
             elif isinstance(entry["from"], str):
                 entry["from"] = keep[0]
             else:
                 for i in reversed(range(len(entry["from"]))):
                     if self.resolve(entry["from"][i]) == target:
-                        del entry["from"][i]
+                        delete_entry(entry["from"], i)
                 changes.append(f"removed it from the producers of {name!r}")
         render = self.render_entries()
         for document in list(render or {}):
             if self.resolve(document) == target:
-                del render[document]
+                delete_entry(self._writing(render, "`_render`"), document)
                 changes.append("removed its `_render` entry")
         if changes:
             self.changed = True
@@ -464,7 +552,7 @@ class ProjectConfig:
 
     def save(self) -> None:
         if self.changed:
-            write_atomic(self.path, self.dump())
+            write_text_atomic(self.path, self.dump())
             self.text = self.path.read_text(encoding="utf-8")
             self.changed = False
 
@@ -526,18 +614,35 @@ class AddResult:
     notes: list[str] = field(default_factory=list)
 
 
+def data_suffixes() -> list[str]:
+    """The extensions ymprint has a data loader for (plugins can add more)."""
+    from .data_sources import _EXTENSIONS, load_plugins
+
+    load_plugins()
+    return sorted(_EXTENSIONS)
+
+
 def file_kind(path: pathlib.Path, role: Role) -> FileKind:
-    suffix = path.suffix.lower()
+    """The kind of file 'path' is, by its extension, as `ym build` and the data loaders see it."""
+    suffix = path.suffix
     if role == "data":
-        if suffix not in DATA_SUFFIXES:
+        try:
+            loader_for(path)
+        except DataSourceError:
             raise ScaffoldError(
-                f"{path.name} cannot be a data file: use one of {', '.join(sorted(DATA_SUFFIXES))}."
-            )
+                f"ymprint has no data loader for {path.name}: a data file must be one of "
+                f"{', '.join(data_suffixes())}."
+            ) from None
         return "data"
     if suffix in DOCUMENT_SUFFIXES:
         return "document"
     if suffix in SCRIPT_SUFFIXES:
         return "script"
+    if suffix.lower() in DOCUMENT_SUFFIXES | SCRIPT_SUFFIXES:
+        raise ScaffoldError(
+            f"{path.name}: write the extension in lower case ({suffix.lower()}); "
+            "`ym build` only recognises lower-case .yml, .yaml and .py."
+        )
     raise ScaffoldError(f"{path.name} is not a document (.yml) or a script (.py).")
 
 
@@ -564,7 +669,7 @@ def data_notes(app: "Ymprint", config_path: pathlib.Path, kind: FileKind) -> str
     width = max(len(name) for name in sources)
 
     def rel(path: pathlib.Path) -> str:
-        return os.path.relpath(path, project.root).replace(os.sep, "/")
+        return pathlib.Path(path).relative_to(project.root, walk_up=True).as_posix()
 
     for name, source in sources.items():
         if source.producers:
@@ -613,7 +718,6 @@ publish("{data_name}", result)
 
 DATA_TEMPLATES = {
     ".json": "{{}}\n",
-    ".csv": "",
 }
 
 DATA_YAML_TEMPLATE = """\
@@ -628,7 +732,7 @@ def builtin_template(event: AddEvent) -> str:
     if event.kind == "data":
         if event.path.suffix.lower() in DOCUMENT_SUFFIXES:
             return DATA_YAML_TEMPLATE.format(**values)
-        return DATA_TEMPLATES[event.path.suffix.lower()].format(**values)
+        return DATA_TEMPLATES.get(event.path.suffix.lower(), "").format(**values)
     if event.kind == "script":
         template = PRODUCER_SCRIPT_TEMPLATE if event.role == "from" else SCRIPT_TEMPLATE
         return template.format(**values)
@@ -652,19 +756,23 @@ def add_file(
     data_name: Optional[str] = None,
     role: Role = None,
     notes: bool = False,
+    build: bool = True,
+    on_written: Optional[Callable[["AddResult"], None]] = None,
 ) -> AddResult:
     """
     Creates 'path' in the project of 'config_path' and registers it: as data
     source 'data_name' (role "data"), as a producer of it (role "from"), or
-    in `_build.documents`. Runs the app's add hooks. Raises ScaffoldError,
-    with nothing written, when the file exists or cannot be registered.
+    in `_build.documents` (unless 'build' is False). Runs the app's add hooks.
+    Raises ScaffoldError, with nothing written, when the file exists or cannot
+    be registered. 'on_written' is called with the result once the file and
+    config are written, before the after_add hooks run.
     """
     config_path = pathlib.Path(config_path).resolve()
     if (data_name is None) != (role is None):
         raise ValueError("'data_name' and 'role' go together.")
     if data_name is not None:
         check_name(data_name)
-    path = pathlib.Path(path).absolute()
+    path = absolute(path)
     event = AddEvent(
         app=app,
         project_root=config_path.parent,
@@ -685,7 +793,7 @@ def add_file(
         hook(event)
         if event.cancelled:
             return AddResult(event, notes=[event.cancel_reason or "The add was cancelled by a hook."])
-    event.path = pathlib.Path(event.path).absolute()
+    event.path = absolute(event.path)
     event.kind = file_kind(event.path, event.role)
     relative = config.relative(event.path)
     if event.path.exists():
@@ -699,10 +807,15 @@ def add_file(
     elif event.role == "from":
         config.register_producer(event.data_name, relative)
         result.registered.append(f"`_data`: {event.data_name}: from: {relative}")
-    else:
+    elif build:
         already = config.register_document(relative)
         if already is None:
             result.registered.append(f"`_build.documents`: {relative}")
+            if event.kind == "script":
+                result.notes.append(
+                    f"`ym build` will run {relative} as a step. For a module that is only imported, "
+                    "take it out with `remove` (or add it with --no-build)."
+                )
         else:
             result.already_built = already
 
@@ -714,19 +827,21 @@ def add_file(
     if text is None:
         text = builtin_template(event)
     if event.notes:
-        if event.path.suffix.lower() in {".json", ".csv"}:
+        if event.kind == "data" and event.path.suffix.lower() not in DOCUMENT_SUFFIXES:
             result.notes.append(f"No data-source notes in {event.path.name}: its format has no comments.")
         else:
             notes_text = data_notes(app, config_path, event.kind)
             text = _after_docstring(text, notes_text) if event.kind == "script" else notes_text + "\n" + text
     event.text = text
 
-    event.path.parent.mkdir(parents=True, exist_ok=True)
-    with open(event.path, "x", encoding="utf-8") as handle:
-        handle.write(text)
+    if event.path.exists():
+        raise ScaffoldError(f"{event.path} already exists; ymproj add only creates new files.")
+    write_text_atomic(event.path, text)
     result.written = event.path
     config.save()
     result.notes.extend(config.notes)
+    if on_written is not None:
+        on_written(result)
 
     for hook in app.add_hooks.after_add:
         hook(event)
@@ -858,8 +973,7 @@ def eligible_files(app: "Ymprint", config_path: pathlib.Path) -> Eligible:
     data_files = {s.path for s in catalog.sources.values() if not s.producers and s.path is not None}
     files = {p for p in discover_steps(project, catalog, strict=False)}
 
-    for folder, subfolders, names in os.walk(root):
-        here = pathlib.Path(folder)
+    for here, subfolders, names in root.walk():
         if here != root and any(here.glob("*" + PROJECT_SUFFIX)):
             subfolders[:] = []
             continue
@@ -917,7 +1031,7 @@ def list_project(app: "Ymprint", config_path: pathlib.Path) -> ProjectListing:
     root = project.root
 
     def rel(path: pathlib.Path) -> str:
-        return os.path.relpath(path, root).replace(os.sep, "/")
+        return pathlib.Path(path).relative_to(root, walk_up=True).as_posix()
 
     sources = []
     for name, source in catalog.sources.items():

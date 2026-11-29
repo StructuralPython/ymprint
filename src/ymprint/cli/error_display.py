@@ -10,6 +10,7 @@ document caused it* and *what to fix*.
 from __future__ import annotations
 
 import traceback
+from contextvars import ContextVar
 from typing import Optional
 
 from rich.console import Group, RenderableType
@@ -23,14 +24,26 @@ from ..errors import (
     block_key_of,
 )
 
+# How the closing hint tells the author to try again: live mode reloads on save.
+_AGAIN: ContextVar[str] = ContextVar("ymprint_error_again", default="save to reload")
+
 # How many stack frames to keep from each end before collapsing the middle.
 HEAD_FRAMES = 2
 TAIL_FRAMES = 3
 
 
-def format_authoring_error(exc: YmprintAuthoringError) -> RenderableType:
-    """Return a rich renderable describing an authoring error."""
-    body = _format_error(exc)
+def format_authoring_error(exc: YmprintAuthoringError, again: Optional[str] = None) -> RenderableType:
+    """
+    Return a rich renderable describing an authoring error. 'again' ends the
+    hint ("Fix the block in your document, then <again>."); live mode's
+    "save to reload" by default.
+    """
+    token = _AGAIN.set(again) if again else None
+    try:
+        body = _format_error(exc)
+    finally:
+        if token is not None:
+            _AGAIN.reset(token)
     chain = getattr(exc, "include_chain", None)
     if not chain:
         return body
@@ -53,7 +66,7 @@ def _format_block_error(exc: BlockError) -> RenderableType:
     parts: list[RenderableType] = [
         Text(f"Error in block '{exc.block_key}'", style="bold red"),
         Text(str(exc), style="red"),
-        Text("Fix the block in your document, then save to reload.", style="dim italic"),
+        Text(f"Fix the block in your document, then {_AGAIN.get()}.", style="dim italic"),
     ]
     return Group(*parts)
 
@@ -70,7 +83,7 @@ def _format_yaml_error(exc: YamlSyntaxError) -> RenderableType:
         parts.append(Text(exc.problem, style="red"))
     if exc.snippet:
         parts.append(Text(exc.snippet, style="yellow"))
-    parts.append(Text("Fix the YAML above, then save to reload.", style="dim italic"))
+    parts.append(Text(f"Fix the YAML above, then {_AGAIN.get()}.", style="dim italic"))
     return Group(*parts)
 
 

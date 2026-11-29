@@ -267,3 +267,13 @@ def test_a_first_build_finds_the_order_by_running(project):
     summary, _ = build(project, project / REPORT)
     assert [r.step.id for r in summary.results] == [FRAME, CALC, UTILS, REPORT]
     assert summary.ok
+
+
+def test_build_errors_name_the_build_command(tmp_path, monkeypatch):
+    write(tmp_path / "p.ymprint.yml", "_build:\n  documents:\n    - doc.yml\n")
+    write(tmp_path / "doc.yml", "Doc:\n  - _table:\n      data: 5\n")
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(Ymprint().cli(), ["build"], terminal_width=200)
+    assert result.exit_code == 1
+    assert "ym build (doc.yml)" in result.output and "ym convert" not in result.output
+    assert "run `ym build` again" in result.output and "save to reload" not in result.output

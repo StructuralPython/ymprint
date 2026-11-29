@@ -19,11 +19,11 @@ import numbers
 import os
 import pathlib
 import re
-import tempfile
 from collections import ChainMap
 from collections.abc import Mapping
 from typing import Any, Callable
 
+import safer
 from jinja2 import Environment, StrictUndefined
 from jinja2.exceptions import UndefinedError
 
@@ -186,16 +186,13 @@ def write_json_atomic(path: pathlib.Path, data: Any, where: str = "") -> None:
 
 
 def write_text_atomic(path: pathlib.Path, text: str) -> None:
-    """Writes 'text' to 'path' via a temporary file renamed over it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as file:
-            file.write(text)
-        os.replace(temp, path)
-    except BaseException:
-        pathlib.Path(temp).unlink(missing_ok=True)
-        raise
+    """
+    Writes 'text' to 'path' atomically, with `safer`: to a temporary file
+    next to it, renamed over it once complete. On a failure the old file is
+    left as it was.
+    """
+    with safer.open(path, "w", encoding="utf-8", newline="", make_parents=True, temp_file=True) as file:
+        file.write(text)
 
 
 # --- writing a document's exports ------------------------------------------------
