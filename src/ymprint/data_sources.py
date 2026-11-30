@@ -605,6 +605,10 @@ def build_document_vars(
     sources (loaded on use), `ym`, and 'runtime_vars' (from the API or the
     command line), which take precedence over all of them.
 
+    A `_vars` value with `{{ }}` in it is rendered once, in order, against the
+    data sources, the runtime vars and the `_vars` above it, so a document can
+    take a value from data under a plain name (`name: "{{ project.name }}"`).
+
     A `_vars` name that is also a data source name is an error, rather than one
     silently hiding the other.
     """
@@ -619,4 +623,30 @@ def build_document_vars(
     variables = DocumentVars(document_vars, catalog=catalog)
     variables[YM_VAR] = ym
     variables.update(runtime_vars)
+    for key, value in document_vars.items():
+        if key not in runtime_vars and _has_template(value):
+            variables[key] = _render_templates(value, variables)
     return variables
+
+
+def _has_template(value: Any) -> bool:
+    if isinstance(value, str):
+        return "{{" in value or "{%" in value
+    if isinstance(value, Mapping):
+        return any(_has_template(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_template(v) for v in value)
+    return False
+
+
+def _render_templates(value: Any, variables: Mapping) -> Any:
+    """'value' with each str holding `{{ }}` rendered as a Jinja template."""
+    from .content_converters import render_template
+
+    if isinstance(value, str):
+        return render_template(value, variables) if _has_template(value) else value
+    if isinstance(value, Mapping):
+        return {k: _render_templates(v, variables) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_render_templates(v, variables) for v in value]
+    return value

@@ -396,3 +396,74 @@ def test_an_undefined_name_in_text_is_an_authoring_error(tmp_path):
     """)
     with pytest.raises(TextTemplateError, match="'DN02' is undefined in the text 'Reactions from"):
         Ymprint().render(doc, tmp_path / "out.pdf", discover_config=False)
+
+
+# --- `{{ }}` in `_vars` values ------------------------------------------------------
+
+
+def test_a_vars_value_can_take_its_value_from_data(tmp_path):
+    write(tmp_path / "p.ymprint.yml", "_data:\n  project: project.yml\n")
+    write(tmp_path / "project.yml", "name: Riverside Footbridge\nnumber: NS-131\n")
+    doc = write(tmp_path / "note.yml", """
+        _vars:
+          name: "{{ project.name }}"
+          ref: "{{ project.number }}/{{ name | upper }}"
+          rows: ["{{ name }}", 2]
+          plain: 7
+        Note:
+          - "{{ name }} | {{ ref }} | {{ rows[0] }} {{ rows[1] }} | {{ plain + 1 }}"
+    """)
+    Ymprint().render(doc, tmp_path / "note.pdf")
+    assert "Riverside Footbridge | NS-131/RIVERSIDE FOOTBRIDGE | Riverside Footbridge 2 | 8" in pdf_text(tmp_path / "note.pdf")
+
+
+def test_a_vars_value_with_an_unknown_name_is_an_authoring_error(tmp_path):
+    doc = write(tmp_path / "note.yml", """
+        _vars:
+          name: "{{ projcet.name }}"
+        Note:
+          - "{{ name }}"
+    """)
+    with pytest.raises(YmprintAuthoringError, match="projcet"):
+        Ymprint().render(doc, tmp_path / "note.pdf")
+
+
+def test_runtime_vars_win_over_a_templated_vars_value(tmp_path):
+    doc = write(tmp_path / "note.yml", """
+        _vars:
+          name: "{{ missing.name }}"
+        Note:
+          - "Name: {{ name }}"
+    """)
+    Ymprint().render(doc, tmp_path / "note.pdf", vars={"name": "Given"})
+    assert "Name: Given" in pdf_text(tmp_path / "note.pdf")
+
+
+def test_a_form_field_is_filled_from_a_templated_vars_value(tmp_path):
+    background = mu.open()
+    page = background.new_page(width=595, height=842)
+    widget = mu.Widget()
+    widget.field_name = "name"
+    widget.field_type = mu.PDF_WIDGET_TYPE_TEXT
+    widget.rect = mu.Rect(40, 20, 400, 40)
+    page.add_widget(widget)
+    background.save(tmp_path / "sheet.pdf")
+    write(tmp_path / "p.ymprint.yml", """
+        _doc:
+          templates:
+            default:
+              margins: {top: 72, left: 72, right: 72, bottom: 72}
+              background:
+                filepath: sheet.pdf
+        _data:
+          project: project.yml
+    """)
+    write(tmp_path / "project.yml", "name: Riverside Footbridge\n")
+    doc = write(tmp_path / "note.yml", """
+        _vars:
+          name: "{{ project.name }}"
+        Note:
+          - Body text.
+    """)
+    Ymprint().render(doc, tmp_path / "note.pdf")
+    assert "Riverside Footbridge" in pdf_text(tmp_path / "note.pdf")

@@ -15,9 +15,14 @@ these functions from Python::
 """
 from __future__ import annotations
 
+import datetime
 import json
+import os
 import pathlib
 import re
+import shutil
+import string
+import subprocess
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Literal, Optional
 
@@ -43,15 +48,18 @@ SKIPPED_FOLDERS = {"__pycache__", "node_modules"}
 FileKind = Literal["document", "script", "data"]
 Role = Optional[Literal["data", "from"]]
 
-PROJECT_TEMPLATE = """\
+PROJECT_HEADER = """\
 # The ymprint project config for {name}.
 #
 # _data declares the project's data sources by name; _build.documents lists the
-# documents `ym build` renders. `ymproj add` fills both in as you add files.
+# documents `ym build` renders. `add` fills both in as you add files.
+"""
+EMPTY_PROJECT = """\
 _data:
 _build:
   documents: []
 """
+PROJECT_TEMPLATE = PROJECT_HEADER + EMPTY_PROJECT
 
 
 class ScaffoldError(Exception):
@@ -161,12 +169,64 @@ def find_project_config(start: pathlib.Path) -> Optional[pathlib.Path]:
     return locate_config_file(nearest_existing(start))
 
 
-def init_project(folder: pathlib.Path, name: Optional[str] = None, *, force: bool = False) -> pathlib.Path:
+def init_project(
+    folder: pathlib.Path,
+    name: Optional[str] = None,
+    *,
+    force: bool = False,
+    kit: Optional[pathlib.Path] = None,
+) -> pathlib.Path:
     """
     Writes a new project config in 'folder' (created if need be) and returns it.
     Raises ExistingProjectError when the folder is already in a project, unless
     'force' (a nested project); a folder holding a project config of its own is
-    always an error.
+    always an error. With 'kit', the project starts from that kit (see
+    start_project).
+    """
+    return start_project(folder, name, force=force, kit=kit).config
+
+
+@dataclass
+class InitResult:
+    config: pathlib.Path
+    # Files copied in from the kit, relative to the project, and ones that were kept as they were.
+    copied: list[str] = field(default_factory=list)
+    kept: list[str] = field(default_factory=list)
+
+
+KIT_CONFIG = "kit.yml"
+# Never copied from a kit folder.
+KIT_SKIPPED = {"__pycache__", ".DS_Store"}
+
+
+def kit_values(folder: pathlib.Path) -> dict[str, str]:
+    """The `{{ kit.* }}` values for a project started in 'folder'."""
+    words = folder.name.replace("-", " ").replace("_", " ").split()
+    return {
+        "project": " ".join(w[:1].upper() + w[1:] for w in words) or folder.name,
+        "folder": folder.name,
+        "date": datetime.date.today().isoformat(),
+        "author": author_name(),
+    }
+
+
+def start_project(
+    folder: pathlib.Path,
+    name: Optional[str] = None,
+    *,
+    force: bool = False,
+    kit: Optional[pathlib.Path] = None,
+) -> InitResult:
+    """
+    Writes a new project config in 'folder', as init_project does, and returns
+    what was written.
+
+    A kit is a folder that a new project starts from. Its `kit.yml` holds
+    project config settings (house style, `_add` rules, `_data` entries) and
+    becomes the start of the project config; every other file in it is copied
+    into the project at the same relative path, an existing file never being
+    replaced. `{{ kit.project }}`, `{{ kit.folder }}`, `{{ kit.date }}` and
+    `{{ kit.author }}` in `kit.yml` and the copied text files are filled in.
     """
     folder = absolute(folder)
     existing = find_project_config(folder)
@@ -174,9 +234,117 @@ def init_project(folder: pathlib.Path, name: Optional[str] = None, *, force: boo
         if not force or existing.parent == folder.resolve():
             raise ExistingProjectError(existing)
     path = folder / project_config_name(folder, name)
+    header = PROJECT_HEADER.format(name=folder.name or str(folder))
+    files: list[tuple[pathlib.Path, pathlib.Path]] = []
+    if kit is None:
+        text = header + EMPTY_PROJECT
+    else:
+        kit = absolute(pathlib.Path(kit))
+        values = kit_values(folder)
+        text = header + kit_config_text(kit, values)
+        files = [(source, folder / source.relative_to(kit)) for source in kit_files(kit)]
     folder.mkdir(parents=True, exist_ok=True)
-    write_text_atomic(path, PROJECT_TEMPLATE.format(name=folder.name or str(folder)))
-    return path.resolve()
+    result = InitResult(config=path)
+    for source, target in files:
+        relative = target.relative_to(folder).as_posix()
+        if target.exists():
+            result.kept.append(relative)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copy_kit_file(source, target, values)
+        result.copied.append(relative)
+    write_text_atomic(path, text)
+    result.config = path.resolve()
+    result.copied.sort()
+    result.kept.sort()
+    return result
+
+
+def kit_files(kit: pathlib.Path) -> list[pathlib.Path]:
+    """The files a kit copies into a new project: all but kit.yml."""
+    found = []
+    for here, subfolders, names in kit.walk():
+        subfolders[:] = sorted(s for s in subfolders if s not in KIT_SKIPPED)
+        for name in sorted(names):
+            source = here / name
+            if name in KIT_SKIPPED or source == kit / KIT_CONFIG:
+                continue
+            found.append(source)
+    return found
+
+
+def kit_config_text(kit: pathlib.Path, values: dict[str, str]) -> str:
+    """The project config settings from 'kit''s kit.yml, filled in, with `_data` and `_build` added if missing."""
+    if not kit.is_dir():
+        raise ScaffoldError(f"The kit {kit} is not a folder.")
+    config = kit / KIT_CONFIG
+    if not config.is_file():
+        raise ScaffoldError(f"The kit {kit} has no {KIT_CONFIG}: it holds the settings a new project config starts with.")
+    text = fill_placeholders(config.read_text(encoding="utf-8"), "kit", values, str(config))
+    try:
+        data = YAML(typ="safe", pure=True).load(text)
+    except YAMLError as exc:
+        raise ScaffoldError(f"{config} is not valid YAML: {str(exc).splitlines()[0]}") from None
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        raise ScaffoldError(f"{config} must be a mapping of project config settings.")
+    if text and not text.endswith("\n"):
+        text += "\n"
+    if "_data" not in data:
+        text += "_data:\n"
+    if "_build" not in data:
+        text += "_build:\n  documents: []\n"
+    return text
+
+
+def copy_kit_file(source: pathlib.Path, target: pathlib.Path, values: dict[str, str]) -> None:
+    """Copies one kit file, filling in `{{ kit.* }}` in a text file that uses them."""
+    raw = source.read_bytes()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = None
+    if text is not None and _placeholder("kit").search(text):
+        write_text_atomic(target, fill_placeholders(text, "kit", values, str(source)))
+    else:
+        shutil.copy2(source, target)
+
+
+def _placeholder(namespace: str) -> re.Pattern:
+    return re.compile(r"\{\{\s*" + namespace + r"\.([A-Za-z_]\w*)\s*\}\}")
+
+
+def fill_placeholders(text: str, namespace: str, values: dict[str, Any], where: str) -> str:
+    """
+    'text' with each `{{ namespace.name }}` replaced by values[name]. Other
+    `{{ }}` (the document's own Jinja) are left alone.
+    """
+    def replace(match: re.Match) -> str:
+        key = match.group(1)
+        if key not in values:
+            raise ScaffoldError(
+                f"{where} uses {{{{ {namespace}.{key} }}}}, which isn't filled in here. "
+                f"The ones that are: {', '.join(f'{namespace}.{k}' for k in values)}."
+            )
+        value = values[key]
+        return "" if value is None else str(value)
+
+    return _placeholder(namespace).sub(replace, text)
+
+
+def author_name() -> str:
+    """Who is adding the file: $YMPRINT_AUTHOR, else git's user.name, else ""."""
+    name = os.environ.get("YMPRINT_AUTHOR")
+    if name:
+        return name
+    try:
+        found = subprocess.run(
+            ["git", "config", "user.name"], capture_output=True, text=True, timeout=5, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return found.stdout.strip()
 
 
 def gitignore_needed(project_root: pathlib.Path) -> Optional[pathlib.Path]:
@@ -557,6 +725,165 @@ class ProjectConfig:
             self.changed = False
 
 
+# --- the project's own add rules (`_add`) ------------------------------------------
+
+
+ADD_RULE_KEYS = {"name", "data", "template", "notes"}
+ADD_PATTERN_FIELDS = {"n", "name"}
+
+
+@dataclass
+class AddRules:
+    """
+    How the project wants new documents added, from `_add: documents:` in its
+    config, so that any `add` (ymproj's or an app's) continues it the same way:
+
+        _add:
+          documents:
+            name: "DN{n:02d}-{name}"   # the file name: {n} the next number, {name} the name given
+            data: "DN{n:02d}"          # each new document produces this data source
+            template: _des/note.yml    # its starting text, with {{ new.* }} filled in
+            notes: true                # start it with the data-source notes
+    """
+
+    name: Optional[str] = None
+    data: Optional[str] = None
+    template: Optional[pathlib.Path] = None
+    notes: bool = False
+
+    def patterns(self) -> list[str]:
+        return [p for p in (self.name, self.data) if p]
+
+
+def add_rules(config: "ProjectConfig") -> Optional[AddRules]:
+    """The project's `_add` rules for documents, or None when it has none."""
+    where = f"`_add` in {config.path.name}"
+    section = config.data.get("_add")
+    if section is None:
+        return None
+    if not isinstance(section, dict):
+        raise ScaffoldError(f"{where} must be a mapping, with `documents:` in it.")
+    unknown = sorted(set(section) - {"documents"})
+    if unknown:
+        raise ScaffoldError(f"{where} has {', '.join(map(repr, unknown))}; only `documents` is known.")
+    rules = section.get("documents")
+    if rules is None:
+        return None
+    if not isinstance(rules, dict):
+        raise ScaffoldError(f"`_add.documents` in {config.path.name} must be a mapping of {', '.join(sorted(ADD_RULE_KEYS))}.")
+    unknown = sorted(set(rules) - ADD_RULE_KEYS)
+    if unknown:
+        raise ScaffoldError(
+            f"`_add.documents` in {config.path.name} has {', '.join(map(repr, unknown))}; "
+            f"the settings are {', '.join(sorted(ADD_RULE_KEYS))}."
+        )
+    found = AddRules(
+        name=_pattern(rules.get("name"), "name", config),
+        data=_pattern(rules.get("data"), "data", config),
+        template=config.resolve(str(rules["template"])) if rules.get("template") else None,
+        notes=bool(rules.get("notes", False)),
+    )
+    return found
+
+
+def _pattern(value: Any, key: str, config: "ProjectConfig") -> Optional[str]:
+    if value is None:
+        return None
+    where = f"`_add.documents.{key}` in {config.path.name}"
+    if not isinstance(value, str) or not value:
+        raise ScaffoldError(f"{where} must be a pattern like \"DN{{n:02d}}-{{name}}\".")
+    try:
+        fields = [f for _, f, _, _ in string.Formatter().parse(value) if f is not None]
+    except ValueError as exc:
+        raise ScaffoldError(f"{where} is not a valid pattern: {exc}.") from None
+    unknown = sorted(set(fields) - ADD_PATTERN_FIELDS)
+    if unknown:
+        raise ScaffoldError(
+            f"{where} uses {{{', '.join(unknown)}}}; a pattern can use {{n}} (the next number) and {{name}} (the name given)."
+        )
+    if "/" in value or "\\" in value:
+        raise ScaffoldError(f"{where} names a file, not a folder: leave out the /.")
+    return value
+
+
+def _pattern_regex(pattern: str) -> re.Pattern:
+    """A regex matching what 'pattern' produces, with groups n and name."""
+    parts, seen = [], set()
+    for literal, field_name, _, _ in string.Formatter().parse(pattern):
+        parts.append(re.escape(literal))
+        if field_name is None:
+            continue
+        if field_name in seen:
+            parts.append(f"(?P={field_name})")
+            continue
+        seen.add(field_name)
+        parts.append(r"(?P<n>\d+)" if field_name == "n" else r"(?P<name>.+?)")
+    return re.compile("".join(parts))
+
+
+def next_number(rules: AddRules, config: "ProjectConfig", build_dir: Optional[pathlib.Path]) -> int:
+    """
+    One more than the highest number already used: in the names of the
+    project's documents (by the `name` pattern) and of its data sources (by
+    the `data` pattern).
+    """
+    used = [0]
+    if rules.data and "{n" in rules.data:
+        regex = _pattern_regex(rules.data)
+        for name in config.data_section(create=False) or {}:
+            match = regex.fullmatch(str(name))
+            if match:
+                used.append(int(match["n"]))
+    if rules.name and "{n" in rules.name:
+        regex = _pattern_regex(rules.name)
+        root = config.root
+        for here, subfolders, names in root.walk():
+            if here != root and any(here.glob("*" + PROJECT_SUFFIX)):
+                subfolders[:] = []
+                continue
+            subfolders[:] = [s for s in subfolders if not _skipped_folder(here / s, root, build_dir)]
+            for name in names:
+                path = pathlib.Path(name)
+                if path.suffix.lower() in DOCUMENT_SUFFIXES:
+                    match = regex.fullmatch(path.stem)
+                    if match:
+                        used.append(int(match["n"]))
+    return max(used) + 1
+
+
+def apply_add_rules(event: "AddEvent", rules: AddRules, config: "ProjectConfig", build_dir: Optional[pathlib.Path]) -> None:
+    """Names, numbers and registers a new document as the project's `_add` rules say."""
+    stem = event.path.stem
+    n = None
+    if rules.name:
+        match = _pattern_regex(rules.name).fullmatch(stem)
+        if match:  # Already named the project's way (DN05-deck.yml): keep it.
+            n = int(match["n"]) if "n" in match.groupdict() else None
+            stem = match["name"] if "name" in match.groupdict() else stem
+            event.vars["title"] = title_for(pathlib.Path(stem))
+    if n is None and any("{n" in p for p in rules.patterns()):
+        n = next_number(rules, config, build_dir)
+    values = {"n": n, "name": stem}
+    if rules.name:
+        event.path = event.path.with_name(rules.name.format(**values) + event.path.suffix)
+    if rules.data:
+        data_name = rules.data.format(**values)
+        check_name(data_name)
+        event.role, event.data_name = "from", data_name
+        event.vars["data_name"] = data_name
+    event.notes = event.notes or rules.notes
+    event.vars.update(n=n, name=stem)
+
+
+def rule_template(event: "AddEvent", rules: AddRules) -> str:
+    """The text of the project's template for a new document, with `{{ new.* }}` filled in."""
+    template = rules.template
+    if not template.is_file():
+        raise ScaffoldError(f"The template {template} named in `_add.documents.template` does not exist.")
+    values = {**event.vars, "file": event.path.name}
+    return fill_placeholders(template.read_text(encoding="utf-8"), "new", values, str(template))
+
+
 # --- adding a file ---------------------------------------------------------------
 
 
@@ -569,7 +896,8 @@ class AddEvent:
     'kind': "document" (.yml), "script" (.py) or "data" (with --data).
     'data_name', 'role': the --data / --from name, and "data", "from" or None.
     'notes': whether to write the data-source notes at the top.
-    'vars': the template variables (`title`, `data_name`, and any a hook adds).
+    'vars': the template variables: `title`, `data_name`, `date`, `author`
+        (and `n`, `name` under `_add` rules), and any a hook adds.
     'text': the file's text, set once the template step has run.
     """
 
@@ -680,7 +1008,9 @@ def data_notes(app: "Ymprint", config_path: pathlib.Path, kind: FileKind) -> str
 
     for name, source in sources.items():
         if source.producers:
-            lines.append(f"#   {name:<{width}} <- {', '.join(rel(p) for p in source.producers)}")
+            keys = export_keys(source.producers)
+            exports = f": {', '.join(keys)}" if keys else ""
+            lines.append(f"#   {name:<{width}} <- {', '.join(rel(p) for p in source.producers)}{exports}")
         else:
             lines.append(f"#   {name:<{width}} =  {rel(source.path)}")
     first = next(iter(sources))
@@ -691,6 +1021,22 @@ def data_notes(app: "Ymprint", config_path: pathlib.Path, kind: FileKind) -> str
             f"# Use them as {{{{ {first} }}}} in text, ${first} in blocks, and {first} in _py / _hc."
         )
     return "\n".join(lines) + "\n"
+
+
+def export_keys(producers: list[pathlib.Path]) -> list[str]:
+    """The `_export` names of the documents among 'producers' (scripts can't be read for them)."""
+    keys: list[str] = []
+    for producer in producers:
+        if producer.suffix.lower() not in DOCUMENT_SUFFIXES or not producer.is_file():
+            continue
+        try:
+            data = YAML(typ="safe", pure=True).load(producer.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        export = data.get("_export") if isinstance(data, dict) else None
+        if isinstance(export, dict):
+            keys.extend(str(k) for k in export if str(k) not in keys)
+    return keys
 
 
 EXPORT_STUB = """\
@@ -795,10 +1141,14 @@ def add_file(
         data_name=data_name,
         role=role,
         notes=notes,
-        vars={"title": title_for(path), "data_name": data_name},
+        vars={
+            "title": title_for(path), "data_name": data_name,
+            "date": datetime.date.today().isoformat(), "author": author_name(),
+        },
     )
     config = ProjectConfig(config_path)
     relative = config.relative(path)  # raises when it is outside the project
+    rules = add_rules(config) if role is None and event.kind == "document" else None
     if role == "data" and path.is_file():
         config.register_data(data_name, relative)
         config.save()
@@ -816,6 +1166,9 @@ def add_file(
             f"LibreOffice, then run this again to register it."
         )
 
+    if rules is not None:
+        project = project_for(app, config_path)
+        apply_add_rules(event, rules, config, resolve_build_dir(project.config_paths, project.root))
     for hook in app.add_hooks.before_add:
         hook(event)
         if event.cancelled:
@@ -851,6 +1204,8 @@ def add_file(
         text = hook(event)
         if text is not None:
             break
+    if text is None and rules is not None and rules.template is not None and event.kind == "document":
+        text = rule_template(event, rules)
     if text is None:
         text = builtin_template(event)
     if event.notes:
@@ -998,6 +1353,12 @@ def eligible_files(app: "Ymprint", config_path: pathlib.Path) -> Eligible:
     catalog = project.catalog()
     build_dir = resolve_build_dir(project.config_paths, root)
     data_files = {s.path for s in catalog.sources.values() if not s.producers and s.path is not None}
+    try:
+        rules = add_rules(ProjectConfig(config_path))
+    except ScaffoldError:
+        rules = None
+    if rules is not None and rules.template is not None:
+        data_files.add(rules.template)  # a template, not a document to edit
     files = {p for p in discover_steps(project, catalog, strict=False)}
 
     for here, subfolders, names in root.walk():

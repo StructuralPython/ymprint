@@ -128,7 +128,8 @@ use them:
 # Use them as {{ design }} in text, $design in blocks, and design in _py / _hc.
 ```
 
-In a script, the hint is `design = data("design")`.
+In a script, the hint is `design = data("design")`. A data source produced by a document
+also lists that document's `_export` names: `#   DN01 <- DN01-deck-slab.yml: title, w_D, w_L`.
 
 `--edit` opens the new file straight away, as `edit` does.
 
@@ -213,7 +214,68 @@ on their last build. Removing their source would break them.
 
 The file itself stays. `--delete` deletes it too, after you confirm.
 
+## Add rules — `_add`
+
+A project can say how its new documents are added, so that every `add` continues it the
+same way, whoever runs it and with whichever tool. The rules go in the project config:
+
+<!-- snippet: skip a project config; it draws nothing -->
+```yaml
+_add:
+  documents:
+    name: "DN{n:02d}-{name}"   # the file name: {n} the next number, {name} the name given
+    data: "DN{n:02d}"          # each new document produces this data source
+    template: _des/note.yml    # its starting text
+    notes: true                # start it with the data-source notes
+```
+
+With these, `ymproj add deck-slab.yml` writes `DN01-deck-slab.yml`, registers it as
+`DN01: {from: DN01-deck-slab.yml}` and starts it from `_des/note.yml`. The next document
+is `DN02`. Every setting is optional.
+
+- **`name`** is a pattern for the file name, without the extension. `{n}` is one more
+  than the highest number already used, in the project's file names and data source names;
+  `{n:02d}` pads it to two digits. `{name}` is the name given. A file named the project's
+  way already (`add DN07-pier.yml`) keeps its name and number.
+- **`data`** is a pattern for the data source the new document produces. Without it, the
+  document goes in `_build.documents` as usual.
+- **`template`** is a file, relative to the project config, that new documents start from.
+  In it, `{{ new.title }}`, `{{ new.name }}`, `{{ new.n }}`, `{{ new.data_name }}`,
+  `{{ new.file }}`, `{{ new.date }}` and `{{ new.author }}` are filled in. Any other
+  `{{ }}` is left for the document's own Jinja. `new.author` is `$YMPRINT_AUTHOR`, or else
+  git's `user.name`. `edit` doesn't offer the template as a document.
+- **`notes`** starts each new document with the data-source notes, as `--notes` does.
+
+The rules apply to plain documents. Files added with `--data` or `--from`, and scripts,
+are added as before. Changing the rules never rebuilds anything.
+
+## Kits
+
+A kit is a folder that new projects start from: a house style, add rules, a letterhead, a
+document template, a starting data file. `ymproj init --kit FOLDER` uses one.
+
+```text
+des/kit/
+  kit.yml            # project config settings: the start of the new project config
+  project.yml        # copied into the project
+  _des/letterhead.pdf
+  _des/note.yml
+```
+
+`kit.yml` becomes the start of the project config (under its header comment), with
+`_data` and `_build` added if it doesn't have them. Every other file is copied into the
+project at the same relative path; a file that exists already is kept as it is. In
+`kit.yml` and the copied text files, `{{ kit.project }}` (the folder name as a title:
+`riverside-footbridge` becomes `Riverside Footbridge`), `{{ kit.folder }}`,
+`{{ kit.date }}` and `{{ kit.author }}` are filled in.
+
+Paths in `kit.yml` are relative to the new project, so a kit's background is
+`filepath: _des/letterhead.pdf`. Each project gets its own copy of the kit's files, so it
+builds the same way on any machine, and a later change to the kit doesn't change projects
+already started.
+
 ## In your own application
 
-An application built on ymprint can offer the same commands with its own templates and
-house style; see [Project commands](custom-applications.md#project-commands).
+An application built on ymprint can offer the same commands with its own kit, templates
+and hooks; see [Project commands](custom-applications.md#project-commands) and
+[Custom project apps](custom-project-apps.md).

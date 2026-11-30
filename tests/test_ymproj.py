@@ -718,3 +718,230 @@ def test_messages_name_the_apps_own_command(project, repo):
         add_file(app, project, repo / "x.xlsx", data_name="x", role="data")
     result = add_file(app, project, repo / "note.yml", notes=True)
     assert "`des add --data NAME`" in (repo / "note.yml").read_text()
+
+
+# --- the project's own add rules (`_add`) --------------------------------------------
+
+
+NOTE_TEMPLATE = """\
+_vars:
+  note_no: {{ new.data_name }}
+  note_title: {{ new.title }}
+  designer: {{ new.author }}
+  date: {{ new.date }}
+  name: "{{ project.name }}"
+_export:
+  title: $note_title
+{{ new.title }}:
+  - Number {{ new.n }}, file {{ new.file }}.
+"""
+
+
+@pytest.fixture
+def ruled(project, repo, monkeypatch):
+    """A project whose `_add` rules number notes DNnn, each producing its data source."""
+    monkeypatch.setenv("YMPRINT_AUTHOR", "A. Engineer")
+    write(repo / "_kit" / "note.yml", NOTE_TEMPLATE)
+    text = project.read_text() + textwrap.dedent("""\
+        _add:
+          documents:
+            name: "DN{n:02d}-{name}"
+            data: "DN{n:02d}"
+            template: _kit/note.yml
+            notes: true
+    """)
+    project.write_text(text)
+    return project
+
+
+def test_add_rules_name_number_and_register_a_document(ruled, repo):
+    first = add_file(Ymprint(), ruled, repo / "deck-slab.yml")
+    second = add_file(Ymprint(), ruled, repo / "calcs" / "stringers.yml")
+    assert first.written == repo / "DN01-deck-slab.yml"
+    assert second.written == repo / "calcs" / "DN02-stringers.yml"
+    data = ProjectConfig(ruled).data["_data"]
+    assert data["DN01"]["from"] == "DN01-deck-slab.yml"
+    assert data["DN02"]["from"] == "calcs/DN02-stringers.yml"
+    text = second.written.read_text()
+    assert "note_no: DN02\n  note_title: Stringers\n  designer: A. Engineer\n" in text
+    assert 'name: "{{ project.name }}"' in text  # the document's own Jinja is left alone
+    assert "Number 2, file DN02-stringers.yml." in text
+    assert "#   DN01 <- DN01-deck-slab.yml: title" in text  # notes: true, with the exports
+
+
+def test_add_rules_keep_a_name_already_in_the_projects_form(ruled, repo):
+    result = add_file(Ymprint(), ruled, repo / "DN07-pier.yml")
+    assert result.written == repo / "DN07-pier.yml"
+    assert "DN07" in ProjectConfig(ruled).data["_data"]
+    assert "note_title: Pier\n" in result.written.read_text()
+    assert add_file(Ymprint(), ruled, repo / "next.yml").written == repo / "DN08-next.yml"
+
+
+def test_add_rules_number_from_data_names_too(ruled, repo):
+    config = ProjectConfig(ruled)
+    config.register_producer("DN04", "elsewhere/old.yml")
+    config.save()
+    assert add_file(Ymprint(), ruled, repo / "next.yml").written == repo / "DN05-next.yml"
+
+
+def test_add_rules_leave_data_and_scripts_alone(ruled, repo):
+    assert add_file(Ymprint(), ruled, repo / "loads.json", data_name="loads", role="data").written == repo / "loads.json"
+    assert add_file(Ymprint(), ruled, repo / "frame.py").written == repo / "frame.py"
+    assert add_file(Ymprint(), ruled, repo / "out.yml", data_name="out", role="from").written == repo / "out.yml"
+
+
+def test_an_app_template_hook_wins_over_the_rules_template(ruled, repo):
+    app = Ymprint()
+
+    @app.add_template
+    def own(event):
+        return f"{event.vars['title']}:\n  - From the app ({event.data_name}).\n"
+
+    result = add_file(app, ruled, repo / "deck.yml")
+    assert result.written == repo / "DN01-deck.yml"
+    assert "From the app (DN01)." in result.written.read_text()
+
+
+def test_add_rules_mistakes_are_reported(ruled, repo):
+    text = ruled.read_text()
+    ruled.write_text(text.replace('name: "DN{n:02d}-{name}"', 'name: "DN{num}-{name}"'))
+    with pytest.raises(ScaffoldError, match=r"uses \{num\}"):
+        add_file(Ymprint(), ruled, repo / "a.yml")
+    ruled.write_text(text.replace("notes: true", "notse: true"))
+    with pytest.raises(ScaffoldError, match="'notse'"):
+        add_file(Ymprint(), ruled, repo / "a.yml")
+    ruled.write_text(text)
+    write(repo / "_kit" / "note.yml", "{{ new.titel }}:\n  - x\n")
+    with pytest.raises(ScaffoldError, match=r"new\.titel.*new\.title"):
+        add_file(Ymprint(), ruled, repo / "a.yml")
+    assert not (repo / "DN01-a.yml").exists()
+
+
+def test_the_rules_template_is_not_offered_by_edit(ruled, repo):
+    add_file(Ymprint(), ruled, repo / "deck.yml")
+    files = eligible_files(Ymprint(), ruled).files
+    assert repo / "DN01-deck.yml" in files
+    assert (repo / "_kit" / "note.yml").resolve() not in files
+
+
+def test_changing_the_add_rules_does_not_rebuild_anything(ruled, repo):
+    from ymprint.build import config_digest
+
+    before = config_digest(ruled, [], repo / "x.yml")
+    ruled.write_text(ruled.read_text().replace("notes: true", "notes: false"))
+    assert config_digest(ruled, [], repo / "x.yml") == before
+
+
+def test_plain_ymproj_add_follows_the_rules(ruled, repo):
+    result = run(["add", str(repo / "deck.yml")])
+    assert result.exit_code == 0, result.output
+    assert (repo / "DN01-deck.yml").exists()
+    assert "DN01: from: DN01-deck.yml" in result.output
+
+
+# --- kits ----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def kit(tmp_path):
+    kit = tmp_path / "kit"
+    write(kit / "kit.yml", """\
+        # The house style.
+        _style:
+          body:
+            size: 9.5
+        _add:
+          documents:
+            name: "N{n}-{name}"
+            data: "N{n}"
+            template: _house/note.yml
+        _data:
+          project: project.yml
+    """)
+    write(kit / "project.yml", "name: {{ kit.project }}\nstarted: {{ kit.date }}\n")
+    write(kit / "_house" / "note.yml", "_vars:\n  title: {{ new.title }}\n{{ new.title }}:\n  - Text.\n")
+    (kit / "_house" / "sheet.pdf").write_bytes(b"%PDF-1.4 not really\n")
+    (kit / "__pycache__").mkdir()
+    (kit / "__pycache__" / "x.pyc").write_bytes(b"")
+    return kit
+
+
+def test_a_kit_starts_the_project_config_and_copies_its_files(kit, home):
+    from ymprint.scaffold import start_project
+
+    folder = home / "riverside-footbridge"
+    result = start_project(folder, kit=kit)
+    text = result.config.read_text()
+    assert text.startswith("# The ymprint project config for riverside-footbridge.")
+    assert "# The house style.\n_style:" in text
+    assert "_build:\n  documents: []" in text
+    assert sorted(result.copied) == ["_house/note.yml", "_house/sheet.pdf", "project.yml"]
+    assert (folder / "project.yml").read_text().startswith("name: Riverside Footbridge\nstarted: 20")
+    assert (folder / "_house" / "note.yml").read_text() == (kit / "_house" / "note.yml").read_text()
+    assert (folder / "_house" / "sheet.pdf").read_bytes() == b"%PDF-1.4 not really\n"
+    assert not (folder / "kit.yml").exists() and not (folder / "__pycache__").exists()
+    assert ProjectConfig(result.config).data["_data"]["project"] == "project.yml"
+
+
+def test_a_kit_never_replaces_a_file(kit, home):
+    from ymprint.scaffold import start_project
+
+    folder = home / "bridge"
+    write(folder / "project.yml", "name: Mine\n")
+    result = start_project(folder, kit=kit)
+    assert result.kept == ["project.yml"]
+    assert (folder / "project.yml").read_text() == "name: Mine\n"
+
+
+def test_a_kit_without_kit_yml_writes_nothing(tmp_path, home):
+    from ymprint.scaffold import start_project
+
+    (tmp_path / "empty-kit").mkdir()
+    with pytest.raises(ScaffoldError, match="has no kit.yml"):
+        start_project(home / "bridge", kit=tmp_path / "empty-kit")
+    assert not (home / "bridge").exists()
+
+
+def test_the_first_add_of_an_app_with_a_kit_starts_the_project_from_it(kit, home, monkeypatch):
+    monkeypatch.setenv("YMPRINT_AUTHOR", "A. Engineer")
+    folder = home / "notes" / "riverside"
+    folder.mkdir(parents=True)
+    app = Ymprint(name="des", kit=kit)
+    result = run(["add", str(folder / "deck.yml")], input="\n", app=app)
+    assert result.exit_code == 0, result.output
+    assert "From the kit: _house/note.yml, _house/sheet.pdf, project.yml." in result.output
+    assert (folder / "N1-deck.yml").read_text() == "_vars:\n  title: Deck\nDeck:\n  - Text.\n"
+
+
+def test_ymproj_init_takes_a_kit(kit, repo):
+    result = run(["init", str(repo / "bridge"), "--kit", str(kit)], input="n\n")
+    assert result.exit_code == 0, result.output
+    assert (repo / "bridge" / "_house" / "note.yml").exists()
+
+
+# --- an app's project commands --------------------------------------------------------
+
+
+def test_an_apps_project_cli_has_the_render_commands(recwarn):
+    names = {c.name for c in Ymprint(name="des").project_cli().registered_commands}
+    assert {"init", "add", "list", "remove", "edit", "convert", "live", "build", "graph"} <= names
+    assert "build" not in {c.name for c in Ymprint().project_cli().registered_commands}
+    assert not [w for w in recwarn if "renders differently" in str(w.message)]
+
+
+def test_an_app_that_renders_differently_is_warned_about(tmp_path):
+    app = Ymprint(name="des", config_path=tmp_path)
+
+    @app.before_render
+    def fill(event):
+        pass
+
+    @app.block("_stamp")
+    def stamp(key, value, context):
+        return []
+
+    assert app.render_differences() == [
+        f"its own config ({tmp_path})", "render hooks (before_render)", "blocks of its own (_stamp)",
+    ]
+    with pytest.warns(UserWarning, match="won't build the same with `ym build`"):
+        app.project_cli()

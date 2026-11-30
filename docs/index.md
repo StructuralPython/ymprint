@@ -162,6 +162,7 @@ guide/building-projects
 guide/pdf-backgrounds
 guide/slides
 guide/custom-applications
+guide/custom-project-apps
 ```
 
 ```{toctree}

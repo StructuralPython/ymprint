@@ -47,23 +47,35 @@
   "status": "skipped",
   "why": "needs the custom application on this page (its _beam block and project variables)"
  },
+ "guide-custom-project-apps-1": {
+  "status": "skipped",
+  "why": "a kit config; it draws nothing"
+ },
+ "guide-custom-project-apps-2": {
+  "status": "skipped",
+  "why": "a template; {{ new.* }} is filled in by add"
+ },
  "guide-data-sources-1": {
   "status": "skipped",
   "why": "a project config; it draws nothing"
  },
  "guide-data-sources-10": {
-  "status": "skipped",
-  "why": "a project config; it draws nothing"
- },
- "guide-data-sources-11": {
   "pages": 1,
   "status": "rendered"
  },
- "guide-data-sources-12": {
+ "guide-data-sources-11": {
   "status": "skipped",
   "why": "a project config; it draws nothing"
  },
+ "guide-data-sources-12": {
+  "pages": 1,
+  "status": "rendered"
+ },
  "guide-data-sources-13": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-data-sources-14": {
   "pages": 1,
   "status": "rendered"
  },
@@ -81,23 +93,23 @@
  },
  "guide-data-sources-5": {
   "status": "skipped",
-  "why": "a project config; it draws nothing"
+  "why": "needs loads.xlsx"
  },
  "guide-data-sources-6": {
   "status": "skipped",
   "why": "a project config; it draws nothing"
  },
  "guide-data-sources-7": {
-  "pages": 1,
-  "status": "rendered"
- },
- "guide-data-sources-8": {
   "status": "skipped",
   "why": "a project config; it draws nothing"
  },
- "guide-data-sources-9": {
+ "guide-data-sources-8": {
   "pages": 1,
   "status": "rendered"
+ },
+ "guide-data-sources-9": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
  },
  "guide-document-exports-1": {
   "pages": 1,
@@ -267,21 +279,25 @@
   "status": "skipped",
   "why": "only comments and the starter shown above"
  },
+ "guide-starting-a-project-5": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
  "guide-variables-1": {
   "pages": 1,
   "status": "rendered"
  },
  "guide-variables-2": {
-  "pages": 1,
-  "status": "rendered"
+  "status": "skipped",
+  "why": "needs a project with a `project` data source"
  },
  "guide-variables-3": {
-  "status": "skipped",
-  "why": "a one-line fragment"
- },
- "guide-variables-4": {
   "pages": 1,
   "status": "rendered"
+ },
+ "guide-variables-4": {
+  "status": "skipped",
+  "why": "a one-line fragment"
  },
  "guide-variables-5": {
   "pages": 1,
@@ -296,6 +312,10 @@
   "status": "rendered"
  },
  "guide-variables-8": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "guide-variables-9": {
   "status": "skipped",
   "why": "writes a JSON file; it draws nothing"
  },
