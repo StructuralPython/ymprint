@@ -174,33 +174,33 @@ def init_project(
     name: Optional[str] = None,
     *,
     force: bool = False,
-    kit: Optional[pathlib.Path] = None,
+    template: Optional[pathlib.Path] = None,
 ) -> pathlib.Path:
     """
     Writes a new project config in 'folder' (created if need be) and returns it.
     Raises ExistingProjectError when the folder is already in a project, unless
     'force' (a nested project); a folder holding a project config of its own is
-    always an error. With 'kit', the project starts from that kit (see
-    start_project).
+    always an error. With 'template', the project starts from that project
+    template (see start_project).
     """
-    return start_project(folder, name, force=force, kit=kit).config
+    return start_project(folder, name, force=force, template=template).config
 
 
 @dataclass
 class InitResult:
     config: pathlib.Path
-    # Files copied in from the kit, relative to the project, and ones that were kept as they were.
+    # Files copied in from the project template, relative to the project, and ones that were kept as they were.
     copied: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)
 
 
-KIT_CONFIG = "kit.yml"
-# Never copied from a kit folder.
-KIT_SKIPPED = {"__pycache__", ".DS_Store"}
+TEMPLATE_CONFIG = "config.yml"
+# Never copied from a project template.
+TEMPLATE_SKIPPED = {"__pycache__", ".DS_Store"}
 
 
-def kit_values(folder: pathlib.Path) -> dict[str, str]:
-    """The `{{ kit.* }}` values for a project started in 'folder'."""
+def init_values(folder: pathlib.Path) -> dict[str, str]:
+    """The `{{ init.* }}` values for a project started in 'folder'."""
     words = folder.name.replace("-", " ").replace("_", " ").split()
     return {
         "project": " ".join(w[:1].upper() + w[1:] for w in words) or folder.name,
@@ -215,18 +215,20 @@ def start_project(
     name: Optional[str] = None,
     *,
     force: bool = False,
-    kit: Optional[pathlib.Path] = None,
+    template: Optional[pathlib.Path] = None,
 ) -> InitResult:
     """
     Writes a new project config in 'folder', as init_project does, and returns
     what was written.
 
-    A kit is a folder that a new project starts from. Its `kit.yml` holds
-    project config settings (house style, `_add` rules, `_data` entries) and
-    becomes the start of the project config; every other file in it is copied
-    into the project at the same relative path, an existing file never being
-    replaced. `{{ kit.project }}`, `{{ kit.folder }}`, `{{ kit.date }}` and
-    `{{ kit.author }}` in `kit.yml` and the copied text files are filled in.
+    A project template is a folder that a new project starts from. Its
+    `config.yml` holds project config settings (house style, `_add` rules,
+    `_data` entries) and becomes the start of the project config; every other
+    file in it is copied into the project at the same relative path, an
+    existing file never being replaced. `{{ init.project }}`,
+    `{{ init.folder }}`, `{{ init.date }}` and `{{ init.author }}` in
+    `config.yml` and the copied text files are filled in. The project keeps
+    no link to the template.
     """
     folder = absolute(folder)
     existing = find_project_config(folder)
@@ -236,13 +238,13 @@ def start_project(
     path = folder / project_config_name(folder, name)
     header = PROJECT_HEADER.format(name=folder.name or str(folder))
     files: list[tuple[pathlib.Path, pathlib.Path]] = []
-    if kit is None:
+    if template is None:
         text = header + EMPTY_PROJECT
     else:
-        kit = absolute(pathlib.Path(kit))
-        values = kit_values(folder)
-        text = header + kit_config_text(kit, values)
-        files = [(source, folder / source.relative_to(kit)) for source in kit_files(kit)]
+        template = absolute(pathlib.Path(template))
+        values = init_values(folder)
+        text = header + template_config_text(template, values)
+        files = [(source, folder / source.relative_to(template)) for source in template_files(template)]
     folder.mkdir(parents=True, exist_ok=True)
     result = InitResult(config=path)
     for source, target in files:
@@ -251,7 +253,7 @@ def start_project(
             result.kept.append(relative)
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        copy_kit_file(source, target, values)
+        copy_template_file(source, target, values)
         result.copied.append(relative)
     write_text_atomic(path, text)
     result.config = path.resolve()
@@ -260,27 +262,29 @@ def start_project(
     return result
 
 
-def kit_files(kit: pathlib.Path) -> list[pathlib.Path]:
-    """The files a kit copies into a new project: all but kit.yml."""
+def template_files(template: pathlib.Path) -> list[pathlib.Path]:
+    """The files a project template copies into a new project: all but config.yml."""
     found = []
-    for here, subfolders, names in kit.walk():
-        subfolders[:] = sorted(s for s in subfolders if s not in KIT_SKIPPED)
+    for here, subfolders, names in template.walk():
+        subfolders[:] = sorted(s for s in subfolders if s not in TEMPLATE_SKIPPED)
         for name in sorted(names):
             source = here / name
-            if name in KIT_SKIPPED or source == kit / KIT_CONFIG:
+            if name in TEMPLATE_SKIPPED or source == template / TEMPLATE_CONFIG:
                 continue
             found.append(source)
     return found
 
 
-def kit_config_text(kit: pathlib.Path, values: dict[str, str]) -> str:
-    """The project config settings from 'kit''s kit.yml, filled in, with `_data` and `_build` added if missing."""
-    if not kit.is_dir():
-        raise ScaffoldError(f"The kit {kit} is not a folder.")
-    config = kit / KIT_CONFIG
+def template_config_text(template: pathlib.Path, values: dict[str, str]) -> str:
+    """The settings in 'template''s config.yml, filled in, with `_data` and `_build` added if missing."""
+    if not template.is_dir():
+        raise ScaffoldError(f"The project template {template} is not a folder.")
+    config = template / TEMPLATE_CONFIG
     if not config.is_file():
-        raise ScaffoldError(f"The kit {kit} has no {KIT_CONFIG}: it holds the settings a new project config starts with.")
-    text = fill_placeholders(config.read_text(encoding="utf-8"), "kit", values, str(config))
+        raise ScaffoldError(
+            f"The project template {template} has no {TEMPLATE_CONFIG}: it holds the settings a new project config starts with."
+        )
+    text = fill_placeholders(config.read_text(encoding="utf-8"), "init", values, str(config))
     try:
         data = YAML(typ="safe", pure=True).load(text)
     except YAMLError as exc:
@@ -298,15 +302,15 @@ def kit_config_text(kit: pathlib.Path, values: dict[str, str]) -> str:
     return text
 
 
-def copy_kit_file(source: pathlib.Path, target: pathlib.Path, values: dict[str, str]) -> None:
-    """Copies one kit file, filling in `{{ kit.* }}` in a text file that uses them."""
+def copy_template_file(source: pathlib.Path, target: pathlib.Path, values: dict[str, str]) -> None:
+    """Copies one project template file, filling in `{{ init.* }}` in a text file that uses them."""
     raw = source.read_bytes()
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         text = None
-    if text is not None and _placeholder("kit").search(text):
-        write_text_atomic(target, fill_placeholders(text, "kit", values, str(source)))
+    if text is not None and _placeholder("init").search(text):
+        write_text_atomic(target, fill_placeholders(text, "init", values, str(source)))
     else:
         shutil.copy2(source, target)
 

@@ -293,8 +293,8 @@ def batch(folder: str):
 `app.project_cli()` returns the [`ymproj`](starting-a-project.md) commands (`init`, `add`,
 `list`, `remove` and `edit`) for your application, together with `convert`, `live`,
 `build` and `graph`, so one command does both: `calcsheet add`, `calcsheet build`. New
-projects start from the application's [kit](starting-a-project.md#kits)
-(`Ymprint(kit=...)`), and new documents from its templates. Point a console script at it:
+projects start from the application's [project template](starting-a-project.md#project-templates)
+(`Ymprint(project_template=...)`), and new documents from its templates. Point a console script at it:
 
 ```toml
 [project.scripts]
@@ -358,5 +358,5 @@ def announce(event):
 | `cancel(reason)` | Stops the add; nothing is written. |
 
 The same logic is available from Python, without prompts, in `ymprint.scaffold`:
-`init_project(folder, kit=...)`, `start_project(folder, kit=...)` (which also says what the kit copied), `add_file(app, config_path, path, data_name=..., role=...)`,
+`init_project(folder, template=...)`, `start_project(folder, template=...)` (which also says what the template copied), `add_file(app, config_path, path, data_name=..., role=...)`,
 `remove_file(app, config_path, path)` and `list_project(app, config_path)`.

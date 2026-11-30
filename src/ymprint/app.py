@@ -67,8 +67,9 @@ class Ymprint:
         application has; see render_blocks().
     'starter_document': the document live mode offers to create when the source
         does not exist; `{title}` is replaced with the file's stem.
-    'kit': a folder new projects start from (`init`, or the first `add`): its
-        kit.yml starts the project config and its other files are copied in.
+    'project_template': a folder new projects start from (`init`, or the
+        first `add`): its config.yml starts the project config and its other
+        files are copied in.
         See ymprint.scaffold.start_project.
     """
 
@@ -80,10 +81,10 @@ class Ymprint:
         builtin_blocks: bool = True,
         plugin_blocks: bool = True,
         starter_document: str = STARTER_DOCUMENT,
-        kit: Optional[PathLike] = None,
+        project_template: Optional[PathLike] = None,
     ):
         self.name = name
-        self.kit = pathlib.Path(kit) if kit is not None else None
+        self.project_template = pathlib.Path(project_template) if project_template is not None else None
         self.starter_document = starter_document
         self.config_path = pathlib.Path(config_path) if config_path is not None else None
         self.blocks: BlockRegistry = BUILTIN_BLOCKS.copy() if builtin_blocks else BlockRegistry()
@@ -448,7 +449,7 @@ class Ymprint:
         """
         Returns a new Typer app with the project commands, `init`, `add`,
         `list`, `remove` and `edit`, for this application: its add hooks,
-        kit and starter document. `ymproj` is this for ymprint itself.
+        project template and starter document. `ymproj` is this for ymprint itself.
 
         'render_commands': also give it `convert`, `live`, `build` and `graph`,
         so one command does both (`des add`, `des build`). The default is True
@@ -470,7 +471,7 @@ class Ymprint:
             warnings.warn(
                 f"The {self.name} application renders differently from `ym`: it has "
                 f"{'; '.join(differences)}. Projects made with `{self.name} add` won't build the same "
-                f"with `ym build`. Put the setup in the project instead (a kit's config, the note "
+                f"with `ym build`. Put the setup in the project instead (a project template's config, the note "
                 f"template, installed plugins); see 'Custom project apps' in the ymprint docs.",
                 stacklevel=2,
             )
