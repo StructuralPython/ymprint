@@ -217,7 +217,7 @@ Beam capacities:
       ...
 ```
 
-```{image} /_static/snippets/guide-data-sources-7.png
+```{image} /_static/snippets/guide-data-sources-8.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 413px
@@ -262,7 +262,7 @@ _data:
 - "Joist J01: Mr = {{ capacities.J01.Mr }}, beam B01: Mr = {{ capacities.B01.Mr }}"
 ```
 
-```{image} /_static/snippets/guide-data-sources-9.png
+```{image} /_static/snippets/guide-data-sources-10.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 288px
@@ -357,7 +357,7 @@ that needs project paths uses the reserved variable `ym`:
       loads = pd.read_csv(ym.path("load_schedule"))
 ```
 
-```{image} /_static/snippets/guide-data-sources-11.png
+```{image} /_static/snippets/guide-data-sources-12.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 486px
@@ -382,7 +382,7 @@ Beam B01:
   - "Factored moment: {{ M_f }} kN·m"
 ```
 
-```{image} /_static/snippets/guide-data-sources-13.png
+```{image} /_static/snippets/guide-data-sources-14.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px

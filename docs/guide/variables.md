@@ -8,7 +8,7 @@ your content, or as data passed into blocks.
 Add a `_vars` mapping to the **root** of your report. Values can be any native YAML type:
 string, integer, float, `null`, boolean, list, or mapping.
 
-<!-- snippet: after=@guide-variables-2 -->
+<!-- snippet: after=@guide-variables-3 -->
 ```yaml
 _vars:
   a: "hello"
@@ -28,6 +28,26 @@ _vars:
 There are two distinct ways to use a variable: **Jinja interpolation** for display text,
 and the **`$var` syntax** for passing objects into blocks.
 
+### Values from data
+
+A `_vars` value with `{{ }}` in it is rendered once, when the document starts, against the
+document's [data sources](data-sources.md) and the `_vars` above it. This lets a document
+take a value from data under a plain name of its own:
+
+<!-- snippet: skip needs a project with a `project` data source -->
+```yaml
+_vars:
+  name: "{{ project.name }}"
+  ref: "{{ project.number }}-{{ note_no }}"
+  note_no: DN03
+```
+
+Here `name` is a string, filled in from `project.yml`. A value rendered this way is always
+a string; to pass an object into a block, use `$var`. Variables given at render time
+(`vars=` or a before_render hook) take precedence, and their `_vars` value isn't rendered.
+This is how a [PDF background](pdf-backgrounds.md)'s form fields keep plain names, like
+`name`, while each document says where their values come from.
+
 ## Interpolating into text with Jinja
 
 Inside any displayed string, reference a variable with double braces. Values are rendered
@@ -46,7 +66,7 @@ Document Variables:
     - f = {{f}}
 ```
 
-```{image} /_static/snippets/guide-variables-2.png
+```{image} /_static/snippets/guide-variables-3.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 398px
@@ -81,7 +101,7 @@ Report:
   - More text.
 ```
 
-```{image} /_static/snippets/guide-variables-4.png
+```{image} /_static/snippets/guide-variables-5.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 154px
@@ -115,7 +135,7 @@ Report:
     - c = {{py1.c}}
 ```
 
-```{image} /_static/snippets/guide-variables-5.png
+```{image} /_static/snippets/guide-variables-6.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 560px
@@ -137,7 +157,7 @@ Report:
       caption: "Figure 1: A computed plot"
 ```
 
-```{image} /_static/snippets/guide-variables-6.png
+```{image} /_static/snippets/guide-variables-7.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 532px
@@ -166,7 +186,7 @@ Report:
     - dx = {{extra_vars.dx}}
 ```
 
-```{image} /_static/snippets/guide-variables-7.png
+```{image} /_static/snippets/guide-variables-8.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 154px
@@ -204,5 +224,7 @@ them back where they were.
 
 When you overlay your document onto a [PDF background](pdf-backgrounds.md), any variable
 whose name **exactly matches** a form-field name in the background PDF automatically fills
-that field. See [PDF backgrounds](pdf-backgrounds.md#auto-populated-form-fields) for details
-and how to avoid accidental clashes.
+that field. A field can take its value from data through `_vars`, such as
+`name: "{{ project.name }}"` (see [Values from data](#values-from-data)). See
+[PDF backgrounds](pdf-backgrounds.md#auto-populated-form-fields) for details and how to avoid
+accidental clashes.

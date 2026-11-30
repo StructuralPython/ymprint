@@ -291,19 +291,23 @@ def batch(folder: str):
 ## Project commands
 
 `app.project_cli()` returns the [`ymproj`](starting-a-project.md) commands (`init`, `add`,
-`list`, `remove` and `edit`) for your application. New documents start from its
-`starter_document`, `edit` runs live mode with its blocks and hooks, and its house style
-applies as always. Point a console script at it next to the render commands:
+`list`, `remove` and `edit`) for your application, together with `convert`, `live`,
+`build` and `graph`, so one command does both: `calcsheet add`, `calcsheet build`. New
+projects start from the application's [kit](starting-a-project.md#kits)
+(`Ymprint(kit=...)`), and new documents from its templates. Point a console script at it:
 
 ```toml
 [project.scripts]
-calcsheet = "calcsheet:cli"                  # cli = app.cli()
-calcsheet-proj = "calcsheet:project_cli"     # project_cli = app.project_cli()
+calcsheet = "calcsheet:cli"     # cli = app.project_cli()
 ```
 
 `project_cli()` names the Typer app after the application; `project_cli(name="...")`
-chooses another name. Like `cli()`, it returns a plain Typer app, so you can add commands
-to it.
+chooses another name, and `render_commands=False` leaves out the render commands. Like
+`cli()`, it returns a plain Typer app, so you can add commands to it.
+
+An application for projects should make projects that `ym build` builds the same way.
+`project_cli()` warns when it can't: when the application has its own config, render hooks
+or blocks of its own. See [Custom project apps](custom-project-apps.md).
 
 ### Add hooks
 
@@ -349,10 +353,10 @@ def announce(event):
 | `kind` | `"document"` (`.yml`), `"script"` (`.py`) or `"data"` (with `--data`). |
 | `data_name`, `role` | The `--data`/`--from` name, and `"data"`, `"from"` or `None`. |
 | `notes` | Whether `--notes` was given. |
-| `vars` | Template variables: `title` (from the file name), `data_name`, and any a hook adds. |
+| `vars` | Template variables: `title` (from the file name), `data_name`, `date`, `author`, `n` and `name` under [`_add` rules](starting-a-project.md#add-rules-add), and any a hook adds. |
 | `text` | The file's text, once the template step has run. |
 | `cancel(reason)` | Stops the add; nothing is written. |
 
 The same logic is available from Python, without prompts, in `ymprint.scaffold`:
-`init_project(folder)`, `add_file(app, config_path, path, data_name=..., role=...)`,
+`init_project(folder, kit=...)`, `start_project(folder, kit=...)` (which also says what the kit copied), `add_file(app, config_path, path, data_name=..., role=...)`,
 `remove_file(app, config_path, path)` and `list_project(app, config_path)`.

@@ -90,8 +90,8 @@ class BuildSummary:
 def config_digest(path: pathlib.Path, data_names: list[str], step: pathlib.Path) -> Optional[str]:
     """
     A hash of what a step uses from one config file: everything except
-    `_build`, the `_data` entries it did not read, and the `_render` entries
-    of other documents. Registering another file in the project (what
+    `_add` and `_build`, the `_data` entries it did not read, and the
+    `_render` entries of other documents. Registering another file in the project (what
     `ymproj add` and `remove` change) leaves it as it was.
     """
     from .data_sources import load_yaml
@@ -102,7 +102,7 @@ def config_digest(path: pathlib.Path, data_names: list[str], step: pathlib.Path)
         return None
     if not isinstance(data, dict):
         return file_hash(path)
-    used = {key: value for key, value in data.items() if key not in {"_build", "_data", "_render"}}
+    used = {key: value for key, value in data.items() if key not in {"_add", "_build", "_data", "_render"}}
     if isinstance(data.get("_data"), dict):
         used["_data"] = {name: data["_data"][name] for name in sorted(data_names) if name in data["_data"]}
     if isinstance(data.get("_render"), dict):

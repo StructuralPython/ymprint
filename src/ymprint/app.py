@@ -67,6 +67,9 @@ class Ymprint:
         application has; see render_blocks().
     'starter_document': the document live mode offers to create when the source
         does not exist; `{title}` is replaced with the file's stem.
+    'kit': a folder new projects start from (`init`, or the first `add`): its
+        kit.yml starts the project config and its other files are copied in.
+        See ymprint.scaffold.start_project.
     """
 
     def __init__(
@@ -77,8 +80,10 @@ class Ymprint:
         builtin_blocks: bool = True,
         plugin_blocks: bool = True,
         starter_document: str = STARTER_DOCUMENT,
+        kit: Optional[PathLike] = None,
     ):
         self.name = name
+        self.kit = pathlib.Path(kit) if kit is not None else None
         self.starter_document = starter_document
         self.config_path = pathlib.Path(config_path) if config_path is not None else None
         self.blocks: BlockRegistry = BUILTIN_BLOCKS.copy() if builtin_blocks else BlockRegistry()
@@ -439,17 +444,66 @@ class Ymprint:
         from .cli.main import build_cli
         return build_cli(self)
 
-    def project_cli(self, name: Optional[str] = None):
+    def project_cli(self, name: Optional[str] = None, *, render_commands: Optional[bool] = None):
         """
         Returns a new Typer app with the project commands, `init`, `add`,
         `list`, `remove` and `edit`, for this application: its add hooks,
-        starter document and house style. `ymproj` is this for ymprint itself.
+        kit and starter document. `ymproj` is this for ymprint itself.
+
+        'render_commands': also give it `convert`, `live`, `build` and `graph`,
+        so one command does both (`des add`, `des build`). The default is True
+        for an application and False for ymprint itself, whose `ym` has them.
 
             [project.scripts]
-            calcsheet-proj = "calcsheet:project_cli"   # where project_cli = app.project_cli()
+            calcsheet = "calcsheet:cli"     # where cli = app.project_cli()
+
+        Warns when the application renders differently from `ym` (see
+        render_differences()): projects it makes would then build differently
+        with `ym build`.
         """
+        import warnings
+
         from .cli.project import build_project_cli
-        return build_project_cli(self, name)
+
+        differences = self.render_differences()
+        if differences:
+            warnings.warn(
+                f"The {self.name} application renders differently from `ym`: it has "
+                f"{'; '.join(differences)}. Projects made with `{self.name} add` won't build the same "
+                f"with `ym build`. Put the setup in the project instead (a kit's config, the note "
+                f"template, installed plugins); see 'Custom project apps' in the ymprint docs.",
+                stacklevel=2,
+            )
+        if render_commands is None:
+            render_commands = self.name != "ym"
+        return build_project_cli(self, name, render_commands=render_commands)
+
+    def render_differences(self) -> list[str]:
+        """
+        What makes this application render a document differently from `ym`:
+        its own config ('config_path'), render hooks, and blocks that aren't
+        ymprint's built-in ones or installed plugins. Empty for an application
+        whose projects build the same with `ym build`.
+        """
+        found = []
+        if self.config_path is not None:
+            found.append(f"its own config ({self.config_path})")
+        hooks = [
+            kind for kind in ("before_render", "on_context", "after_render")
+            if getattr(self.hooks, kind)
+        ]
+        if hooks:
+            found.append(f"render hooks ({', '.join(hooks)})")
+        own = sorted(
+            code for code in self.blocks.codes()
+            if self.blocks.get(code) is not BUILTIN_BLOCKS.get(code)
+        )
+        if own:
+            found.append(f"blocks of its own ({', '.join(own)})")
+        missing = sorted(set(BUILTIN_BLOCKS.codes()) - set(self.blocks.codes()))
+        if missing:
+            found.append(f"no {', '.join(missing)} block{'s' if len(missing) > 1 else ''}")
+        return found
 
 
 # The application behind `ym` and the module-level helpers like load_report.

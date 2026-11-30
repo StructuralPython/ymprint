@@ -41,7 +41,7 @@ from ..scaffold import (
     find_project_config,
     folder_choice,
     gitignore_needed,
-    init_project,
+    start_project,
     is_home,
     list_project,
     other_configs,
@@ -82,8 +82,10 @@ def choose_folder(console: Console, start: pathlib.Path, question: str) -> pathl
         console.print(f"[yellow]Choose a number from 1 to {len(choice.folders)}.[/yellow]")
 
 
-def create_project(console: Console, folder: pathlib.Path, name: Optional[str], force: bool) -> pathlib.Path:
-    """Writes the project config in 'folder', then offers to ignore the build folder in git."""
+def create_project(
+    console: Console, folder: pathlib.Path, name: Optional[str], force: bool, kit: Optional[pathlib.Path] = None
+) -> pathlib.Path:
+    """Writes the project config in 'folder' (from 'kit', if given), then offers to ignore the build folder in git."""
     if is_home(folder):
         console.print(
             "[yellow]That is your home folder: the project would contain everything under it, "
@@ -92,12 +94,17 @@ def create_project(console: Console, folder: pathlib.Path, name: Optional[str], 
         if not typer.confirm("Start a project in your home folder anyway?", default=False):
             raise typer.Exit(code=1)
     try:
-        config = init_project(folder, name, force=force)
+        started = start_project(folder, name, force=force, kit=kit)
     except ExistingProjectError as exc:
         _fail(console, f"{exc} Use --force to start a project nested inside it.")
     except (ScaffoldError, OSError) as exc:
         _fail(console, str(exc))
+    config = started.config
     console.print(f"[green]Created the project config {escape(str(config))}.[/green]")
+    if started.copied:
+        console.print(f"From the kit: {escape(', '.join(started.copied))}.")
+    if started.kept:
+        console.print(f"[yellow]Kept as they were (the kit has its own): {escape(', '.join(started.kept))}.[/yellow]")
     gitignore = gitignore_needed(config.parent)
     if gitignore is not None and typer.confirm(
         f"Add build/ (where `ym build` keeps its records) to {gitignore}?", default=False
@@ -225,10 +232,11 @@ def require_project(console: Console, start: pathlib.Path) -> pathlib.Path:
     return config
 
 
-def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
+def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_commands: bool = False) -> Typer:
     """
     Returns a Typer app with `init`, `add`, `list`, `remove` and `edit` for
-    'ym_app': its add hooks, starter document and config.
+    'ym_app': its add hooks, kit and starter document. With 'render_commands',
+    it also has `ym`'s `convert`, `live`, `build` and `graph`.
     """
     cli_name = name or project_cli_name(ym_app)
     cli = Typer(name=cli_name, no_args_is_help=True, help="Start a ymprint project and keep its config up to date.")
@@ -244,10 +252,14 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
         force: Annotated[bool, typer.Option(
             "--force", help="Start a project even inside an existing one (a nested project)."
         )] = False,
+        kit: Annotated[Optional[str], typer.Option(
+            "--kit", metavar="FOLDER",
+            help="Start from this kit: its kit.yml starts the project config and its other files are copied in.",
+        )] = None,
     ):
         """
         Start a project: write a project config (FOLDER.ymprint.yml) with an
-        empty `_data` and `_build`.
+        empty `_data` and `_build`, or start it from a kit.
 
         With no FOLDER, choose between the current folder and its parents, up
         to the git root or your home folder; the git root is the default.
@@ -261,7 +273,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
             target = choose_folder(console, here, "Where should the project config go?")
         else:
             target = absolute(pathlib.Path(folder))
-        create_project(console, target, name, force)
+        create_project(console, target, name, force, kit=absolute(pathlib.Path(kit)) if kit else ym_app.kit)
 
     @cli.command(name="add")
     def add(
@@ -302,7 +314,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
         if config is None:
             console.print(f"[yellow]{escape(str(target.name))} is not in a project yet.[/yellow]")
             folder = choose_folder(console, target.parent, "Where should the project config go?")
-            config = create_project(console, folder, None, False)
+            config = create_project(console, folder, None, False, kit=ym_app.kit)
         role = "data" if data else "from" if from_ else None
 
         def summary(result) -> None:
@@ -454,6 +466,11 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None) -> Typer:
         if code:
             raise typer.Exit(code=code)
 
+    if render_commands:
+        from .main import build_cli
+
+        cli.info.help = "Start a ymprint project, add to it and build it."
+        cli.registered_commands.extend(build_cli(ym_app).registered_commands)
     return cli
 
 
