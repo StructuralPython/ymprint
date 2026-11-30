@@ -741,13 +741,13 @@ _export:
 def ruled(project, repo, monkeypatch):
     """A project whose `_add` rules number notes DNnn, each producing its data source."""
     monkeypatch.setenv("YMPRINT_AUTHOR", "A. Engineer")
-    write(repo / "_kit" / "note.yml", NOTE_TEMPLATE)
+    write(repo / "_templates" / "note.yml", NOTE_TEMPLATE)
     text = project.read_text() + textwrap.dedent("""\
         _add:
           documents:
             name: "DN{n:02d}-{name}"
             data: "DN{n:02d}"
-            template: _kit/note.yml
+            template: _templates/note.yml
             notes: true
     """)
     project.write_text(text)
@@ -811,7 +811,7 @@ def test_add_rules_mistakes_are_reported(ruled, repo):
     with pytest.raises(ScaffoldError, match="'notse'"):
         add_file(Ymprint(), ruled, repo / "a.yml")
     ruled.write_text(text)
-    write(repo / "_kit" / "note.yml", "{{ new.titel }}:\n  - x\n")
+    write(repo / "_templates" / "note.yml", "{{ new.titel }}:\n  - x\n")
     with pytest.raises(ScaffoldError, match=r"new\.titel.*new\.title"):
         add_file(Ymprint(), ruled, repo / "a.yml")
     assert not (repo / "DN01-a.yml").exists()
@@ -821,7 +821,7 @@ def test_the_rules_template_is_not_offered_by_edit(ruled, repo):
     add_file(Ymprint(), ruled, repo / "deck.yml")
     files = eligible_files(Ymprint(), ruled).files
     assert repo / "DN01-deck.yml" in files
-    assert (repo / "_kit" / "note.yml").resolve() not in files
+    assert (repo / "_templates" / "note.yml").resolve() not in files
 
 
 def test_changing_the_add_rules_does_not_rebuild_anything(ruled, repo):
@@ -839,13 +839,13 @@ def test_plain_ymproj_add_follows_the_rules(ruled, repo):
     assert "DN01: from: DN01-deck.yml" in result.output
 
 
-# --- kits ----------------------------------------------------------------------------
+# --- project templates -----------------------------------------------------------------
 
 
 @pytest.fixture
-def kit(tmp_path):
-    kit = tmp_path / "kit"
-    write(kit / "kit.yml", """\
+def template(tmp_path):
+    template = tmp_path / "template"
+    write(template / "config.yml", """\
         # The house style.
         _style:
           body:
@@ -858,63 +858,63 @@ def kit(tmp_path):
         _data:
           project: project.yml
     """)
-    write(kit / "project.yml", "name: {{ kit.project }}\nstarted: {{ kit.date }}\n")
-    write(kit / "_house" / "note.yml", "_vars:\n  title: {{ new.title }}\n{{ new.title }}:\n  - Text.\n")
-    (kit / "_house" / "sheet.pdf").write_bytes(b"%PDF-1.4 not really\n")
-    (kit / "__pycache__").mkdir()
-    (kit / "__pycache__" / "x.pyc").write_bytes(b"")
-    return kit
+    write(template / "project.yml", "name: {{ init.project }}\nstarted: {{ init.date }}\n")
+    write(template / "_house" / "note.yml", "_vars:\n  title: {{ new.title }}\n{{ new.title }}:\n  - Text.\n")
+    (template / "_house" / "sheet.pdf").write_bytes(b"%PDF-1.4 not really\n")
+    (template / "__pycache__").mkdir()
+    (template / "__pycache__" / "x.pyc").write_bytes(b"")
+    return template
 
 
-def test_a_kit_starts_the_project_config_and_copies_its_files(kit, home):
+def test_a_project_template_starts_the_config_and_copies_its_files(template, home):
     from ymprint.scaffold import start_project
 
     folder = home / "riverside-footbridge"
-    result = start_project(folder, kit=kit)
+    result = start_project(folder, template=template)
     text = result.config.read_text()
     assert text.startswith("# The ymprint project config for riverside-footbridge.")
     assert "# The house style.\n_style:" in text
     assert "_build:\n  documents: []" in text
     assert sorted(result.copied) == ["_house/note.yml", "_house/sheet.pdf", "project.yml"]
     assert (folder / "project.yml").read_text().startswith("name: Riverside Footbridge\nstarted: 20")
-    assert (folder / "_house" / "note.yml").read_text() == (kit / "_house" / "note.yml").read_text()
+    assert (folder / "_house" / "note.yml").read_text() == (template / "_house" / "note.yml").read_text()
     assert (folder / "_house" / "sheet.pdf").read_bytes() == b"%PDF-1.4 not really\n"
-    assert not (folder / "kit.yml").exists() and not (folder / "__pycache__").exists()
+    assert not (folder / "config.yml").exists() and not (folder / "__pycache__").exists()
     assert ProjectConfig(result.config).data["_data"]["project"] == "project.yml"
 
 
-def test_a_kit_never_replaces_a_file(kit, home):
+def test_a_project_template_never_replaces_a_file(template, home):
     from ymprint.scaffold import start_project
 
     folder = home / "bridge"
     write(folder / "project.yml", "name: Mine\n")
-    result = start_project(folder, kit=kit)
+    result = start_project(folder, template=template)
     assert result.kept == ["project.yml"]
     assert (folder / "project.yml").read_text() == "name: Mine\n"
 
 
-def test_a_kit_without_kit_yml_writes_nothing(tmp_path, home):
+def test_a_project_template_without_config_yml_writes_nothing(tmp_path, home):
     from ymprint.scaffold import start_project
 
-    (tmp_path / "empty-kit").mkdir()
-    with pytest.raises(ScaffoldError, match="has no kit.yml"):
-        start_project(home / "bridge", kit=tmp_path / "empty-kit")
+    (tmp_path / "empty-template").mkdir()
+    with pytest.raises(ScaffoldError, match="has no config.yml"):
+        start_project(home / "bridge", template=tmp_path / "empty-template")
     assert not (home / "bridge").exists()
 
 
-def test_the_first_add_of_an_app_with_a_kit_starts_the_project_from_it(kit, home, monkeypatch):
+def test_the_first_add_of_an_app_with_a_project_template_starts_from_it(template, home, monkeypatch):
     monkeypatch.setenv("YMPRINT_AUTHOR", "A. Engineer")
     folder = home / "notes" / "riverside"
     folder.mkdir(parents=True)
-    app = Ymprint(name="des", kit=kit)
+    app = Ymprint(name="des", project_template=template)
     result = run(["add", str(folder / "deck.yml")], input="\n", app=app)
     assert result.exit_code == 0, result.output
-    assert "From the kit: _house/note.yml, _house/sheet.pdf, project.yml." in result.output
+    assert "From the project template: _house/note.yml, _house/sheet.pdf, project.yml." in result.output
     assert (folder / "N1-deck.yml").read_text() == "_vars:\n  title: Deck\nDeck:\n  - Text.\n"
 
 
-def test_ymproj_init_takes_a_kit(kit, repo):
-    result = run(["init", str(repo / "bridge"), "--kit", str(kit)], input="n\n")
+def test_ymproj_init_takes_a_project_template(template, repo):
+    result = run(["init", str(repo / "bridge"), "--template", str(template)], input="n\n")
     assert result.exit_code == 0, result.output
     assert (repo / "bridge" / "_house" / "note.yml").exists()
 

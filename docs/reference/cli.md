@@ -151,7 +151,7 @@ Start a project and keep its project config up to date. See
 [Starting a project](../guide/starting-a-project.md).
 
 ```bash
-ymproj init [FOLDER] [--name NAME] [--force] [--kit FOLDER]
+ymproj init [FOLDER] [--name NAME] [--force] [--template FOLDER]
 ymproj add PATH [--data NAME | --from NAME | --no-build] [--notes] [--edit] [--no-live]
 ymproj list [--project DIR]
 ymproj remove PATH [--delete]
@@ -160,7 +160,7 @@ ymproj edit [FOLDER] [--no-live]
 
 | Command | What it does |
 | --- | --- |
-| `init` | Writes `<folder>.ymprint.yml`. With no `FOLDER`, you choose the current folder or a parent, up to the git root or home; the git root is the default. `--name` names the file; `--force` nests a project inside another; `--kit` starts it from a [kit](../guide/starting-a-project.md#kits). In a git repository, it asks whether to add `build/` to `.gitignore`. |
+| `init` | Writes `<folder>.ymprint.yml`. With no `FOLDER`, you choose the current folder or a parent, up to the git root or home; the git root is the default. `--name` names the file; `--force` nests a project inside another; `--template` starts it from a [project template](../guide/starting-a-project.md#project-templates). In a git repository, it asks whether to add `build/` to `.gitignore`. |
 | `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. |
 | `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
 | `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
@@ -179,7 +179,7 @@ This enables a whole tree of documents to share one project style. See
 
 The `convert` and `live` commands can be served by your own application, with its own
 blocks, render hooks and house style. For example, `calcsheet convert beam.yml`. The
-`ymproj` commands can be too, with the application's own kit and templates
+`ymproj` commands can be too, with the application's own project template and document templates
 (`app.project_cli()`), together with `convert`, `live`, `build` and `graph`: `des add`,
 `des build`. See [Custom applications](../guide/custom-applications.md) and
 [Custom project apps](../guide/custom-project-apps.md).

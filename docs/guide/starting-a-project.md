@@ -249,33 +249,36 @@ is `DN02`. Every setting is optional.
 The rules apply to plain documents. Files added with `--data` or `--from`, and scripts,
 are added as before. Changing the rules never rebuilds anything.
 
-## Kits
+## Project templates
 
-A kit is a folder that new projects start from: a house style, add rules, a letterhead, a
-document template, a starting data file. `ymproj init --kit FOLDER` uses one.
+A project template is a folder that `init` starts a new project from: a house style, add
+rules, a letterhead, a document template, a starting data file. `ymproj init --template
+FOLDER` uses one.
 
 ```text
-des/kit/
-  kit.yml            # project config settings: the start of the new project config
-  project.yml        # copied into the project
+des/project-template/
+  config.yml           # the start of the new project config
+  project.yml          # copied into the project
   _des/letterhead.pdf
   _des/note.yml
 ```
 
-`kit.yml` becomes the start of the project config (under its header comment), with
+`config.yml` becomes the start of the project config (under its header comment), with
 `_data` and `_build` added if it doesn't have them. Every other file is copied into the
 project at the same relative path; a file that exists already is kept as it is. In
-`kit.yml` and the copied text files, `{{ kit.project }}` (the folder name as a title:
-`riverside-footbridge` becomes `Riverside Footbridge`), `{{ kit.folder }}`,
-`{{ kit.date }}` and `{{ kit.author }}` are filled in.
+`config.yml` and the copied text files, `{{ init.project }}` (the folder name as a title:
+`riverside-footbridge` becomes `Riverside Footbridge`), `{{ init.folder }}`,
+`{{ init.date }}` and `{{ init.author }}` are filled in.
 
-Paths in `kit.yml` are relative to the new project, so a kit's background is
-`filepath: _des/letterhead.pdf`. Each project gets its own copy of the kit's files, so it
-builds the same way on any machine, and a later change to the kit doesn't change projects
-already started.
+A project template is used once, when the project starts, and the project keeps no link
+to it. Paths in `config.yml` are relative to the new project, so the letterhead is
+`filepath: _des/letterhead.pdf`. Each project gets its own copy of the files, so it builds
+the same way on any machine, and a later change to the template doesn't change projects
+already started. What the project goes on using, such as the house style and the
+[`_add` rules](#add-rules-add), is ordinary project config once it is copied in.
 
 ## In your own application
 
-An application built on ymprint can offer the same commands with its own kit, templates
-and hooks; see [Project commands](custom-applications.md#project-commands) and
+An application built on ymprint can offer the same commands with its own project
+template, document templates and hooks; see [Project commands](custom-applications.md#project-commands) and
 [Custom project apps](custom-project-apps.md).
