@@ -148,7 +148,7 @@ wheels = [
 
 [[package]]
 name = "handcalcs"
-version = "2.1.0"
+version = "2.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "innerscope" },
@@ -156,9 +156,9 @@ dependencies = [
     { name = "pfst" },
     { name = "platformdirs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/4d/58a99cb04b759b948eda4562b506cf86896fdac524eed7dd0ad0d873eb72/handcalcs-2.1.0.tar.gz", hash = "sha256:66f362193f613a47cc513cad4a1a59017d683ed879446d6a1bf3f6abffef9c66", size = 212766, upload-time = "2026-11-30T23:05:37.051Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4e/62/27239b99f91a043aac7780fdda93d5d94a31e0bc86db873abcf7ed0f21d5/handcalcs-2.2.0.tar.gz", hash = "sha256:2f2dde50acb1f3c2c36d662f252a2b1b87913fca2871ba64d465ff3caeee9839", size = 213965, upload-time = "2026-12-01T20:23:04.943Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/71/e7/6cb066999ce737526b50921a3f168825bf927df61b1fca8fb613deaaa315/handcalcs-2.1.0-py3-none-any.whl", hash = "sha256:e2644531bc6e50d6678faf1f44064157b8e522cb82edb88a614a8941c54e009e", size = 238109, upload-time = "2026-11-30T23:05:35.57Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/2c/5f24b5d424f709f5b0c6de7df17d4162f64a3f949a9b3ffb925508ef3bc4/handcalcs-2.2.0-py3-none-any.whl", hash = "sha256:d202b98af032020775dbb0783aaa67f680ed5203d21c3813801d3ab884716814", size = 239343, upload-time = "2026-12-01T20:23:03.531Z" },
 ]
 
 [[package]]
@@ -658,16 +658,16 @@ wheels = [
 
 [[package]]
 name = "ym-handcalcs"
-version = "0.7.0"
+version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "handcalcs" },
     { name = "reportlab" },
     { name = "wenmode" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/71/a4/d31d167a6e4645dfef967a63379a2db5ec3aae3ff647d7d9b8ae8b88145c/ym_handcalcs-0.7.0.tar.gz", hash = "sha256:d7d20447590a61147ea93ce2f82ae99a22f4e36b6a56b98e58ab1ac76d706907", size = 47308, upload-time = "2026-11-30T23:07:45.628Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5e/26/21255cd4b3e76d66db2460232eea766216251f5d4758cf9ddde18ade4b57/ym_handcalcs-0.8.0.tar.gz", hash = "sha256:d1d2e55bdcfed9f5ec0c9b9b1e74c105bd6fe84528f130546835a70f360bf931", size = 47349, upload-time = "2026-12-01T20:25:37.634Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/ea/ad61d938110a83a041350838b8fa554f4dd984fe6574d1676bccaba5e5c3/ym_handcalcs-0.7.0-py3-none-any.whl", hash = "sha256:a06c88bb0604945551ac644e502e13dd431453d7915d5d75631d3a64084b2e2f", size = 50252, upload-time = "2026-11-30T23:07:44.294Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/76/192632961e8906bc562d36d3fd014c5db88a998d5bc7064007f52c64cfbc/ym_handcalcs-0.8.0-py3-none-any.whl", hash = "sha256:76f6164741c0a1e802f9b00e311aa07e9d68d7c015d92e60cdb14707c38f4ef4", size = 50310, upload-time = "2026-12-01T20:25:36.471Z" },
 ]
 
 [[package]]
@@ -718,7 +718,7 @@ requires-dist = [
     { name = "safer", specifier = ">=6.1.0" },
     { name = "typer", specifier = ">=0.26.7" },
     { name = "wenmode", specifier = ">=0.8.0" },
-    { name = "ym-handcalcs", marker = "extra == 'hc'", specifier = ">=0.7.0" },
+    { name = "ym-handcalcs", marker = "extra == 'hc'", specifier = ">=0.8.0" },
 ]
 provides-extras = ["hc", "xlsx"]
 
@@ -728,5 +728,5 @@ dev = [
     { name = "openpyxl", specifier = ">=3.1.0" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "rich", specifier = ">=15.0.0" },
-    { name = "ym-handcalcs", specifier = ">=0.7.0" },
+    { name = "ym-handcalcs", specifier = ">=0.8.0" },
 ]
