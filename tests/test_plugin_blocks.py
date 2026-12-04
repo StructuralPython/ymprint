@@ -18,6 +18,9 @@ IMPORTS = []
 IMPORTS.append(1)
 
 def stamp_block(block_key, block_value, context):
+    """Stamps the page.
+
+    The value is the stamp's text."""
     return [Paragraph(f"STAMP {block_value}", getSampleStyleSheet()["Normal"])]
 
 not_callable = 42
@@ -113,6 +116,27 @@ def test_broken_plugin_fails_only_its_blocks(installed, tmp_path):
     assert "STAMP ok" in render(app, tmp_path, "Report:\n  - _stamp: ok\n")
     with pytest.raises(BlockError, match="failed to load.*missing dependency: shapely"):
         render(app, tmp_path, "Report:\n  - _broken_x: 1\n")
+
+
+def _help(value):
+    from ymprint.blocks.help_block import Metrics, help_section
+
+    context = {"blocks": Ymprint().render_blocks(), "vars": {}}
+    return help_section(value, context, Metrics(612, 792))
+
+
+def test_help_shows_a_plugin_blocks_own_docstring(installed):
+    installed(_stamp="fake_plugin:stamp_block")
+    assert _help("_stamp")["items"] == [("pre", "Stamps the page.\n\nThe value is the stamp's text.")]
+    assert ("key", "_stamp", "Stamps the page.") in _help(None)["items"]
+
+
+def test_help_for_a_broken_plugin_says_why(installed):
+    installed(_broken="broken_plugin:anything")
+    (kind, text), = _help("_broken")["items"]
+    assert kind == "pre" and "failed to load" in text and "missing dependency: shapely" in text
+    listed = dict((item[1], item[2]) for item in _help(None)["items"] if item[0] == "key")
+    assert "failed to load" in listed["_broken"]
 
 
 def test_non_callable_entry_is_reported(installed, tmp_path):
