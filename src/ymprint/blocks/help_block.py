@@ -145,11 +145,28 @@ def _help_text(code: str, blocks) -> dict | None:
     return text
 
 
+def _docstring(code: str, blocks) -> str | None:
+    """
+    The docstring of the converter for 'code'. A block from an installed plugin
+    is a LazyBlock until its first call: it is loaded here so that its own
+    docstring shows, not LazyBlock's. A plugin that fails to load shows why.
+    """
+    from ..plugins import LazyBlock
+
+    convert = blocks.get(code)
+    if isinstance(convert, LazyBlock):
+        try:
+            convert = convert.load()
+        except BlockError as err:
+            return str(err)
+    return inspect.getdoc(convert)
+
+
 def summary(code: str, blocks) -> str:
     text = _help_text(code, blocks)
     if text is not None:
         return text["summary"]
-    doc = inspect.getdoc(blocks.get(code)) if code in blocks else None
+    doc = _docstring(code, blocks) if code in blocks else None
     return doc.strip().splitlines()[0] if doc else ""
 
 
@@ -176,7 +193,7 @@ def block_help(code: str, blocks) -> dict:
             items += [("key", name, meaning) for name, meaning in text["keys"]]
         items += [("label", "Example"), ("pre", text["example"])]
         return {"title": title, "items": items}
-    doc = inspect.getdoc(blocks.get(code))
+    doc = _docstring(code, blocks)
     if not doc:
         return {"title": code, "items": [("text", f"{code} has no help: its function has no docstring.")]}
     return {"title": code, "items": [("pre", doc)]}
