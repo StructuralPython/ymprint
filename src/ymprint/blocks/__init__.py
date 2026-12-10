@@ -12,6 +12,7 @@ from reportlab.platypus import (
 from reportlab.lib.units import mm
 from ymprint.config.docstyles import ReportStyles
 from ..content_checks import check_for_variable
+from ..variables import VariableError, name_of, resolve
 from ..errors import BlockError, YmprintAuthoringError
 from .registry import BlockExistsError, BlockRegistry, parse_block_key
 
@@ -80,7 +81,10 @@ def convert_blocks(block_key: str, block_value: YAML_Values, context: dict) -> l
     if getattr(block_converter, "raw_value", False):
         block_value_w_python_objects = block_value
     else:
-        block_value_w_python_objects = retrieve_block_variables(block_value, context)
+        try:
+            block_value_w_python_objects = retrieve_block_variables(block_value, context)
+        except VariableError as exc:
+            raise BlockError(block_key, f"Block {block_key!r}: {exc}") from exc
     # A block that declares its value's shape (`convert.ym_schema`) gets the value
     # validated, as a model instance when the schema is a model.
     schema = getattr(block_converter, "ym_schema", None)
@@ -88,6 +92,8 @@ def convert_blocks(block_key: str, block_value: YAML_Values, context: dict) -> l
         from ..schema import validate_block_value
 
         block_value_w_python_objects = validate_block_value(block_key, schema, block_value_w_python_objects)
+        # Its text fields may hold {{ }} templates, rendered as a paragraph's are.
+        block_value_w_python_objects = _render_templates(block_key, schema, block_value_w_python_objects, context)
     try:
         flowables = block_converter(block_key, block_value_w_python_objects, context)
     except YmprintAuthoringError:
@@ -100,6 +106,18 @@ def convert_blocks(block_key: str, block_value: YAML_Values, context: dict) -> l
         # instead of crashing.
         raise BlockError(block_key, _explain_block_error(block_key, exc)) from exc
     return flowables
+
+
+def _render_templates(block_key: str, schema, value, context: dict):
+    from jinja2 import TemplateSyntaxError
+
+    from ..content_converters import render_template
+    from .templating import render_text_fields
+
+    try:
+        return render_text_fields(value, schema, lambda text: render_template(text, context["vars"]))
+    except TemplateSyntaxError as exc:
+        raise BlockError(block_key, f"Block {block_key!r}: a {{{{ }}}} template has a syntax error: {exc.message}.") from None
 
 
 def _explain_block_error(block_key: str, exc: Exception) -> str:
@@ -125,11 +143,15 @@ def _explain_block_error(block_key: str, exc: Exception) -> str:
 def retrieve_block_variables(block_value: YAML_Values, context: dict) -> YAML_Values:
     """
     Returns 'block_value' but with list values or dictionary values that have
-    the "$VAR" syntax substituted with the object values
+    the "$VAR" syntax substituted with the object values. A path (`$beam.span`,
+    `$loads[0]`) is followed as in a Jinja template; one that leads nowhere raises
+    VariableError. A `$name` whose variable isn't defined is left as it is.
     """
     if isinstance(block_value, str) and check_for_variable(block_value, context):
-        var_name = get_variable_name(block_value)
-        return context['vars'].get(var_name, block_value)
+        try:
+            return resolve(block_value, context['vars'])
+        except KeyError:
+            return block_value
     elif isinstance(block_value, list):
         acc = []
         for elem in block_value:
@@ -147,4 +169,5 @@ def retrieve_block_variables(block_value: YAML_Values, context: dict) -> YAML_Va
 
 
 def get_variable_name(var_string: str) -> str:
-    return var_string.lstrip('$')
+    """The variable a `$var` reference starts from: `beam` for `$beam.span`."""
+    return name_of(var_string)

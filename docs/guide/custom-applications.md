@@ -152,7 +152,25 @@ Block '_beam_b1' has 2 problems in its value:
 ```
 
 Any type Pydantic validates works as a schema: a model, a `TypedDict`, a dataclass, or
-a plain type such as `float` for a block whose value is a number. The schema also
+a plain type such as `float` for a block whose value is a number.
+
+The text fields of a model, or a plain `str` schema, may use `{{ }}` templates: ymprint
+renders them with the document's variables after validating, so the converter gets
+`"Span 6.0 m"` for `label: "Span {{ beam.span }} m"`. A field typed `str` is text,
+including inside `Optional`, unions, lists and mappings, and in nested models. Mark a field
+that must keep its braces, such as code, or text the block renders itself, with
+`Verbatim`:
+
+```python
+from typing import Annotated
+from ymprint.blocks.templating import Verbatim
+
+class ScriptParams(BaseModel):
+    code: Annotated[str, Verbatim()]          # passed as written
+    title: str = ""                           # {{ }} rendered
+```
+
+A block without a schema gets its value as written. The schema also
 describes the block in the application's [document schema](#document-schema), and
 [`_help: _beam`](../reference/blocks.md#block-help) lists its fields under the
 docstring: each field's `description`, whether it's required, and its default. A plugin

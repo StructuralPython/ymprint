@@ -312,7 +312,7 @@ def test_export_paths_reach_into_variables():
 @pytest.mark.parametrize("path, message", [
     ("$beam.nope", "beam has no key 'nope'"),
     ("$beam.reactions.B.min", "beam.reactions.B has no key 'min'"),
-    ("$section._private", "section has no key or attribute '_private'"),
+    ("$section.depth", "section \\(a Section\\) has no attribute or key 'depth'"),
     ("$section.dims.d.5", "section.dims.d has no item 5"),
     ("$missing.model", "no variable 'missing' is defined"),
 ])

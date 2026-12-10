@@ -1,7 +1,6 @@
 from collections.abc import Mapping
 
 from ..config.helpers import YMPrintValueError
-from ..content_converters import render_template
 from ..data_sources import load_file
 from ..exports import dumps, write_text_atomic
 from .models import DumpJsonParams, LoadJsonParams
@@ -58,8 +57,7 @@ def convert_dumpjson_block(block_key: str, block_value: DumpJsonParams, context:
     for name in names:
         _insert(data, name.split('.'), _lookup(source, name, block_key), name, block_key)
 
-    path_text = render_template(block_value.path, context['vars'])
-    json_path = (pathlib.Path(context['base_dir']) / path_text).resolve()
+    json_path = (pathlib.Path(context['base_dir']) / block_value.path).resolve()
     try:
         text = dumps(data)
     except (TypeError, ValueError) as exc:

@@ -25,8 +25,10 @@ from pydantic import (
     model_validator,
 )
 
+from .templating import Verbatim
+
 # A `$name` reference, as written in the document.
-VAR_PATTERN = r"^\$+[^\W\d]\w*$"
+from ..variables import PATTERN as VAR_PATTERN  # noqa: E402
 
 
 class BlockModel(BaseModel):
@@ -150,8 +152,9 @@ class ParagraphParams(BlockModel):
                                                  "else": {"required": ["content"]}})
     bare: ClassVar[str] = "content"
 
-    content: Optional[Text] = Field(None, description="The text (or give it as the value). text is an alias.")
-    text: Optional[Text] = Field(None, description="Another name for content.")
+    # Verbatim here: the paragraph renders its {{ }} itself, after its markdown.
+    content: Optional[Annotated[Text, Verbatim()]] = Field(None, description="The text (or give it as the value). text is an alias.")
+    text: Optional[Annotated[Text, Verbatim()]] = Field(None, description="Another name for content.")
     style: str = Field("default", description="A text style family from _style.styles.")
 
     @model_validator(mode="after")
@@ -175,7 +178,7 @@ class QuoteParams(BlockModel):
 
 class CodeParams(BlockModel):
     """Code or text shown verbatim (not run). Use _py to run Python."""
-    source: str = Field(description="The text; use a | block scalar to keep line breaks.")
+    source: Annotated[str, Verbatim()] = Field(description="The text; use a | block scalar to keep line breaks.")
     caption: Optional[Text] = Field(None, description="Caption shown with the code.")
     line_numbers: Optional[bool] = Field(None, description="Show line numbers.")
     width_ratio: Ratio = Field(0.75, description="Fraction of the content width.")
@@ -186,7 +189,7 @@ class CodeParams(BlockModel):
 
 class PythonParams(CodeParams):
     """Runs Python in the document's variables; what it creates is usable afterwards."""
-    source: str = Field(description="The Python to run.")
+    source: Annotated[str, Verbatim()] = Field(description="The Python to run.")
     echo: bool = Field(True, description="Show the source as a code block.")
     namespace: Optional[str] = Field(None, description="Put the new variables under this name ({{ns.var}}).")
 
@@ -226,7 +229,7 @@ class TableParams(BlockModel):
     headers: dict[str, str] = Field(default_factory=dict, description="Header text per column.")
     format: dict[str, str] = Field(default_factory=dict, description='A format string per column, e.g. "{:.2f}".')
     sort: Names = Field(default_factory=list, description="Columns to sort by; prefix - for descending.")
-    row_style: Optional[str] = Field(None, description="A Jinja template (row = the row) giving a row style name.")
+    row_style: Optional[Annotated[str, Verbatim()]] = Field(None, description="A Jinja template (row = the row) giving a row style name.")
     caption: Optional[Text] = Field(None, description="Text below the table.")
 
 

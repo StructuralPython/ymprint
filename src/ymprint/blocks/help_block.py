@@ -116,10 +116,15 @@ def help_section(value, context: dict, metrics: "Metrics") -> dict:
         if BLOCK_CODE_PATTERN.match(code):
             return unknown_block(code, context["blocks"])
     if check_for_variable(value, context):
-        name = value.lstrip("$")
-        if name not in context["vars"]:
-            return unknown_variable(name, context["vars"])
-        return value_section(f"${name}", context["vars"][name], metrics)
+        from ..variables import VariableError, resolve
+
+        try:
+            found = resolve(value, context["vars"])
+        except KeyError as exc:
+            return unknown_variable(exc.args[0], context["vars"])
+        except VariableError as exc:
+            return {"title": value, "items": [("text", str(exc))]}
+        return value_section(value, found, metrics)
     from . import retrieve_block_variables
     from ..content_converters import render_template
 
