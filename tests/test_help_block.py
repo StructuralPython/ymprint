@@ -62,7 +62,8 @@ def test_no_value_lists_every_block_and_key(value):
 def test_a_block_name_shows_its_help():
     shown = section("_img")
     assert shown["title"] == "_img"
-    assert ("key", "source", HELP_TEXTS["_img"]["keys"][0][1]) in shown["items"]
+    assert ("key", "source", "Required. Path to the image, relative to the .yml file, or absolute.") in shown["items"]
+    assert ("key", "width_ratio", "Fraction of the content width; shrunk to fit. Default 1.") in shown["items"]
     assert ("pre", HELP_TEXTS["_img"]["example"]) in shown["items"]
 
 

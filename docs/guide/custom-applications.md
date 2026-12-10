@@ -117,6 +117,48 @@ def beam_block(block_key, block_value, context):
 Give your converter a docstring: [`_help: _beam`](../reference/blocks.md#block-help)
 shows it, and the first line is the block's entry in the `_help` block list.
 
+### Declaring a block's value
+
+Pass `schema=` a [Pydantic](https://docs.pydantic.dev/) model to declare what the block's
+value looks like:
+
+```python
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
+
+class BeamParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")   # flag fields the model doesn't have
+
+    span: float = Field(description="Span in metres.")
+    load: float = Field(description="Uniform load in kN/m.")
+    support: Literal["simple", "fixed"] = "simple"
+
+
+@app.block("_beam", schema=BeamParams)
+def beam_block(block_key, block_value: BeamParams, context):
+    """A one-line beam summary."""
+    moment = block_value.load * block_value.span**2 / 8
+    ...
+```
+
+YMPrint then validates each `_beam` value, after `$var` values are substituted, and
+calls the converter with a `BeamParams` instance instead of the raw mapping. A value that
+doesn't fit stops the render with an error that lists every problem:
+
+```text
+Block '_beam_b1' has 2 problems in its value:
+  - span: Input should be a valid number, unable to parse string as a number (got 'six')
+  - load: Field required
+```
+
+Any type Pydantic validates works as a schema: a model, a `TypedDict`, a dataclass, or
+a plain type such as `float` for a block whose value is a number. The schema also
+describes the block in the application's [document schema](#document-schema), and
+[`_help: _beam`](../reference/blocks.md#block-help) lists its fields under the
+docstring: each field's `description`, whether it's required, and its default. A plugin
+block declares one with the attribute `beam_block.ym_schema = BeamParams` (see
+[Installed blocks](../reference/api.md#plugin-blocks)).
+
 Each application starts from its own **copy** of the built-in blocks, so blocks you
 register never leak into `ym` or into another application. To replace a built-in
 block, pass `override=True`. Registering a code that already exists otherwise raises
@@ -272,6 +314,47 @@ directory). The dict you pass is not modified. Live mode needs a file to watch.
 
 `Ymprint(starter_document=...)` sets the document that `live` offers to create when the
 source file doesn't exist. `{title}` in it is replaced with the file name.
+
+(document-schema)=
+## Document schema
+
+`calcsheet schema` (like `ym schema`) prints a [JSON Schema](https://json-schema.org/) for
+the application's documents. Editors that understand JSON Schema use it to check a
+document as it is written and to suggest blocks and their fields. From Python, it is
+`app.json_schema()`.
+
+```bash
+calcsheet schema -o calcsheet.schema.json
+calcsheet schema --sources        # also list where each block's schema came from
+```
+
+The set of blocks depends on the application and on the plugins installed, so the
+schema is generated, not shipped: regenerate it after installing or updating a plugin.
+Generating it imports each installed plugin to read its blocks' schemas.
+
+What the schema knows about each block's value:
+
+- **A declared schema** (`schema=` or `ym_schema`): its fields, their types and
+  descriptions, which are required, and the allowed values. Every built-in block
+  declares one, except `_help`, which shows any value.
+- **Any other block**: its docstring, as a description. Its value isn't checked.
+
+Every value may also be a `$var` reference, as in a document. A key that starts with an
+underscore must be a known block, so a typo such as `_tabel` is flagged. Headings and
+text are free.
+
+The schema is written so that a mistake gets one error, about the field that's wrong:
+`span: six` reads "'six' is not of type 'number'", and a missing field "'load' is a
+required property". In VS Code, an unknown block key says it isn't a block and lists the
+blocks there are, and a deprecated name such as `src` is struck through.
+
+To point an editor at it, for example VS Code with the YAML extension, add a modeline to
+the top of the document:
+
+<!-- snippet: skip an editor modeline; it draws nothing -->
+```yaml
+# yaml-language-server: $schema=calcsheet.schema.json
+```
 
 ## Adding commands
 

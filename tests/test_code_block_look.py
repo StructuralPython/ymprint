@@ -94,9 +94,9 @@ def test_padding_does_not_change_with_the_text_size():
 
 @pytest.mark.parametrize("block", ["_code", "_py"])
 @pytest.mark.parametrize("value, message", [
-    ({"theme": "neon"}, "Unknown code theme 'neon'"),
-    ({"size": 0}, "positive number"),
-    ({"size": "big"}, "positive number"),
+    ({"theme": "neon"}, "theme: Input should be 'light' or 'dark'"),
+    ({"size": 0}, "size: Input should be greater than 0"),
+    ({"size": "big"}, "size: Input should be a valid number"),
 ])
 def test_bad_theme_or_size_is_an_authoring_error(block, value, message):
     with pytest.raises(BlockError, match=message):

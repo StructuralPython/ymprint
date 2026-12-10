@@ -2,7 +2,8 @@
 Short help for the built-in blocks and document keys, shown by `_help: _name`.
 
 Each entry has a one-line 'summary', the 'keys' a mapping value takes (name, meaning),
-and one 'example' in YAML. 'kind' is "block" for a block and "key" for a structural
+and one 'example' in YAML. A block whose value is a model (see models.py) leaves out
+'keys': _help lists the model's fields instead, so they can't drift apart. 'kind' is "block" for a block and "key" for a structural
 or document key (handled by ymprint itself rather than registered as a block). Keep
 each entry short: the docs (docs/reference/blocks.md) have the full story.
 """
@@ -12,22 +13,11 @@ HELP_TEXTS: dict[str, dict] = {
     "_img": {
         "kind": "block",
         "summary": "An image (PNG, JPEG, ...) with an optional caption.",
-        "keys": [
-            ("source", "Required. Path to the image, relative to the .yml file, or absolute."),
-            ("caption", "Text below the image."),
-            ("width_ratio", "Fraction of the content width. Default 1; shrunk to fit."),
-            ("link", "A URL or file path that opens when the image is clicked."),
-        ],
         "example": "_img:\n  source: images/beam.png\n  caption: \"Figure 1: Beam B1\"\n  width_ratio: 0.6",
     },
     "_matplotfig": {
         "kind": "block",
         "summary": "A matplotlib Figure built in a _py block, passed as $var.",
-        "keys": [
-            ("fig", "Required. The Figure, as $var."),
-            ("caption", "Text below the figure."),
-            ("scale_ratio", "Fraction of the content width. Default 0.8."),
-        ],
         "example": "_matplotfig:\n  fig: $fig\n  caption: \"Figure 2: Moment diagram\"",
     },
     "_info": {
@@ -63,34 +53,16 @@ HELP_TEXTS: dict[str, dict] = {
     "_blockquote": {
         "kind": "block",
         "summary": "A quotation with an attribution line.",
-        "keys": [
-            ("quote", "Required. The quotation."),
-            ("attribution", "Who said it."),
-        ],
         "example": "_blockquote:\n  quote: Measure twice, cut once.\n  attribution: Carpenters",
     },
     "_code": {
         "kind": "block",
         "summary": "Code or text shown verbatim (not run). Use _py to run Python.",
-        "keys": [
-            ("source", "Required. The text; use a | block scalar to keep line breaks."),
-            ("line_numbers", "Show line numbers."),
-            ("caption", "Caption shown with the code."),
-            ("width_ratio", "Fraction of the content width. Default 0.75."),
-            ("theme", "light or dark. Default from the text style."),
-            ("size", "Text size in points. Default from the text style."),
-        ],
         "example": "_code:\n  source: |\n    ym build --all",
     },
     "_py": {
         "kind": "block",
         "summary": "Runs Python in the document's variables; what it creates is usable afterwards.",
-        "keys": [
-            ("source", "Required. The Python to run."),
-            ("echo", "Show the source as a code block. Default true."),
-            ("namespace", "Put the new variables under this name ({{ns.var}})."),
-            ("line_numbers, caption, width_ratio, theme, size", "As for _code."),
-        ],
         "example": "_py:\n  echo: false\n  source: |\n    import math\n    c = math.hypot(3, 4)",
     },
     "_hc": {
@@ -110,43 +82,21 @@ HELP_TEXTS: dict[str, dict] = {
     "_loadjson": {
         "kind": "block",
         "summary": "Loads variables from a JSON file at render time.",
-        "keys": [
-            ("path", "Required. The JSON file, relative to the .yml file."),
-            ("namespace", "Put the values under this name."),
-        ],
         "example": "_loadjson:\n  path: extra_vars.json\n  namespace: extra",
     },
     "_dumpjson": {
         "kind": "block",
         "summary": "Writes variables to a JSON file at render time.",
-        "keys": [
-            ("path", "Required. The JSON file; may use {{ }}."),
-            ("vars", "Required. The names to write; dotted names nest (beam.span)."),
-            ("namespace", "Look the names up inside this mapping."),
-        ],
         "example": "_dumpjson:\n  path: out/values.json\n  vars: [beam.span, phi]",
     },
     "_table": {
         "kind": "block",
         "summary": "A table from data (a list of mappings), with display options.",
-        "keys": [
-            ("data", "Required. A $var, a variable or _data name, or a list of mappings."),
-            ("columns", "The columns to show, in order."),
-            ("headers", "Header text per column."),
-            ("format", "A format string per column, e.g. \"{:.2f}\"."),
-            ("sort", "Columns to sort by; prefix - for descending."),
-            ("row_style", "A Jinja template (row = the row) giving a row style name."),
-            ("caption", "Text below the table."),
-        ],
         "example": "_table:\n  data: $rows\n  columns: [Member, DCR]\n  format: {DCR: \"{:.2f}\"}\n  sort: [-DCR]",
     },
     "_p": {
         "kind": "block",
         "summary": "A paragraph with no heading, optionally in a named text style.",
-        "keys": [
-            ("content", "Required (or give the text as the value). text is an alias."),
-            ("style", "A text style family from _style.styles. Default default."),
-        ],
         "example": "_p:\n  content: Values are approximate.\n  style: fine-print",
     },
     "_pagebreak": {
@@ -164,12 +114,6 @@ HELP_TEXTS: dict[str, dict] = {
     "_hrule": {
         "kind": "block",
         "summary": "A horizontal rule. null draws one with the defaults.",
-        "keys": [
-            ("width_ratio", "Fraction of the content width. Default 1.0."),
-            ("thickness", "Line thickness in points. Default 1."),
-            ("color", "Default #111111."),
-            ("cap", "square or round. Default square."),
-        ],
         "example": "_hrule:\n  width_ratio: 0.6\n  thickness: 2\n  color: \"#bb3322\"",
     },
     "_spacer": {

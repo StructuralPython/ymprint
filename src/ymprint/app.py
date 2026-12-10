@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import copy
 import pathlib
-from typing import Callable, Mapping, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .blocks.builtin import BUILTIN_BLOCKS
 from .blocks.registry import BlockConverter, BlockRegistry
@@ -97,13 +97,26 @@ class Ymprint:
 
     # --- blocks ------------------------------------------------------------------
 
-    def register_block(self, code: str, convert: BlockConverter, *, override: bool = False) -> None:
+    def register_block(self, code: str, convert: BlockConverter, *, override: bool = False,
+                       schema: Any = None) -> None:
         """Adds a block to this application. See BlockRegistry.register."""
-        self.blocks.register(code, convert, override=override)
+        self.blocks.register(code, convert, override=override, schema=schema)
 
-    def block(self, code: str, *, override: bool = False) -> Callable[[BlockConverter], BlockConverter]:
+    def block(self, code: str, *, override: bool = False,
+              schema: Any = None) -> Callable[[BlockConverter], BlockConverter]:
         """Decorator form of register_block()."""
-        return self.blocks.block(code, override=override)
+        return self.blocks.block(code, override=override, schema=schema)
+
+    def json_schema(self) -> dict:
+        """
+        Returns a JSON Schema (draft 2020-12) for this application's documents,
+        built from the blocks a render would use: built-ins, this application's
+        own and installed plugins'. Plugin modules are imported to read their
+        blocks' schemas. See ymprint.schema.
+        """
+        from .schema import document_schema
+
+        return document_schema(self)
 
     def render_blocks(self) -> BlockRegistry:
         """
@@ -451,7 +464,7 @@ class Ymprint:
         `list`, `remove` and `edit`, for this application: its add hooks,
         project template and starter document. `ymproj` is this for ymprint itself.
 
-        'render_commands': also give it `convert`, `live`, `build` and `graph`,
+        'render_commands': also give it `convert`, `live`, `build`, `graph` and `schema`,
         so one command does both (`des add`, `des build`). The default is True
         for an application and False for ymprint itself, whose `ym` has them.
 

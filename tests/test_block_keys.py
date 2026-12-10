@@ -42,6 +42,7 @@ def test_block_with_id_dispatches_to_its_code(ctx):
 
 def test_longer_code_is_not_dispatched_by_prefix(ctx):
     # `_pyfoo` is not a `_py` block; it is not registered, so it stays a heading.
-    story = build_story({"_pyfoo": "text"}, ctx)
+    with pytest.warns(UserWarning, match="no '_pyfoo' block.*Did you mean '_py'"):
+        story = build_story({"_pyfoo": "text"}, ctx)
     texts = [f.getPlainText() for f in story if isinstance(f, Paragraph)]
     assert texts == ["_pyfoo", "text"]

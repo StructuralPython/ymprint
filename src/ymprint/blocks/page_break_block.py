@@ -3,6 +3,7 @@ from typing import Any
 from reportlab.platypus import PageBreak, NextPageTemplate
 
 from ..exceptions import YMPrintSyntaxException
+from .models import PageBreakTemplate
 
 
 def convert_page_break(block_key: str, block_value: Any, context: dict) -> list:
@@ -18,3 +19,6 @@ def convert_page_break(block_key: str, block_value: Any, context: dict) -> list:
     except ValueError as exc:
         raise YMPrintSyntaxException(str(exc)) from exc
     return [NextPageTemplate(template_id), PageBreak()]
+
+
+convert_page_break.ym_schema = PageBreakTemplate

@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 from ymprint import yaml_loader
 from ymprint.report_reader import load_report
 from ymprint.errors import YamlSyntaxError, PythonBlockError, YmprintAuthoringError
+from ymprint.blocks.models import PythonParams
 from ymprint.blocks.python_block import convert_python_block
 from ymprint.cli.error_display import format_authoring_error, _compact_frames
 from ymprint.cli.main import app
@@ -47,7 +48,7 @@ def _run_py_block(source: str):
         "frames": {"all_pages": {"width": 400}},
         "styles": {"ymprint": type("S", (), {"body": type("B", (), {"spacing": 1.1, "size": 10})()})()},
     }
-    return convert_python_block("_py", {"source": source, "echo": False}, context)
+    return convert_python_block("_py", PythonParams(source=source, echo=False), context)
 
 
 def test_python_block_error_wraps_original(tmp_path):
@@ -159,10 +160,10 @@ def test_frame_in_an_earlier_block_shows_that_blocks_line():
         "styles": {"ymprint": type("S", (), {"body": type("B", (), {"spacing": 1.1, "size": 10})()})()},
     }
     earlier = "def half(x):\n    y = 1\n    z = 2\n    return x / 0\n"
-    convert_python_block("_helpers", {"source": earlier, "echo": False}, context)
+    convert_python_block("_helpers", PythonParams(source=earlier, echo=False), context)
     later = "a = 1\nb = 2\nc = 3\nd = half(a)\n"
     with pytest.raises(PythonBlockError) as info:
-        convert_python_block("_py", {"source": later, "echo": False}, context)
+        convert_python_block("_py", PythonParams(source=later, echo=False), context)
     text = _render(info.value)
     assert "→ line 4: d = half(a)" in text  # the later block's failing line
     assert "an earlier block '_helpers', line 4, in half" in text

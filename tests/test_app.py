@@ -56,7 +56,8 @@ def test_blocks_are_isolated_between_apps(tmp_path):
     assert "HI THERE" in pdf_text(tmp_path / "a.pdf")
 
     # On app b `_shout_1` is not a block, so the mapping renders as a heading.
-    b.render(source, tmp_path / "b.pdf")
+    with pytest.warns(UserWarning, match="no '_shout' block"):
+        b.render(source, tmp_path / "b.pdf")
     assert "HI THERE" not in pdf_text(tmp_path / "b.pdf")
     assert "_shout" not in default_app.blocks
 

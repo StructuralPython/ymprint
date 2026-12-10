@@ -45,7 +45,7 @@ title:
       abritrary, like a
       poem.
     _hrule:
-      width: 1.0
+      width_ratio: 1.0
     _img_1: 
       src: test_image.png
       caption: Here is my first image

@@ -162,6 +162,24 @@ def _docstring(code: str, blocks) -> str | None:
     return inspect.getdoc(convert)
 
 
+def _keys(code: str, blocks) -> list[tuple[str, str]]:
+    """The keys 'code's value takes: from its model when it has one."""
+    from ..plugins import LazyBlock
+    from .models import help_keys
+
+    convert = blocks.get(code)
+    if isinstance(convert, LazyBlock):
+        try:
+            convert = convert.load()
+        except BlockError:
+            return []
+    text = _help_text(code, blocks)
+    keys = help_keys(getattr(convert, "ym_schema", None)) if convert is not None else None
+    if keys is not None:
+        return keys
+    return list(text.get("keys", [])) if text is not None else []
+
+
 def summary(code: str, blocks) -> str:
     text = _help_text(code, blocks)
     if text is not None:
@@ -188,15 +206,21 @@ def block_help(code: str, blocks) -> dict:
     if text is not None:
         title = code if text["kind"] == "block" else f"{code} (document key)"
         items: list = [("text", text["summary"])]
-        if text["keys"]:
+        keys = _keys(code, blocks) if text["kind"] == "block" else text["keys"]
+        if keys:
             items.append(("label", "Keys"))
-            items += [("key", name, meaning) for name, meaning in text["keys"]]
+            items += [("key", name, meaning) for name, meaning in keys]
         items += [("label", "Example"), ("pre", text["example"])]
         return {"title": title, "items": items}
     doc = _docstring(code, blocks)
-    if not doc:
+    keys = _keys(code, blocks)
+    if not doc and not keys:
         return {"title": code, "items": [("text", f"{code} has no help: its function has no docstring.")]}
-    return {"title": code, "items": [("pre", doc)]}
+    items = [("pre", doc)] if doc else []
+    if keys:
+        items.append(("label", "Keys"))
+        items += [("key", name, meaning) for name, meaning in keys]
+    return {"title": code, "items": items}
 
 
 def unknown_block(code: str, blocks) -> dict:

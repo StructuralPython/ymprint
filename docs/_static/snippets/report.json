@@ -47,6 +47,10 @@
   "status": "skipped",
   "why": "needs the custom application on this page (its _beam block and project variables)"
  },
+ "guide-custom-applications-2": {
+  "status": "skipped",
+  "why": "an editor modeline; it draws nothing"
+ },
  "guide-custom-project-apps-1": {
   "status": "skipped",
   "why": "a kit config; it draws nothing"
