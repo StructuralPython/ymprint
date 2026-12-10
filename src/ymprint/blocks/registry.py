@@ -51,7 +51,8 @@ class BlockRegistry:
         for code, convert in (blocks or {}).items():
             self.register(code, convert)
 
-    def register(self, code: str, convert: BlockConverter, *, override: bool = False) -> None:
+    def register(self, code: str, convert: BlockConverter, *, override: bool = False,
+                 schema: Any = None) -> None:
         """
         Returns None. Adds a block to the registry.
 
@@ -73,6 +74,13 @@ class BlockRegistry:
                 A list of ReportLab Flowables from the reportlab.platypus module.
         'override': replace an existing block with the same code instead of
             raising BlockExistsError.
+        'schema': the shape of the block's value, as a Pydantic model (or any
+            type Pydantic can validate, such as a TypedDict). It is stored on the
+            converter as `convert.ym_schema`, which a plugin can also set
+            directly. ymprint then validates each value against it, after `$var`
+            substitution, and passes the converter the validated value (a model
+            instance for a model). It also describes the block in the document
+            JSON Schema (`Ymprint.json_schema()`).
         """
         if not isinstance(code, str) or not BLOCK_CODE_PATTERN.match(code):
             raise ValueError(
@@ -87,12 +95,15 @@ class BlockRegistry:
                 f"A block with code {code!r} is already registered. "
                 "Pass override=True to replace it."
             )
+        if schema is not None:
+            convert.ym_schema = schema
         self._blocks[code] = convert
 
-    def block(self, code: str, *, override: bool = False) -> Callable[[BlockConverter], BlockConverter]:
+    def block(self, code: str, *, override: bool = False,
+              schema: Any = None) -> Callable[[BlockConverter], BlockConverter]:
         """Decorator form of register()."""
         def decorator(convert: BlockConverter) -> BlockConverter:
-            self.register(code, convert, override=override)
+            self.register(code, convert, override=override, schema=schema)
             return convert
         return decorator
 

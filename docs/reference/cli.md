@@ -145,6 +145,21 @@ Print the project's data sources, their producers, and what each step read on it
 ym graph [--format text|dot|mermaid] [--project DIR]
 ```
 
+## `ym schema`
+
+Print a JSON Schema for documents: the blocks of the application and of installed
+plugins, their fields, and the front matter. See
+[Document schema](../guide/custom-applications.md#document-schema).
+
+```bash
+ym schema [--output FILE] [--sources]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--output`, `-o` | Write the schema to FILE instead of printing it. |
+| `--sources` | List each block and where its schema came from: `declared`, `help_texts`, `docstring` or `load_failed`. |
+
 ## `ymproj`
 
 Start a project and keep its project config up to date. See
@@ -180,6 +195,6 @@ This enables a whole tree of documents to share one project style. See
 The `convert` and `live` commands can be served by your own application, with its own
 blocks, render hooks and house style. For example, `calcsheet convert beam.yml`. The
 `ymproj` commands can be too, with the application's own project template and document templates
-(`app.project_cli()`), together with `convert`, `live`, `build` and `graph`: `des add`,
+(`app.project_cli()`), together with `convert`, `live`, `build`, `graph` and `schema`: `des add`,
 `des build`. See [Custom applications](../guide/custom-applications.md) and
 [Custom project apps](../guide/custom-project-apps.md).

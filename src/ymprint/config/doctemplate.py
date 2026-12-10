@@ -1,7 +1,7 @@
 from enum import StrEnum
 import pathlib
 from typing import Literal, Optional
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate
 import reportlab.lib.pagesizes as rl_pagesizes
 from .helpers import get_pagesize
@@ -28,12 +28,20 @@ class TemplateConfig(BaseModel):
     margins: Margins
     background: Optional[PDFBackground] = None
 
+def _frame_or_bare_box(schema: dict) -> None:
+    # The JSON Schema can't see `_accept_bare_box`: say a frame may be its box alone.
+    frame = {k: schema.pop(k) for k in list(schema) if k not in ("title", "description")}
+    schema["anyOf"] = [frame, frame["properties"]["box"]]
+
+
 class FrameConfig(BaseModel):
     """
     One frame of a slide layout. 'box' is [x, y, width, height] measured from the
     top-left of the page template's content box. Values <= 1 are fractions of the
     content box; values > 1 are points.
     """
+    model_config = ConfigDict(json_schema_extra=_frame_or_bare_box)
+
     box: tuple[float, float, float, float]
     valign: Literal['top', 'middle', 'bottom'] = 'top'
     overflow: Literal['shrink', 'error', 'truncate'] = 'shrink'

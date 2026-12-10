@@ -236,7 +236,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
     """
     Returns a Typer app with `init`, `add`, `list`, `remove` and `edit` for
     'ym_app': its add hooks, project template and starter document. With 'render_commands',
-    it also has `ym`'s `convert`, `live`, `build` and `graph`.
+    it also has `ym`'s `convert`, `live`, `build`, `graph` and `schema`.
     """
     cli_name = name or project_cli_name(ym_app)
     cli = Typer(name=cli_name, no_args_is_help=True, help="Start a ymprint project and keep its config up to date.")

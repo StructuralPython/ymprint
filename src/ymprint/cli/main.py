@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 def build_cli(ym_app: "Ymprint") -> Typer:
     """
-    Returns a Typer app with `convert`, `live`, `build` and `graph` commands that render with
+    Returns a Typer app with `convert`, `live`, `build`, `graph` and `schema` commands that render with
     'ym_app' (its blocks, hooks and config). Applications can add their own
     commands to the returned Typer.
     """
@@ -206,6 +206,37 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             console.print("Nothing to do: everything is up to date.")
         if failed:
             raise typer.Exit(code=1)
+
+    @cli.command(name='schema', short_help="Print a JSON Schema for this application's documents.")
+    def schema(
+        output: Annotated[Optional[str], typer.Option(
+            "--output", "-o", help="Write the schema to this file instead of printing it."
+        )] = None,
+        sources: Annotated[bool, typer.Option(
+            help="List each block and where its schema came from (on stderr)."
+        )] = False,
+    ):
+        """
+        Print a JSON Schema (draft 2020-12) for documents rendered by this
+        application: its blocks, installed plugins' blocks and the front matter.
+        Editors use it to check documents and suggest blocks and their fields.
+        It is built from the environment it runs in, so regenerate it after
+        installing or updating a plugin.
+        """
+        import json
+        from ..schema import document_schema
+
+        found: dict[str, str] = {}
+        text = json.dumps(document_schema(ym_app, found), indent=2, ensure_ascii=False)
+        if output:
+            Path(output).write_text(text + "\n", encoding="utf-8")
+            Console(stderr=True).print(f"Schema written: {Path(output).resolve()}")
+        else:
+            print(text)
+        if sources:
+            err = Console(stderr=True)
+            for code, source in found.items():
+                err.print(f"  {code:<18} {source}")
 
     @cli.command(name='graph', short_help="Print the project's dependency graph.")
     def graph(

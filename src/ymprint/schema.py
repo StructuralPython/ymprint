@@ -1,0 +1,296 @@
+"""
+Block value schemas, and a JSON Schema for a ymprint document.
+
+A block declares the shape of its value with a schema, a Pydantic model or any
+type Pydantic validates (a TypedDict, a dataclass, ``Literal[...]``):
+
+    @app.block("_beam", schema=BeamParams)
+    def beam_block(block_key, block_value: BeamParams, context): ...
+
+or, for a plugin without an application at hand, as an attribute on the
+converter (as with ``convert.raw_value = True``):
+
+    beam_block.ym_schema = BeamParams
+
+ymprint then validates every value against the schema, after ``$var``
+substitution, and passes the converter the validated value.
+
+The set of blocks is dynamic (built-ins, installed plugins, an application's own
+blocks), so the document schema is generated from a live application, in the
+environment it renders in: ``Ymprint.json_schema()``, or ``ym schema``. Each
+block's value schema comes from, best first:
+
+    declared     the block's ``ym_schema``
+    help_texts   ymprint's help texts (built-ins without a schema; permissive)
+    docstring    a description only; the value is unconstrained
+    load_failed  a plugin that failed to import; the description says why
+"""
+from __future__ import annotations
+
+import inspect
+from typing import TYPE_CHECKING, Any
+
+from pydantic import TypeAdapter, ValidationError
+from ruamel.yaml import YAML
+
+from .errors import BlockError
+
+if TYPE_CHECKING:
+    from .app import Ymprint
+
+DIALECT = "https://json-schema.org/draft/2020-12/schema"
+
+# A `$name` reference to a document variable. Any value in a block may be one; the
+# real value is the variable's Python object, substituted at render time.
+VAR_REF = {"type": "string", "pattern": r"^\$+[^\W\d]\w*$", "description": "A $variable reference."}
+
+_adapters: dict[Any, TypeAdapter] = {}
+
+
+def _adapter(schema: Any) -> TypeAdapter:
+    if isinstance(schema, TypeAdapter):
+        return schema
+    try:
+        adapter = _adapters.get(schema)
+    except TypeError:  # unhashable, e.g. Annotated with a list in it
+        return TypeAdapter(schema)
+    if adapter is None:
+        adapter = _adapters[schema] = TypeAdapter(schema)
+    return adapter
+
+
+# --- validating a block's value at render time ------------------------------------
+
+
+def validate_block_value(block_key: str, schema: Any, value: Any) -> Any:
+    """
+    Returns 'value' validated against the block's 'schema' (a model instance for a
+    model). Raises BlockError listing each problem, by field, for the author.
+    """
+    try:
+        return _adapter(schema).validate_python(value)
+    except ValidationError as exc:
+        raise BlockError(block_key, _explain(block_key, exc)) from None
+
+
+def _explain(block_key: str, exc: ValidationError) -> str:
+    lines = []
+    for err in exc.errors(include_url=False):
+        where = ".".join(str(part) for part in err["loc"]) or "the value"
+        line = f"  - {where}: {err['msg']}"
+        if err["type"] not in ("missing", "extra_forbidden") and _is_shown(err.get("input")):
+            line += f" (got {_short(err['input'])})"
+        lines.append(line)
+    problems = "problem" if len(lines) == 1 else "problems"
+    return f"Block {block_key!r} has {len(lines)} {problems} in its value:\n" + "\n".join(lines)
+
+
+def _is_shown(value: Any) -> bool:
+    return isinstance(value, (str, int, float, bool)) or value is None
+
+
+def _short(value: Any) -> str:
+    text = repr(value)
+    return text if len(text) <= 40 else text[:37] + "..."
+
+
+# --- a block's value schema --------------------------------------------------------
+
+
+def _to_schema(schema: Any, prefix: str, defs: dict) -> dict:
+    """JSON Schema for 'schema', its $defs hoisted into 'defs' under 'prefix'."""
+    out = _adapter(schema).json_schema(ref_template=f"#/$defs/{prefix}.{{model}}")
+    for name, sub in out.pop("$defs", {}).items():
+        defs[f"{prefix}.{name}"] = sub
+    return out
+
+
+def _from_help_texts(code: str) -> dict | None:
+    """
+    A permissive schema from HELP_TEXTS. It names the keys and which are required,
+    but has no `type`, so a bare value (`_p: text`) still passes and only a mapping
+    is checked. The fields' types are unknown, so none are claimed.
+    """
+    from .blocks.help_texts import HELP_TEXTS
+
+    entry = HELP_TEXTS.get(code)
+    if entry is None or entry.get("kind") != "block":
+        return None
+    schema: dict[str, Any] = {"description": entry["summary"]}
+    if entry.get("keys"):
+        schema["properties"] = {name: {"description": meaning} for name, meaning in entry["keys"]}
+        required = [n for n, m in entry["keys"] if m.startswith("Required") and n.isidentifier()]
+        if required:
+            schema["required"] = required
+    try:
+        example = YAML(typ="safe").load(entry.get("example") or "")
+        value = example.get(code) if isinstance(example, dict) else None
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            schema["type"] = "number"
+    except Exception:
+        pass
+    return schema
+
+
+def block_value_schema(code: str, convert: Any, defs: dict) -> tuple[dict, str]:
+    """Returns (JSON Schema of the block's value, where it came from)."""
+    from .plugins import LazyBlock
+
+    if isinstance(convert, LazyBlock):
+        try:
+            convert = convert.load()  # imports the plugin
+        except BlockError as err:  # a broken plugin must not take the whole schema down
+            return {"description": str(err)}, "load_failed"
+
+    declared = getattr(convert, "ym_schema", None)
+    if declared is not None:
+        schema = _to_schema(declared, code, defs)
+        doc = inspect.getdoc(convert)
+        if doc and "description" not in schema:
+            schema["description"] = doc
+        return schema, "declared"
+
+    scraped = _from_help_texts(code)
+    if scraped is not None:
+        return scraped, "help_texts"
+
+    doc = inspect.getdoc(convert)
+    return ({"description": doc} if doc else {}), ("docstring" if doc else "none")
+
+
+# --- making schemas accept $var -------------------------------------------------------
+
+_MAPS = ("properties", "patternProperties", "$defs")
+_LISTS = ("anyOf", "oneOf", "allOf", "prefixItems")
+_ONE = ("items", "additionalProperties", "not")
+_HOIST = ("title", "description", "default", "examples")
+
+
+def accept_vars(schema: Any) -> Any:
+    """
+    Returns 'schema' with every value that isn't free text also allowed to be a
+    `$var` string: without it, a field typed `number` would reject `span: $L`,
+    which ymprint accepts.
+    """
+    if not isinstance(schema, dict):
+        return schema
+    out = dict(schema)
+    for key in _MAPS:
+        if key in out:
+            out[key] = {name: accept_vars(sub) for name, sub in out[key].items()}
+    for key in _LISTS:
+        if key in out:
+            out[key] = [accept_vars(sub) for sub in out[key]]
+    for key in _ONE:
+        if isinstance(out.get(key), dict):
+            out[key] = accept_vars(out[key])
+
+    if any(k in out for k in ("anyOf", "oneOf", "allOf")):
+        return out  # its branches were done above
+    kind = out.get("type")
+    constrained_string = kind == "string" and any(k in out for k in ("enum", "const", "pattern", "format"))
+    not_string = "$ref" in out or "enum" in out or "const" in out or (kind is not None and kind != "string")
+    if constrained_string or not_string:
+        wrapper = {k: out.pop(k) for k in _HOIST if k in out}
+        wrapper["anyOf"] = [out, VAR_REF]
+        return wrapper
+    return out
+
+
+def _partial(schema: Any) -> Any:
+    """Drops `required` everywhere: front matter overlays the layered config."""
+    if isinstance(schema, dict):
+        return {k: _partial(v) for k, v in schema.items() if k != "required"}
+    if isinstance(schema, list):
+        return [_partial(v) for v in schema]
+    return schema
+
+
+# --- the document ----------------------------------------------------------------------
+
+# Structural keys: handled by the story builder, not registered blocks.
+STRUCTURAL = ("_ul", "_ol", "_include", "_textstyle", "_slide", "_frame", "_content")
+# Keys only meaningful at the top of a document.
+FRONT_MATTER = ("_vars", "_doc", "_style", "_tablestyle", "_data", "_export")
+
+
+def document_schema(app: "Ymprint", sources: dict[str, str] | None = None) -> dict:
+    """
+    Returns a JSON Schema (draft 2020-12) for 'app's documents. If 'sources' is
+    given, it is filled with {block code: where its value schema came from}.
+
+    The grammar: a key that is not a block is a heading, whose content is any
+    node (text, a list of nodes, a mapping). A key that starts with an underscore
+    must be a known block or structural key: ymprint renders an unknown one, such
+    as a typo, as a heading (with a warning), so the schema flags it.
+    """
+    from .config import DocConfig, TableStyle
+    from .config.docstyles import StyleFamily
+
+    registry = app.render_blocks()
+    codes = sorted(registry.codes())
+    defs: dict[str, Any] = {}
+    blocks: dict[str, Any] = {}
+    for code in codes:
+        schema, source = block_value_schema(code, registry.get(code), defs)
+        blocks[f"block{code}"] = schema
+        if sources is not None:
+            sources[code] = source
+
+    node_ref = {"$ref": "#/$defs/node"}
+    front = {
+        "_doc": _partial(_to_schema(DocConfig, "doc", defs)),
+        "_tablestyle": _partial(_to_schema(TableStyle, "tablestyle", defs)),
+        "_style": {"type": "object", "additionalProperties": _partial(_to_schema(StyleFamily, "style", defs))},
+        "_vars": {"type": "object", "description": "Document variables, used as {{name}} and $name."},
+        "_data": {"type": "object", "description": "Named data sources."},
+        "_export": {"type": "object", "description": "Values exported from the document."},
+    }
+
+    def mapping(root: bool) -> dict:
+        patterns: dict[str, Any] = {
+            r"^_(ul|ol)(_.+)?$": {"type": "array", "items": node_ref},
+            # `_include: partial` or `_include: {path: partial, with: {...}}`
+            r"^_include(_.+)?$": {
+                "anyOf": [
+                    {"type": "string"},
+                    {
+                        "type": "object",
+                        "properties": {
+                            "path": {"type": "string", "description": "The partial's `_data` name, or a path."},
+                            "with": {"type": "object", "description": "Values for the partial's parameters."},
+                            "namespace": {"type": "string"},
+                        },
+                        "required": ["path"],
+                        "additionalProperties": False,
+                    },
+                ]
+            },
+        }
+        for code in codes:
+            patterns[f"^{code}(_.+)?$"] = {"$ref": f"#/$defs/block{code}"}
+        structural = "|".join(c[1:] for c in STRUCTURAL)
+        allowed = [f"^_({structural})(_.+)?$", *(f"^{c}(_.+)?$" for c in codes)]
+        properties: dict[str, Any] = {"_textstyle": {"type": "string"}}
+        if root:
+            properties |= front
+            allowed.append(f"^({'|'.join(FRONT_MATTER)})$")
+        return {
+            "type": "object",
+            "properties": properties,
+            "patternProperties": patterns,
+            "propertyNames": {"anyOf": [{"pattern": "^[^_]"}, *({"pattern": p} for p in allowed)]},
+            "additionalProperties": node_ref,
+        }
+
+    all_defs = {name: accept_vars(sub) for name, sub in (blocks | defs).items()}
+    all_defs["node"] = {
+        "anyOf": [
+            {"type": ["string", "number", "boolean", "null"]},
+            {"type": "array", "items": node_ref},
+            {"$ref": "#/$defs/mapping"},
+        ]
+    }
+    all_defs["mapping"] = mapping(root=False)
+
+    return {"$schema": DIALECT, "title": f"{app.name} document", **mapping(root=True), "$defs": all_defs}

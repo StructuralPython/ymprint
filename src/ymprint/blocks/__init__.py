@@ -43,6 +43,24 @@ def section(context: dict) -> dict:
     return context.get("section") or {"level": 1, "text_style": "default"}
 
 
+def warn_author(context: dict, message: str) -> None:
+    """
+    Records a warning for the author on the render's event (`ym convert` prints
+    them), once per message. Rendering from Python also raises it as a
+    UserWarning, pointing at the caller.
+    """
+    event = context.get("render_event")
+    if event is not None:
+        if message in event.warnings:
+            return
+        event.warnings.append(message)
+    if event is None or event.mode == "api":
+        import pathlib
+        import warnings
+
+        warnings.warn(message, skip_file_prefixes=(str(pathlib.Path(__file__).parents[1]),))
+
+
 def convert_blocks(block_key: str, block_value: YAML_Values, context: dict) -> list[RLFlowables]:
     parsed = parse_block_key(block_key)
     if parsed is None:
@@ -63,6 +81,13 @@ def convert_blocks(block_key: str, block_value: YAML_Values, context: dict) -> l
         block_value_w_python_objects = block_value
     else:
         block_value_w_python_objects = retrieve_block_variables(block_value, context)
+    # A block that declares its value's shape (`convert.ym_schema`) gets the value
+    # validated, as a model instance when the schema is a model.
+    schema = getattr(block_converter, "ym_schema", None)
+    if schema is not None:
+        from ..schema import validate_block_value
+
+        block_value_w_python_objects = validate_block_value(block_key, schema, block_value_w_python_objects)
     try:
         flowables = block_converter(block_key, block_value_w_python_objects, context)
     except YmprintAuthoringError:

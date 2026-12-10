@@ -37,9 +37,10 @@ Ymprint(
 | Member | Description |
 | --- | --- |
 | `blocks` | This application's `BlockRegistry`. |
-| `register_block(code, convert, *, override=False)` | Adds a block. |
-| `@block(code, *, override=False)` | Decorator form of `register_block`. |
+| `register_block(code, convert, *, override=False, schema=None)` | Adds a block. `schema` declares its value (see [`BlockRegistry`](#blockregistry)). |
+| `@block(code, *, override=False, schema=None)` | Decorator form of `register_block`. |
 | `render_blocks()` | The blocks a render uses: `blocks`, plus each installed plugin block whose code isn't in `blocks` (with `plugin_blocks=True`). |
+| `json_schema()` | A JSON Schema (draft 2020-12) for the application's documents, built from `render_blocks()`. See [Document schema](../guide/custom-applications.md#document-schema). |
 | `@before_render` | Registers `fn(event)` to run before every render. |
 | `@on_context` | Registers `fn(event, context)` to run after the context is built, before content is rendered. Changes to the style models in `context` take effect. |
 | `@after_render` | Registers `fn(event)` to run after every render that wrote the PDF. |
@@ -49,7 +50,7 @@ Ymprint(
 | `live(source, destination=None, config_path=None, *, watch=(), vars=None, only=None)` | Runs live mode; blocks until Ctrl+C and returns an exit code. |
 | `config_layers(base_dir, config_path=None, discover_config=True)` | The config layers a render would use, lowest priority first. |
 | `project_root(base_dir, discover_config=True)` | The project root for a document in `base_dir`. |
-| `cli()` | Returns a new Typer app with `convert`, `live`, `build` and `graph` commands. |
+| `cli()` | Returns a new Typer app with `convert`, `live`, `build`, `graph` and `schema` commands. |
 
 ### `render()` arguments
 
@@ -121,14 +122,21 @@ A mapping of block codes to converter functions.
 
 | Member | Description |
 | --- | --- |
-| `register(code, convert, *, override=False)` | Adds a block. Raises `ValueError` for an invalid or reserved code, and `BlockExistsError` for a duplicate unless `override=True`. |
-| `@block(code, *, override=False)` | Decorator form of `register`. |
+| `register(code, convert, *, override=False, schema=None)` | Adds a block. Raises `ValueError` for an invalid or reserved code, and `BlockExistsError` for a duplicate unless `override=True`. |
+| `@block(code, *, override=False, schema=None)` | Decorator form of `register`. |
 | `get(code)` | The converter for `code`, or `None`. |
 | `codes()` | The registered codes. |
 | `copy()` | An independent copy. |
 | `code in registry`, `len(registry)` | Membership and size. |
 
 A converter has the signature `convert(block_key, block_value, context) -> list[Flowable]`.
+
+Two attributes on a converter change how it is called:
+
+| Attribute | Effect |
+| --- | --- |
+| `convert.ym_schema = Model` | Declares the value's shape: a Pydantic model or any type Pydantic validates. The value is validated after `$var` substitution and passed as the validated value (a `Model` instance); a mismatch raises a `BlockError` listing each problem. It also feeds `Ymprint.json_schema()`. `schema=` on `register` sets it. |
+| `convert.raw_value = True` | The value is passed as written, without `$var` substitution. |
 
 Reserved codes, which are handled by YMPrint itself: `_ul`, `_ol`, `_textstyle`, `_slide`,
 `_frame`, `_vars`, `_style`, `_doc`, `_tablestyle`, `_data`, `_export`.
@@ -205,6 +213,8 @@ _beam = "beamz9000.ymprint:beam_block"
 Once the package is installed, `ym` and every other application created with
 `plugin_blocks=True` (the default) render `_beam` blocks. The converter has the
 usual block signature, `convert(block_key, block_value, context) -> list[Flowable]`.
+To declare the block's value, set `beam_block.ym_schema = BeamParams` in the plugin's
+module (see [`BlockRegistry`](#blockregistry)).
 
 - **Applications win.** A plugin block never replaces a block the application has,
   built-in or registered. An application that registers the same code itself, e.g.

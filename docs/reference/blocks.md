@@ -36,7 +36,9 @@ The id does not affect how the block is executed. It is simply an optional ident
 The block code runs up to the **second** underscore. A key is only a block if that
 code is registered, so `_py_setup` is a `_py` block (id `setup`), but `_pysetup` is not:
 its code would be `_pysetup`. An unregistered key like that is rendered as an ordinary
-heading.
+heading, with a warning: it is usually a typo, so the warning suggests the nearest block
+(`'_tabel' looks like a block, but there is no '_tabel' block … Did you mean '_table'?`).
+`ym convert` prints it; rendering from Python raises it as a `UserWarning`.
 
 You can add your own blocks by building a [custom application](../guide/custom-applications.md).
 

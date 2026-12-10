@@ -16,8 +16,8 @@ from .content_converters import (
 from .exceptions import YMPrintSyntaxException
 from .outline import heading_style_name, mark_outline
 from .includes import build_include, extract_include
-from .blocks import convert_blocks, get_variable_name
-from .blocks.registry import parse_block_key
+from .blocks import convert_blocks, get_variable_name, warn_author
+from .blocks.registry import RESERVED_CODES, parse_block_key
 from .slides import build_slide, _extract_slide_directive, _misplaced_directive_message
 
 TEXTSTYLE_BLOCK = "_textstyle"
@@ -186,6 +186,8 @@ def build_story(
             with _section(context, level, current_style):
                 story.extend(convert_blocks(k, v, context))
             continue
+        if parsed is not None and parsed[0] not in RESERVED_CODES:
+            _warn_unknown_block(k, parsed[0], context)
         if slides_at_this_level:
             # Counted on the context, so slides from an `_include` at the top level
             # continue the deck rather than starting it again.
@@ -255,4 +257,21 @@ def convert_variable(value: str, context: dict) -> list:
     raise YMPrintSyntaxException(
         f"{value} is a {type(data).__name__}, but a $VAR used as content must be a table: "
         "a list of mappings (one per row). To show a value as text, use {{" + name + "}} instead."
+    )
+
+
+def _warn_unknown_block(key: str, code: str, context: dict) -> None:
+    """
+    A key that looks like a block (`_beamm`) but isn't one is rendered as a
+    heading, as any other key is. That is usually a typo, so the author is told.
+    """
+    import difflib
+
+    known = list(context["blocks"].codes())
+    close = difflib.get_close_matches(code, known, n=1)
+    hint = f" Did you mean {close[0]!r}?" if close else " Is its plugin installed?"
+    warn_author(
+        context,
+        f"{key!r} looks like a block, but there is no {code!r} block, so it was rendered "
+        f"as a heading.{hint}",
     )

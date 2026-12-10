@@ -90,7 +90,8 @@ def test_blocks_are_looked_up_in_the_context_registry():
     assert [type(f) for f in story] == [Spacer]
 
     # Without the block registered, `_gap_one` is an ordinary heading.
-    story = build_story({"_gap_one": 12}, make_ctx())
+    with pytest.warns(UserWarning, match="no '_gap' block"):
+        story = build_story({"_gap_one": 12}, make_ctx())
     assert any(isinstance(f, Paragraph) for f in story)
 
 

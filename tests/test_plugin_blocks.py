@@ -107,7 +107,8 @@ def test_plugin_blocks_can_be_turned_off(installed, tmp_path):
     app = Ymprint(plugin_blocks=False)
     assert "_stamp" not in app.render_blocks()
     # An unknown code is not a block, so the key renders as plain text.
-    assert "STAMP" not in render(app, tmp_path, "Report:\n  - _stamp: x\n")
+    with pytest.warns(UserWarning, match="no '_stamp' block"):
+        assert "STAMP" not in render(app, tmp_path, "Report:\n  - _stamp: x\n")
 
 
 def test_broken_plugin_fails_only_its_blocks(installed, tmp_path):
