@@ -96,6 +96,9 @@ A few rules:
 - **Scripts.** `ym build` runs every script in `_build.documents` as a step, and `add`
   says so. For a module that is only imported, use `--no-build`: the file is created but
   not registered.
+- **Editor schema.** A new `.yml` document starts with a line that points editors at
+  `ym.schema.json` at the project root, which `add` writes or refreshes. Use `--no-schema`
+  to leave it out. See [Editor support](editor-support.md).
 - **Paths** are written relative to the project config, with `.` and `..` folded away:
   `add sub/../calc.yml` registers `calc.yml`.
 - **No project yet.** If no project config is found above `PATH`, `add` offers to start

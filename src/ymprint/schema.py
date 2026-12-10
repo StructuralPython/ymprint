@@ -28,6 +28,9 @@ block's value schema comes from, best first:
 from __future__ import annotations
 
 import inspect
+import json
+import os
+import pathlib
 from typing import TYPE_CHECKING, Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -361,3 +364,33 @@ def document_schema(app: "Ymprint", sources: dict[str, str] | None = None) -> di
     all_defs["mapping"] = mapping(root=False)
 
     return {"$schema": DIALECT, "title": f"{app.name} document", **mapping(root=True), "$defs": all_defs}
+
+
+# --- the project's schema file, for editors ------------------------------------------------
+
+MODELINE = "# yaml-language-server: $schema="
+
+
+def schema_file(app: "Ymprint", project_root: pathlib.Path) -> pathlib.Path:
+    """Where a project keeps the schema for 'app''s documents: `<app>.schema.json` at its root."""
+    return pathlib.Path(project_root) / f"{app.name}.schema.json"
+
+
+def write_schema_file(app: "Ymprint", path: pathlib.Path) -> bool:
+    """Writes the document schema to 'path', if it differs from what is there. True if written."""
+    text = json.dumps(document_schema(app), indent=2, ensure_ascii=False) + "\n"
+    if path.is_file() and path.read_text(encoding="utf-8") == text:
+        return False
+    path.write_text(text, encoding="utf-8")
+    return True
+
+
+def has_modeline(text: str) -> bool:
+    """Whether a document already names a schema for editors, in its first lines."""
+    return any(line.startswith("# yaml-language-server:") for line in text.splitlines()[:5])
+
+
+def modeline(document: pathlib.Path, schema: pathlib.Path) -> str:
+    """The first line that points an editor at 'schema', from 'document'."""
+    relative = pathlib.Path(os.path.relpath(schema, pathlib.Path(document).parent)).as_posix()
+    return f"{MODELINE}{relative}\n"

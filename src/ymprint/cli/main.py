@@ -7,6 +7,7 @@ from ..fanout import RenderUsageError, parse_assignments
 from ..render import RenderCallbackError
 from rich import box
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 import typer
 from typer import Typer
@@ -175,6 +176,8 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         in `_data`, and the documents with a `_render` entry, in dependency
         order, skipping the ones that are up to date. What each step reads is
         recorded on every build, so nothing else needs listing.
+        A project's editor schema (`<app>.schema.json`), if it has one, is
+        refreshed too.
         """
         from ..build import Build
 
@@ -188,6 +191,9 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         except YmprintAuthoringError as exc:
             print_render_error(console, ym_app.name, exc, command="build")
             raise typer.Exit(code=1)
+
+        if not dry_run:
+            _refresh_schema(console, runner.root)
 
         failed = [r for r in summary.results if r.status == "failed"]
         for result in failed:
@@ -206,6 +212,19 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             console.print("Nothing to do: everything is up to date.")
         if failed:
             raise typer.Exit(code=1)
+
+    def _refresh_schema(console: Console, root: Path) -> None:
+        """Rewrites the project's editor schema, if it has one, so it matches the installed plugins."""
+        from ..schema import schema_file, write_schema_file
+
+        target = schema_file(ym_app, root)
+        if not target.is_file():
+            return
+        try:
+            if write_schema_file(ym_app, target):
+                console.print(f"Updated {target.name} to match the installed blocks.")
+        except Exception as exc:
+            console.print(f"[yellow]Couldn't update {target.name}: {escape(str(exc))}[/yellow]")
 
     @cli.command(name='schema', short_help="Print a JSON Schema for this application's documents.")
     def schema(
