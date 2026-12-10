@@ -25,30 +25,30 @@ _doc:
     closing:
       margins: *margins
       background: {filepath: backgrounds/closing.pdf, relative-to: source}
-  # Frames are [x, y, width, height] inside the 1680 x 880 content box.
+  # Frames are left/top/width/height inside the 1680 x 880 content box.
   # Values <= 1 are fractions of the box, values > 1 are points.
   layouts:
     default:
-      title: {box: [0, 0, 1, 150], valign: bottom}
-      body: [0, 190, 1, 690]
+      title: {left: 0, top: 0, width: 1, height: 150, valign: bottom}
+      body: {left: 0, top: 190, width: 1, height: 690}
     two-column:
-      title: {box: [0, 0, 1, 150], valign: bottom}
-      left: [0, 190, 0.47, 690]
-      right: [0.53, 190, 0.47, 690]
+      title: {left: 0, top: 0, width: 1, height: 150, valign: bottom}
+      left: {left: 0, top: 190, width: 0.47, height: 690}
+      right: {left: 0.53, top: 190, width: 0.47, height: 690}
     code-right:
-      title: {box: [0, 0, 1, 150], valign: bottom}
-      text: [0, 190, 0.36, 690]
-      code: [0.40, 190, 0.60, 690]
+      title: {left: 0, top: 0, width: 1, height: 150, valign: bottom}
+      text: {left: 0, top: 190, width: 0.36, height: 690}
+      code: {left: 0.40, top: 190, width: 0.60, height: 690}
     figure-right:
-      title: {box: [0, 0, 1, 150], valign: bottom}
-      text: [0, 190, 0.34, 690]
-      figure: {box: [0.37, 165, 0.63, 715], valign: middle}
+      title: {left: 0, top: 0, width: 1, height: 150, valign: bottom}
+      text: {left: 0, top: 190, width: 0.34, height: 690}
+      figure: {left: 0.37, top: 165, width: 0.63, height: 715, valign: middle}
     hero:
-      title: {box: [0, 0.10, 0.58, 0.48], valign: bottom}
-      body: [0, 0.62, 0.58, 0.26]
+      title: {left: 0, top: 0.10, width: 0.58, height: 0.48, valign: bottom}
+      body: {left: 0, top: 0.62, width: 0.58, height: 0.26}
     closing:
-      title: {box: [0.1, 0.02, 0.8, 0.30], valign: bottom}
-      body: [0.1, 0.34, 0.8, 0.14]
+      title: {left: 0.1, top: 0.02, width: 0.8, height: 0.30, valign: bottom}
+      body: {left: 0.1, top: 0.34, width: 0.8, height: 0.14}
 
 _style:
   headings:
@@ -154,7 +154,7 @@ Layouts are named rectangles:
   - _slide: {layout: two-column, template: content}
   - _textstyle: small
   - Define a layout once under `_doc`, then pick it per slide with `_slide`.
-  - Each frame is `[x, y, width, height]`, measured from the top-left of the content box.
+  - Each frame is its `left`, `top`, `width` and `height`, measured from the top-left of the content box.
   - Send content to a frame with `_frame`, and it sizes itself to fit.
   - _frame: right
   - _code:
@@ -163,10 +163,19 @@ Layouts are named rectangles:
       source: |
         layouts:
           two-column:
-            title: {box: [0, 0, 1, 150],
-                    valign: bottom}
-            left:  [0,    190, 0.47, 690]
-            right: [0.53, 190, 0.47, 690]
+            title:
+              width: 1
+              height: 150
+              valign: bottom
+            left:           # left and top
+              top: 190      # default to 0
+              width: 0.47
+              height: 690
+            right:
+              left: 0.53
+              top: 190
+              width: 0.47
+              height: 690
 
 Images drop into any frame:
   - _slide: {layout: figure-right, template: content}

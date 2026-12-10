@@ -252,6 +252,12 @@ def test_include_forms(doc, valid, validator):
 
 
 @pytest.mark.parametrize("frame, valid", [
+    ({"left": 0, "top": 0.25, "width": 0.5, "height": 0.75, "valign": "middle"}, True),
+    ({"width": 1, "height": 0.22}, True),  # left and top default to 0
+    ({"left": 0, "top": 0, "width": 1}, False),  # no height
+    ({"left": 0, "top": 0, "width": 1, "height": 1, "heigth": 1}, False),  # a typo
+    ({"box": [0, 0, 1, 1], "width": 1, "height": 1}, False),  # both forms
+    ({"left": -1, "width": 1, "height": 1}, False),
     ([0, 0, 1, 0.22], True),  # a frame may be written as its box alone
     ({"box": [0.55, 0.25, 0.45, 0.75], "valign": "middle"}, True),
     ({"box": [0, 0, 1, 1], "valign": "centre"}, False),
@@ -260,3 +266,10 @@ def test_include_forms(doc, valid, validator):
 def test_slide_layout_frames(frame, valid, validator):
     doc = {"_doc": {"layouts": {"two-up": {"left": frame}}}, "X": "y"}
     assert validator.is_valid(doc) == valid
+
+
+def test_frame_box_positions_are_labelled():
+    frame = make_app().json_schema()["$defs"]["doc.FrameConfig"]
+    bare = frame["anyOf"][-1]
+    titles = [item.get("title") or item["anyOf"][0].get("title") for item in bare["anyOf"][0]["prefixItems"]]
+    assert titles == ["left", "top", "width", "height"]

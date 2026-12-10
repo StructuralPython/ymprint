@@ -8,14 +8,17 @@ _doc:
       margins: {top: 36, left: 48, right: 48, bottom: 36}
   layouts:
     two-column:
-      title: [0, 0, 1, 0.2]
-      left: [0, 0.25, 0.47, 0.75]
+      title: {left: 0, top: 0, width: 1, height: 0.2}
+      left: {left: 0, top: 0.25, width: 0.47, height: 0.75}
       right:
-        box: [0.53, 0.25, 0.47, 0.75]
+        left: 0.53
+        top: 0.25
+        width: 0.47
+        height: 0.75
         valign: middle
     title:
-      title: {box: [0.1, 0.25, 0.8, 0.3], valign: bottom}
-      body: [0.1, 0.6, 0.8, 0.3]
+      title: {left: 0.1, top: 0.25, width: 0.8, height: 0.3, valign: bottom}
+      body: {left: 0.1, top: 0.6, width: 0.8, height: 0.3}
 _style:
   body: {size: 20}
   styles:

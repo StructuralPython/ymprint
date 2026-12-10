@@ -28,19 +28,53 @@ class TemplateConfig(BaseModel):
     margins: Margins
     background: Optional[PDFBackground] = None
 
-def _frame_or_bare_box(schema: dict) -> None:
-    # The JSON Schema can't see `_accept_bare_box`: say a frame may be its box alone.
-    frame = {k: schema.pop(k) for k in list(schema) if k not in ("title", "description")}
-    schema["anyOf"] = [frame, frame["properties"]["box"]]
+# A frame's box, by name. Each is measured from the top-left corner of the page
+# template's content box: a value <= 1 is a fraction of it, a value > 1 is points.
+FRAME_EDGES = {
+    'left': "Distance from the content box's left edge.",
+    'top': "Distance from the content box's top edge.",
+    'width': "The frame's width.",
+    'height': "The frame's height.",
+}
+_UNITS = " A value <= 1 is a fraction of the content box; a value > 1 is points."
+
+
+def _frame_schema(schema: dict) -> None:
+    """
+    The JSON Schema of a frame, in its three forms: named edges, `box: [...]`, or
+    the bare box. Pydantic can't see these, since `_accept_box_forms` makes them.
+    """
+    props = schema.pop("properties")
+    for key in [k for k in schema if k not in ("title", "description")]:
+        del schema[key]
+    box = props["box"]
+    box["description"] = "[left, top, width, height]." + _UNITS
+    for item, (name, meaning) in zip(box["prefixItems"], FRAME_EDGES.items()):
+        item["title"] = name
+        item["description"] = meaning + _UNITS
+    edges = {
+        name: {"type": "number", "description": meaning + _UNITS,
+               **({"minimum": 0, "default": 0} if name in ("left", "top") else {"exclusiveMinimum": 0})}
+        for name, meaning in FRAME_EDGES.items()
+    }
+    options = {"valign": props["valign"], "overflow": props["overflow"]}
+    schema["anyOf"] = [
+        {"type": "object", "properties": edges | options, "required": ["width", "height"],
+         "additionalProperties": False},
+        {"type": "object", "properties": {"box": box} | options, "required": ["box"],
+         "additionalProperties": False},
+        box,
+    ]
 
 
 class FrameConfig(BaseModel):
     """
-    One frame of a slide layout. 'box' is [x, y, width, height] measured from the
-    top-left of the page template's content box. Values <= 1 are fractions of the
-    content box; values > 1 are points.
+    One frame of a slide layout, measured from the top-left corner of the page
+    template's content box. Written as named edges, `{left, top, width, height}`
+    (left and top default to 0), as `box: [left, top, width, height]`, or as just
+    that list. A value <= 1 is a fraction of the content box; a value > 1 is points.
     """
-    model_config = ConfigDict(json_schema_extra=_frame_or_bare_box)
+    model_config = ConfigDict(json_schema_extra=_frame_schema)
 
     box: tuple[float, float, float, float]
     valign: Literal['top', 'middle', 'bottom'] = 'top'
@@ -48,20 +82,32 @@ class FrameConfig(BaseModel):
 
     @model_validator(mode='before')
     @classmethod
-    def _accept_bare_box(cls, value):
-        # A frame may be written as just its box: `left: [0, 0, 0.5, 1]`
+    def _accept_box_forms(cls, value):
+        # The bare box: `left: [0, 0, 0.5, 1]`
         if isinstance(value, (list, tuple)):
             return {'box': value}
+        # Named edges: `left: {left: 0, top: 0, width: 0.5, height: 1}`
+        if isinstance(value, dict) and any(edge in value for edge in FRAME_EDGES):
+            if 'box' in value:
+                raise ValueError(
+                    "A frame gives its box either as `box: [left, top, width, height]` or as "
+                    "`left`, `top`, `width` and `height`, not both."
+                )
+            missing = [edge for edge in ('width', 'height') if edge not in value]
+            if missing:
+                raise ValueError(f"A frame needs a {' and a '.join(missing)}.")
+            value = dict(value)
+            value['box'] = tuple(value.pop(edge, 0) for edge in FRAME_EDGES)
         return value
 
     @field_validator('box')
     @classmethod
     def _check_box(cls, box):
-        x, y, width, height = box
-        if x < 0 or y < 0 or width <= 0 or height <= 0:
+        left, top, width, height = box
+        if left < 0 or top < 0 or width <= 0 or height <= 0:
             raise ValueError(
-                f"A frame box is [x, y, width, height] with x, y >= 0 and a positive "
-                f"width and height. Got: {list(box)!r}"
+                f"A frame's left and top must be >= 0 and its width and height positive. "
+                f"Got: left {left}, top {top}, width {width}, height {height}."
             )
         return box
 

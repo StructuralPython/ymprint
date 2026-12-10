@@ -116,6 +116,27 @@ def test_frame_accepts_mapping_form():
     assert (frame.valign, frame.overflow) == ("middle", "error")
 
 
+def test_frame_accepts_named_edges():
+    frame = FrameConfig.model_validate({"left": 0.5, "top": 0.25, "width": 100, "height": 0.5, "valign": "bottom"})
+    assert frame.box == (0.5, 0.25, 100, 0.5) and frame.valign == "bottom"
+    assert frame.resolve(800, 400) == (400.0, 100.0, 100.0, 200.0)
+
+
+def test_named_edges_left_and_top_default_to_zero():
+    assert FrameConfig.model_validate({"width": 1, "height": 0.4}).box == (0, 0, 1, 0.4)
+
+
+@pytest.mark.parametrize("value, message", [
+    ({"left": 0, "top": 0, "width": 1}, "needs a height"),
+    ({"top": 0.5}, "needs a width and a height"),
+    ({"box": [0, 0, 1, 1], "width": 1, "height": 1}, "not both"),
+    ({"width": 0, "height": 1}, "width and height positive"),
+])
+def test_named_edges_are_checked(value, message):
+    with pytest.raises(ValueError, match=message):
+        FrameConfig.model_validate(value)
+
+
 @pytest.mark.parametrize("bad_box", [[0, 0, 1], [0, 0, 0, 1], [-1, 0, 1, 1]])
 def test_frame_rejects_invalid_box(bad_box):
     with pytest.raises(ValueError):

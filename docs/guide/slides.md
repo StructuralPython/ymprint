@@ -97,10 +97,13 @@ _doc:
   slides: true
   layouts:
     image-right:
-      title: [0, 0, 1, 0.22]
-      text:  [0, 0.25, 0.55, 0.75]
+      title: {left: 0, top: 0, width: 1, height: 0.22}
+      text:  {left: 0, top: 0.25, width: 0.55, height: 0.75}
       image:
-        box: [0.6, 0.25, 0.4, 0.75]
+        left: 0.6
+        top: 0.25
+        width: 0.4
+        height: 0.75
         valign: middle
         overflow: shrink
 ```
@@ -111,19 +114,22 @@ _doc:
 :width: 640px
 ```
 
-Each frame is `[x, y, width, height]`, measured from the **top-left** corner of the page
-template's content box (the page inside its margins):
+Each frame is a rectangle: its `left`, `top`, `width` and `height`, measured from the
+**top-left** corner of the page template's content box (the page inside its margins):
 
 - Values **≤ 1** are fractions of the content box (`0.5` is half its width or height).
 - Values **> 1** are points.
 
-A frame written as a mapping can also set:
-
 | Key | Meaning |
 | --- | --- |
-| `box` | `[x, y, width, height]`, as above. |
+| `left`, `top` | Where the frame starts, from the content box's left and top edges. Default: `0`. |
+| `width`, `height` | The frame's size. Required. |
 | `valign` | `top` (default), `middle` or `bottom`: where the content sits within the frame. |
 | `overflow` | What happens when the content doesn't fit: `shrink` (default) scales it down to fit, `error` stops with a message naming the slide and frame, `truncate` clips it. |
+
+A frame can also be written as just its box, `[left, top, width, height]`, for example
+`title: [0, 0, 1, 0.22]`, or with `box: [left, top, width, height]` next to `valign` and
+`overflow`: `image: {box: [0.6, 0.25, 0.4, 0.75], valign: middle}`.
 
 Layouts can also go in a [project config file](configuration.md), so a whole set of decks
 can share them. Layouts defined in the document are added to those from config files.
