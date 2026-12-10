@@ -68,15 +68,6 @@ HELP_TEXTS: dict[str, dict] = {
     "_hc": {
         "kind": "block",
         "summary": "Runs Python and typesets it as handcalcs calculations (needs ymprint[hc]).",
-        "keys": [
-            ("source", "The Python (or give the value as the source itself)."),
-            ("path", "Read the source from a .py file: a _data name or an absolute path."),
-            ("namespace", "Put the results under this name."),
-            ("theme_color", "A dark #RRGGBB the palette is derived from."),
-            ("base_size", "Font size every calc style scales from. Default: body size."),
-            ("headings", "document, calc or flat. Default document."),
-            ("fractions", "stacked or inline. Default stacked."),
-        ],
         "example": "_hc: |\n  ## Factored load\n  w_f = 1.25 * w_DL + 1.5 * w_LL\n  M_f = w_f * L**2 / 8",
     },
     "_loadjson": {
