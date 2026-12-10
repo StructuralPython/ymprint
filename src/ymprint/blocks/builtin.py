@@ -45,11 +45,28 @@ BUILTIN_BLOCKS = BlockRegistry({
 })
 
 
-def convert_hc_block(block_key, block_value, context):
-    # Imported on first use, so documents without _hc don't pay for importing handcalcs.
-    from ym_handcalcs import convert_hc_block as convert
+class _HcBlock:
+    """
+    ym-handcalcs' `_hc` block, imported on first use, so documents without `_hc`
+    don't pay for importing handcalcs. Its schema (ym-handcalcs 0.9 and later) is
+    read the same way: only when a value is checked or the schema is written.
+    """
 
-    return convert(block_key, block_value, context)
+    def __call__(self, block_key, block_value, context):
+        return self._convert()(block_key, block_value, context)
+
+    @property
+    def ym_schema(self):
+        return getattr(self._convert(), "ym_schema", None)
+
+    @staticmethod
+    def _convert():
+        from ym_handcalcs import convert_hc_block
+
+        return convert_hc_block
+
+
+convert_hc_block = _HcBlock()
 
 
 if find_spec("ym_handcalcs") is not None:

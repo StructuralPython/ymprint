@@ -773,16 +773,16 @@ wheels = [
 
 [[package]]
 name = "ym-handcalcs"
-version = "0.8.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "handcalcs" },
     { name = "reportlab" },
     { name = "wenmode" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5e/26/21255cd4b3e76d66db2460232eea766216251f5d4758cf9ddde18ade4b57/ym_handcalcs-0.8.0.tar.gz", hash = "sha256:d1d2e55bdcfed9f5ec0c9b9b1e74c105bd6fe84528f130546835a70f360bf931", size = 47349, upload-time = "2026-12-01T20:25:37.634Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/92/fc/5c12db7bad6fe54fec0cb9667cbea80bb23021a5581e22c8bd2f006bf613/ym_handcalcs-0.9.0.tar.gz", hash = "sha256:cc9f17d9bda227729915249a82b085529a71983fb861835d9b7de363b7e6c00c", size = 48918, upload-time = "2026-12-10T07:11:21.08Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6b/76/192632961e8906bc562d36d3fd014c5db88a998d5bc7064007f52c64cfbc/ym_handcalcs-0.8.0-py3-none-any.whl", hash = "sha256:76f6164741c0a1e802f9b00e311aa07e9d68d7c015d92e60cdb14707c38f4ef4", size = 50310, upload-time = "2026-12-01T20:25:36.471Z" },
+    { url = "https://files.pythonhosted.org/packages/af/2d/100c998a30254e96cb2c03c7412133ce7713315721b97234c6d5ceb57baa/ym_handcalcs-0.9.0-py3-none-any.whl", hash = "sha256:7a57e62821bb7a8922c8e43eed4886f3b22f2d6c6e45b65c29e69ea2ce4d3cad", size = 51989, upload-time = "2026-12-10T07:11:19.472Z" },
 ]
 
 [[package]]
@@ -834,7 +834,7 @@ requires-dist = [
     { name = "safer", specifier = ">=6.1.0" },
     { name = "typer", specifier = ">=0.26.7" },
     { name = "wenmode", specifier = ">=0.8.0" },
-    { name = "ym-handcalcs", marker = "extra == 'hc'", specifier = ">=0.8.0" },
+    { name = "ym-handcalcs", marker = "extra == 'hc'", specifier = ">=0.9.0" },
 ]
 provides-extras = ["hc", "xlsx"]
 
@@ -845,5 +845,5 @@ dev = [
     { name = "openpyxl", specifier = ">=3.1.0" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "rich", specifier = ">=15.0.0" },
-    { name = "ym-handcalcs", specifier = ">=0.8.0" },
+    { name = "ym-handcalcs", specifier = ">=0.9.0" },
 ]

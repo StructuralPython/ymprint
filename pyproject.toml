@@ -22,7 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # The _hc block (handcalcs calculations); see docs/installation.md.
-hc = ["ym-handcalcs>=0.8.0"]
+hc = ["ym-handcalcs>=0.9.0"]
 # .xlsx data sources; see docs/guide/data-sources.md.
 xlsx = ["openpyxl>=3.1.0"]
 
@@ -44,5 +44,5 @@ dev = [
     "openpyxl>=3.1.0",
     "pytest>=9.0.3",
     "rich>=15.0.0",
-    "ym-handcalcs>=0.8.0",
+    "ym-handcalcs>=0.9.0",
 ]
