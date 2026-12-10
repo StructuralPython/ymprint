@@ -153,7 +153,9 @@ Block '_beam_b1' has 2 problems in its value:
 
 Any type Pydantic validates works as a schema: a model, a `TypedDict`, a dataclass, or
 a plain type such as `float` for a block whose value is a number. The schema also
-describes the block in the application's [document schema](#document-schema). A plugin
+describes the block in the application's [document schema](#document-schema), and
+[`_help: _beam`](../reference/blocks.md#block-help) lists its fields under the
+docstring: each field's `description`, whether it's required, and its default. A plugin
 block declares one with the attribute `beam_block.ym_schema = BeamParams` (see
 [Installed blocks](../reference/api.md#plugin-blocks)).
 
@@ -333,9 +335,8 @@ Generating it imports each installed plugin to read its blocks' schemas.
 What the schema knows about each block's value:
 
 - **A declared schema** (`schema=` or `ym_schema`): its fields, their types and
-  descriptions, which are required, and the allowed values.
-- **A built-in block without one**: the field names and which are required, from
-  `_help`'s texts. Their types aren't checked yet.
+  descriptions, which are required, and the allowed values. Every built-in block
+  declares one, except `_help`, which shows any value.
 - **Any other block**: its docstring, as a description. Its value isn't checked.
 
 Every value may also be a `$var` reference, as in a document. A key that starts with an

@@ -77,7 +77,8 @@ def _explain(block_key: str, exc: ValidationError) -> str:
     lines = []
     for err in exc.errors(include_url=False):
         where = ".".join(str(part) for part in err["loc"]) or "the value"
-        line = f"  - {where}: {err['msg']}"
+        message = err["msg"].removeprefix("Value error, ")
+        line = f"  - {where}: {message}"
         if err["type"] not in ("missing", "extra_forbidden") and _is_shown(err.get("input")):
             line += f" (got {_short(err['input'])})"
         lines.append(line)
@@ -185,8 +186,8 @@ def accept_vars(schema: Any) -> Any:
         if isinstance(out.get(key), dict):
             out[key] = accept_vars(out[key])
 
-    if any(k in out for k in ("anyOf", "oneOf", "allOf")):
-        return out  # its branches were done above
+    if any(k in out for k in ("anyOf", "oneOf", "allOf")) and "type" not in out:
+        return out  # alternatives, each done above (with a type, they are constraints)
     kind = out.get("type")
     constrained_string = kind == "string" and any(k in out for k in ("enum", "const", "pattern", "format"))
     not_string = "$ref" in out or "enum" in out or "const" in out or (kind is not None and kind != "string")

@@ -142,10 +142,10 @@ def test_row_styles_from_config_add_to_the_defaults(tmp_path):
 
 
 @pytest.mark.parametrize("table, message", [
-    ("{columns: [a]}", "needs a 'data:'"),
+    ("{columns: [a]}", "data: Field required"),
     ("{data: $nope}", "no variable or data source named 'nope'"),
     ("{data: 5}", "must be a list of mappings"),
-    ("{data: [{a: 1}], colour: red}", "unknown option"),
+    ("{data: [{a: 1}], colour: red}", "colour: Extra inputs are not permitted"),
     ("{data: [{a: 1}], format: {b: '{:.1f}'}}", "unknown column"),
     ("{data: [{a: 1}, {b: 2}], sort: [a]}", "cannot sort by 'a'"),
     ("{data: [{a: 1}], row_style: purple}", "row style 'purple' is not defined"),

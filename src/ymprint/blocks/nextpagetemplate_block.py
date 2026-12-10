@@ -3,6 +3,7 @@ from typing import Any
 from reportlab.platypus import NextPageTemplate
 
 from ..exceptions import YMPrintSyntaxException
+from .models import TemplateRef
 
 
 def convert_next_page_template(block_key: str, block_value: Any, context: dict) -> list:
@@ -16,3 +17,6 @@ def convert_next_page_template(block_key: str, block_value: Any, context: dict) 
     except ValueError as exc:
         raise YMPrintSyntaxException(str(exc)) from exc
     return [NextPageTemplate(template_id)]
+
+
+convert_next_page_template.ym_schema = TemplateRef

@@ -273,3 +273,57 @@ def test_frame_box_positions_are_labelled():
     bare = frame["anyOf"][-1]
     titles = [item.get("title") or item["anyOf"][0].get("title") for item in bare["anyOf"][0]["prefixItems"]]
     assert titles == ["left", "top", "width", "height"]
+
+
+# --- the built-in blocks ----------------------------------------------------------------
+
+from ymprint.blocks.builtin import BUILTIN_BLOCKS
+from ymprint.blocks.help_texts import HELP_TEXTS
+from ymprint.blocks.models import help_keys
+
+
+def test_every_builtin_block_declares_its_value():
+    # _help shows any value; _hc belongs to ym-handcalcs.
+    undeclared = {code for code in BUILTIN_BLOCKS.codes() if getattr(BUILTIN_BLOCKS.get(code), "ym_schema", None) is None}
+    assert undeclared <= {"_help", "_hc"}
+
+
+def test_help_texts_do_not_repeat_a_models_keys():
+    for code in BUILTIN_BLOCKS.codes():
+        if help_keys(getattr(BUILTIN_BLOCKS.get(code), "ym_schema", None)) is not None:
+            assert "keys" not in HELP_TEXTS.get(code, {}), code
+
+
+@pytest.mark.parametrize("doc, message", [
+    ({"X": {"_code": {"source": "x", "langauge": "python"}}}, "langauge: Extra inputs are not permitted"),
+    ({"X": {"_hrule": {"width": 0.5}}}, "width: Extra inputs are not permitted"),
+    ({"X": {"_img": {"caption": "x"}}}, "source: Field required"),
+    ({"X": {"_pagebreak": [1]}}, "the value: expected a page template's name or its 0-based index"),
+    ({"X": {"_spacer": "big"}}, "the value: Input should be a valid number"),
+    ({"X": {"_table": {"data": [{"a": 1}], "sort": 3}}}, "sort"),
+])
+def test_builtin_values_are_checked(doc, message, tmp_path):
+    with pytest.raises(BlockError, match=message):
+        render(Ymprint(plugin_blocks=False), doc, tmp_path)
+
+
+@pytest.mark.parametrize("doc", [
+    {"X": {"_p": "Bare text."}},
+    {"X": {"_p": {"text": "Aliased.", "style": "default"}}},
+    {"X": {"_hrule": None}},
+    {"X": {"_img": {"src": "missing.png"}}},  # the deprecated alias is still a source
+    {"X": {"_table": {"data": [{"a": 1}], "sort": "-a", "caption": 2026}}},
+    {"X": {"_dumpjson": {"path": "out.json", "vars": "a"}}},
+    {"X": {"_pagebreak": None, "_nextpagetemplate": 0}},
+])
+def test_builtin_short_forms_are_valid(doc):
+    assert Draft202012Validator(Ymprint(plugin_blocks=False).json_schema()).is_valid(doc)
+
+
+def test_plugin_model_keys_show_in_help(installed):
+    installed(_stamp="schema_plugin:stamp_block")
+    from ymprint.blocks.help_block import block_help
+
+    items = block_help("_stamp", Ymprint().render_blocks())["items"]
+    assert ("pre", "Stamps the page.") in items
+    assert ("key", "text", "Required.") in items and ("key", "size", "Default 10.") in items

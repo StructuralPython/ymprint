@@ -6,6 +6,7 @@ from . import content_box
 from . import blockstyles
 from ..content_converters import render_template
 from ..errors import BlockError
+from .models import ImageParams
 
 
 # A URL scheme such as "https:" or "mailto:". One letter is a Windows drive ("C:").
@@ -73,19 +74,13 @@ def resolve_link(link: str, base_dir: pathlib.Path) -> tuple[str, str]:
     return "Launch", path.resolve().as_posix()
 
 
-def convert_image_block(block_key: str, block_value: dict, context: dict) -> list[Table]:
+def convert_image_block(block_key: str, block_value: ImageParams, context: dict) -> list[Table]:
+    """An image (PNG, JPEG, ...) with an optional caption."""
     key = block_key
-    value = block_value
-    # `width_ratio` is the current name; `scale_ratio` is kept as a deprecated alias
-    # so existing documents keep working.
-    scale_ratio = value.get('width_ratio', value.get('scale_ratio', 1))
-    # `source` is the current name; `src` is kept as a deprecated alias.
-    source = value.get('source', value.get('src'))
-    if source is None:
-        raise BlockError(
-            key,
-            f"Block {key!r} needs an image path. Add a 'source:' field.",
-        )
+    # `scale_ratio` (for width_ratio) and `src` (for source) are deprecated aliases,
+    # accepted by the model so existing documents keep working.
+    scale_ratio = block_value.width_ratio
+    source = block_value.source
     image_path = pathlib.Path(context['base_dir']) / pathlib.Path(source)
     if 'data' in context:
         # Recorded even when missing, so live mode re-renders once it exists.
@@ -96,7 +91,7 @@ def convert_image_block(block_key: str, block_value: dict, context: dict) -> lis
         )
     caption_textstyle = blockstyles.get_text_styles(blockstyles.block_scale(context)).get('image_caption')
     # Caption is optional: when absent/empty, no caption row is rendered.
-    caption = value.get('caption')
+    caption = block_value.caption
     if caption:
         caption = render_template(str(caption), context["vars"])
     img_width, img_height = get_photo_size(image_path)
@@ -113,7 +108,7 @@ def convert_image_block(block_key: str, block_value: dict, context: dict) -> lis
     else:
         scaled_width = img_width * scale_ratio
         scaled_height = img_height * scale_ratio
-    link = value.get('link')
+    link = block_value.link
     if link is None:
         image_flowable = Image(str(image_path), width=scaled_width, height=scaled_height)
     elif isinstance(link, str) and link.strip():
@@ -134,6 +129,9 @@ def convert_image_block(block_key: str, block_value: dict, context: dict) -> lis
     col_width = scaled_width
     table = Table(table_data, colWidths=[col_width])
     return [table]
+
+
+convert_image_block.ym_schema = ImageParams
 
 
 def get_photo_size(file_path: str | pathlib.Path) -> tuple[float, float]:

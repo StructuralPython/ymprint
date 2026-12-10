@@ -1,5 +1,4 @@
 from collections import ChainMap
-from collections.abc import Mapping
 
 from reportlab.platypus import Paragraph, Table, TableStyle
 
@@ -7,50 +6,44 @@ from . import blockstyles
 from ..config.helpers import convert_color
 from ..content_converters import format_cell, is_table_data, render_template, table_columns
 from ..errors import BlockError
+from .models import TableParams
 
-OPTIONS = {"data", "columns", "headers", "format", "sort", "row_style", "caption"}
 
-
-def convert_table_block(block_key: str, block_value: dict, context: dict) -> list:
+def convert_table_block(block_key: str, block_value: TableParams, context: dict) -> list:
     """
     Renders tabular data (a list of mappings) as a table, with options for
     which columns to show, their headers and number formats, the row order, and
     per-row styles. Cells are values, not Jinja templates.
     """
-    if not isinstance(block_value, Mapping) or "data" not in block_value:
-        raise BlockError(block_key, f"Block {block_key!r} needs a 'data:' field: a $var or a data source name.")
-    unknown = set(block_value) - OPTIONS
-    if unknown:
-        raise BlockError(
-            block_key,
-            f"Block {block_key!r} has unknown option(s) {sorted(unknown)}. Choose from: {sorted(OPTIONS)}.",
-        )
-    rows = table_rows(block_key, block_value["data"], context)
-    columns = block_value.get("columns") or table_columns(rows)
-    headers = block_value.get("headers") or {}
-    formats = block_value.get("format") or {}
+    rows = table_rows(block_key, block_value.data, context)
+    columns = block_value.columns or table_columns(rows)
+    headers = block_value.headers
+    formats = block_value.format
     for option, names in (("format", formats), ("headers", headers)):
         missing = [name for name in names if name not in columns]
         if missing:
             raise BlockError(block_key, f"Block {block_key!r}: {option} names unknown column(s) {missing}.")
-    rows = sort_rows(block_key, rows, block_value.get("sort") or [])
+    rows = sort_rows(block_key, rows, block_value.sort)
 
     table_data = [[str(headers.get(column, column)) for column in columns]]
     for row in rows:
         table_data.append([format_cell(row.get(column), formats.get(column)) for column in columns])
     table = Table(table_data, style=context["tablestyles"]["rl"]["_tablestyle"], repeatRows=1)
 
-    row_style = block_value.get("row_style")
+    row_style = block_value.row_style
     if row_style:
         table.setStyle(TableStyle(row_style_commands(block_key, rows, row_style, context)))
 
     flowables = [table]
-    caption = block_value.get("caption")
+    caption = block_value.caption
     if caption:
         caption_style = blockstyles.get_text_styles(blockstyles.block_scale(context)).get("image_caption")
         caption = render_template(str(caption), context["vars"])
         flowables.append(Paragraph(caption, style=caption_style))
     return flowables
+
+
+convert_table_block.ym_schema = TableParams
 
 
 def table_rows(block_key: str, data, context: dict) -> list:

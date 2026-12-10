@@ -1,7 +1,8 @@
 from reportlab.platypus import Table, Paragraph, Spacer, KeepTogether
 from . import content_box
-from typing import Callable, Any
+from typing import Callable
 from . import blockstyles
+from .models import AdmonitionText
 
 def generate_admonition_block(kind: str) -> Callable:
     """
@@ -9,7 +10,7 @@ def generate_admonition_block(kind: str) -> Callable:
     """
     
 
-    def convert_admonition_block(block_key: str, block_value: Any, context: dict) -> list[KeepTogether | Spacer]:
+    def convert_admonition_block(block_key: str, block_value: str, context: dict) -> list[KeepTogether | Spacer]:
         # Need an admonition block style or style modification
         available_width = content_box(context)['width']
         text_spacing = context['styles']['ymprint'].body.spacing
@@ -33,5 +34,7 @@ def generate_admonition_block(kind: str) -> Callable:
             spaceAfter=space_around
         )    
         return [KeepTogether(table), Spacer(1, 10 * scale)]
-    
+
+    convert_admonition_block.__doc__ = f"A \"{kind}\" callout box. The value is its text."
+    convert_admonition_block.ym_schema = AdmonitionText
     return convert_admonition_block

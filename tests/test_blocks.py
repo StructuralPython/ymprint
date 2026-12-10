@@ -113,7 +113,7 @@ def test_dumpjson_leaves_an_unchanged_file_alone(tmp_path):
     ({"path": "x.json", "vars": ["beam", "beam.span"]}, "overlaps"),
     ({"path": "x.json", "vars": ["beam.span", "beam"]}, "overlaps"),
     ({"path": "x.json", "vars": ["obj"]}, "could not write"),
-    ({"path": "x.json"}, "needs a `path`"),
+    ({"path": "x.json"}, "vars: Field required"),
 ])
 def test_dumpjson_errors(tmp_path, value, message):
     from ymprint.blocks import convert_blocks

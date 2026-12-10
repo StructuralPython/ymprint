@@ -40,6 +40,17 @@ heading, with a warning: it is usually a typo, so the warning suggests the neare
 (`'_tabel' looks like a block, but there is no '_tabel' block … Did you mean '_table'?`).
 `ym convert` prints it; rendering from Python raises it as a `UserWarning`.
 
+A block's value is checked before the block runs: a missing field, a value of the wrong
+type, or a key the block doesn't have (often a typo, such as `langauge:` under `_code`)
+stops the render with a message that names each problem:
+
+```text
+Block '_code' has 1 problem in its value:
+  - langauge: Extra inputs are not permitted
+```
+
+`_help: _code` lists the keys a block takes.
+
 You can add your own blocks by building a [custom application](../guide/custom-applications.md).
 
 ## Block catalogue

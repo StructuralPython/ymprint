@@ -4,7 +4,8 @@ import pytest
 
 from ymprint.config.config_loaders import load_report_config
 from ymprint.context_builder import build_context
-from ymprint.blocks.p_block import convert_p_block
+from ymprint.blocks import convert_blocks as convert_p_block
+from ymprint.errors import BlockError
 from ymprint.story_builder import build_story
 from ymprint.exceptions import YMPrintSyntaxException
 
@@ -88,13 +89,13 @@ def test_unknown_style_raises():
 
 def test_missing_content_raises():
     ctx = make_context()
-    with pytest.raises(YMPrintSyntaxException):
+    with pytest.raises(BlockError, match="give the paragraph's text as `content`"):
         convert_p_block("_p", {"style": "default"}, ctx)
 
 
 def test_invalid_value_type_raises():
     ctx = make_context()
-    with pytest.raises(YMPrintSyntaxException):
+    with pytest.raises(BlockError, match="content: Input should be a valid string"):
         convert_p_block("_p", ["not", "a", "paragraph"], ctx)
 
 
