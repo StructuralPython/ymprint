@@ -290,6 +290,9 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         no_build: Annotated[bool, typer.Option(
             "--no-build", help="Create the file without adding it to `_build.documents` (e.g. a module that is only imported)."
         )] = False,
+        no_schema: Annotated[bool, typer.Option(
+            "--no-schema", help="Don't start a document with the line that points editors at the project's schema."
+        )] = False,
         edit: Annotated[bool, typer.Option("--edit", help="Then open it, as `edit` does.")] = False,
         no_live: Annotated[bool, typer.Option("--no-live", help="With --edit: open the editor only.")] = False,
     ):
@@ -300,7 +303,9 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         matches it); --data NAME declares it as a data source and --from NAME
         as a producer of one. With no project yet, choose where to start one.
         The file is never overwritten: an existing file given --data (a
-        spreadsheet, say) is registered as it is.
+        spreadsheet, say) is registered as it is. A new document's first line
+        points editors at the project's schema (`<app>.schema.json`, written or
+        refreshed at the project root), so they check it as you type.
         """
         console = _console()
         if data and from_:
@@ -326,6 +331,8 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
                 console.print(f"Registered in {escape(config.name)}: {escape(line)}")
             if result.already_built:
                 console.print(f"Not added to `_build.documents`: already built by {escape(result.already_built)}.")
+            if result.schema is not None:
+                console.print(f"Editors check it against {escape(config.parent.name + '/' + result.schema.name)}.")
             if no_build:
                 console.print(f"Not registered in {escape(config.name)} (--no-build).")
             for note in result.notes:
@@ -334,7 +341,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         try:
             result = add_file(
                 ym_app, config, target, data_name=data or from_, role=role, notes=notes,
-                build=not no_build, on_written=summary,
+                build=not no_build, schema=not no_schema, on_written=summary,
             )
         except (ScaffoldError, YmprintAuthoringError) as exc:
             _fail(console, str(exc))

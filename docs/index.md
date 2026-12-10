@@ -161,6 +161,7 @@ guide/document-exports
 guide/building-projects
 guide/pdf-backgrounds
 guide/slides
+guide/editor-support
 guide/custom-applications
 guide/custom-project-apps
 ```

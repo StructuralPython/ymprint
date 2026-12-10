@@ -348,13 +348,8 @@ The schema is written so that a mistake gets one error, about the field that's w
 required property". In VS Code, an unknown block key says it isn't a block and lists the
 blocks there are, and a deprecated name such as `src` is struck through.
 
-To point an editor at it, for example VS Code with the YAML extension, add a modeline to
-the top of the document:
-
-<!-- snippet: skip an editor modeline; it draws nothing -->
-```yaml
-# yaml-language-server: $schema=calcsheet.schema.json
-```
+In a project, `calcsheet add` points each new document at `calcsheet.schema.json` for you.
+See [Editor support](editor-support.md) for setting up VS Code and other editors.
 
 ## Adding commands
 

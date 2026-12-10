@@ -121,7 +121,9 @@ example `sudo apt install okular` on Debian/Ubuntu). See
 ## `ym build`
 
 Build the project: every document and script, in dependency order, if stale. See
-[Building a project](../guide/building-projects.md).
+[Building a project](../guide/building-projects.md). If the project has an editor schema (`ym.schema.json` at
+its root), `build` refreshes it to match the installed blocks; see
+[Editor support](../guide/editor-support.md).
 
 ```bash
 ym build [TARGET ...] [--all] [--dry-run] [--project DIR]
@@ -149,7 +151,7 @@ ym graph [--format text|dot|mermaid] [--project DIR]
 
 Print a JSON Schema for documents: the blocks of the application and of installed
 plugins, their fields, and the front matter. See
-[Document schema](../guide/custom-applications.md#document-schema).
+[Editor support](../guide/editor-support.md).
 
 ```bash
 ym schema [--output FILE] [--sources]
@@ -167,7 +169,7 @@ Start a project and keep its project config up to date. See
 
 ```bash
 ymproj init [FOLDER] [--name NAME] [--force] [--template FOLDER]
-ymproj add PATH [--data NAME | --from NAME | --no-build] [--notes] [--edit] [--no-live]
+ymproj add PATH [--data NAME | --from NAME | --no-build] [--notes] [--no-schema] [--edit] [--no-live]
 ymproj list [--project DIR]
 ymproj remove PATH [--delete]
 ymproj edit [FOLDER] [--no-live]
@@ -176,7 +178,7 @@ ymproj edit [FOLDER] [--no-live]
 | Command | What it does |
 | --- | --- |
 | `init` | Writes `<folder>.ymprint.yml`. With no `FOLDER`, you choose the current folder or a parent, up to the git root or home; the git root is the default. `--name` names the file; `--force` nests a project inside another; `--template` starts it from a [project template](../guide/starting-a-project.md#project-templates). In a git repository, it asks whether to add `build/` to `.gitignore`. |
-| `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. |
+| `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. A new document's first line points editors at the project's `ym.schema.json` (written or refreshed at the root); `--no-schema` leaves it out. See [Editor support](../guide/editor-support.md). |
 | `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
 | `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
 | `edit` | A numbered browser of the project's documents. The chosen one opens in `$VISUAL`/`$EDITOR` (or the system opener) with `ym live` running on it; `--no-live` opens the editor only. |

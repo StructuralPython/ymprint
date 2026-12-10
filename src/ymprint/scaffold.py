@@ -946,6 +946,8 @@ class AddResult:
     notes: list[str] = field(default_factory=list)
     # The file was an existing data file, registered as it is (nothing written).
     existing: bool = False
+    # The project's schema file, when the document was pointed at it.
+    schema: Optional[pathlib.Path] = None
 
 
 def data_suffixes() -> list[str]:
@@ -1117,6 +1119,7 @@ def add_file(
     role: Role = None,
     notes: bool = False,
     build: bool = True,
+    schema: bool = True,
     on_written: Optional[Callable[["AddResult"], None]] = None,
 ) -> AddResult:
     """
@@ -1129,6 +1132,10 @@ def add_file(
 
     An existing file with role "data" (a spreadsheet made elsewhere, say) is
     registered as it is: nothing is written and no add hooks run.
+
+    With 'schema', a new YAML document starts with a line that points editors at
+    the project's `<app>.schema.json`, which is written (or refreshed) at the
+    project root.
     """
     config_path = pathlib.Path(config_path).resolve()
     if (data_name is None) != (role is None):
@@ -1218,6 +1225,8 @@ def add_file(
         else:
             notes_text = data_notes(app, config_path, event.kind)
             text = _after_docstring(text, notes_text) if event.kind == "script" else notes_text + "\n" + text
+    if schema and event.kind == "document" and event.path.suffix.lower() in DOCUMENT_SUFFIXES:
+        text = _point_at_schema(app, config_path.parent, event.path, text, result)
     event.text = text
 
     if event.path.exists():
@@ -1232,6 +1241,22 @@ def add_file(
     for hook in app.add_hooks.after_add:
         hook(event)
     return result
+
+
+def _point_at_schema(app: "Ymprint", root: pathlib.Path, path: pathlib.Path, text: str, result: AddResult) -> str:
+    """'text' with a first line naming the project's schema file, which is written or refreshed."""
+    from .schema import has_modeline, modeline, schema_file, write_schema_file
+
+    if has_modeline(text):
+        return text
+    target = schema_file(app, root)
+    try:
+        write_schema_file(app, target)
+    except Exception as exc:  # the document matters more than the editor support
+        result.notes.append(f"No editor schema: writing {target.name} failed ({exc}).")
+        return text
+    result.schema = target
+    return modeline(path, target) + text
 
 
 def _after_docstring(text: str, notes: str) -> str:

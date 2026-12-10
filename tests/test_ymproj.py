@@ -27,6 +27,13 @@ def write(path: pathlib.Path, text: str) -> pathlib.Path:
     return path
 
 
+def body(path: pathlib.Path) -> str:
+    """A new document's text after the line that points editors at the schema."""
+    first, rest = path.read_text().split("\n", 1)
+    assert first.startswith("# yaml-language-server: $schema="), first
+    return rest
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """A home folder with a git repository in it: tmp/home/repo."""
@@ -153,7 +160,7 @@ def test_add_writes_and_registers_each_kind(project, repo, name, role, section):
 def test_the_templates(project, repo):
     app = Ymprint()
     add_file(app, project, repo / "reports" / "beam_check.yml")
-    assert (repo / "reports" / "beam_check.yml").read_text().startswith("Beam check:\n")
+    assert body(repo / "reports" / "beam_check.yml").startswith("Beam check:\n")
     add_file(app, project, repo / "a" / "frame.py", data_name="frame", role="from")
     script = (repo / "a" / "frame.py").read_text()
     assert "from ymprint.project import data, publish" in script
@@ -295,7 +302,7 @@ def test_before_add_can_change_the_path_and_vars(project, repo):
         event.vars["title"] = "Renamed"
 
     add_file(app, project, repo / "doc.yml")
-    assert (repo / "reports" / "doc.yml").read_text() == "Renamed:\n  - Hello.\n"
+    assert body(repo / "reports" / "doc.yml") == "Renamed:\n  - Hello.\n"
     assert "reports/doc.yml" in config_text(project)
 
 
@@ -334,7 +341,7 @@ def test_the_first_template_hook_with_text_wins_and_after_add_sees_it(project, r
         seen.append(event.text)
 
     add_file(app, project, repo / "beam.yml")
-    assert seen == ["# document\nBeam: []\n"]
+    assert seen == ["# yaml-language-server: $schema=ym.schema.json\n# document\nBeam: []\n"]
 
 
 def test_a_custom_apps_project_cli_uses_its_own_starter(project, repo):
@@ -910,7 +917,7 @@ def test_the_first_add_of_an_app_with_a_project_template_starts_from_it(template
     result = run(["add", str(folder / "deck.yml")], input="\n", app=app)
     assert result.exit_code == 0, result.output
     assert "From the project template: _house/note.yml, _house/sheet.pdf, project.yml." in result.output
-    assert (folder / "N1-deck.yml").read_text() == "_vars:\n  title: Deck\nDeck:\n  - Text.\n"
+    assert body(folder / "N1-deck.yml") == "_vars:\n  title: Deck\nDeck:\n  - Text.\n"
 
 
 def test_ymproj_init_takes_a_project_template(template, repo):
@@ -945,3 +952,60 @@ def test_an_app_that_renders_differently_is_warned_about(tmp_path):
     ]
     with pytest.warns(UserWarning, match="won't build the same with `ym build`"):
         app.project_cli()
+
+
+# --- the editor schema ---------------------------------------------------------------------------
+
+
+def test_add_points_a_new_document_at_the_projects_schema(project, repo):
+    result = add_file(Ymprint(), project, repo / "reports" / "beam.yml")
+    schema = repo / "ym.schema.json"
+    assert result.schema == schema
+    assert (repo / "reports" / "beam.yml").read_text().startswith("# yaml-language-server: $schema=../ym.schema.json\n")
+    assert "_table" in json.loads(schema.read_text())["propertyNames"]["then"]["pattern"]
+
+
+def test_add_points_only_yaml_documents_at_the_schema(project, repo):
+    add_file(Ymprint(), project, repo / "calc.py")
+    add_file(Ymprint(), project, repo / "loads.yml", data_name="loads", role="data")
+    assert "yaml-language-server" not in (repo / "calc.py").read_text()
+    assert "yaml-language-server" not in (repo / "loads.yml").read_text()
+
+
+def test_add_keeps_a_templates_own_schema_line(project, repo):
+    app = Ymprint(starter_document="# yaml-language-server: $schema=elsewhere.json\n{title}: []\n")
+    add_file(app, project, repo / "doc.yml")
+    assert (repo / "doc.yml").read_text().count("yaml-language-server") == 1
+    assert not (repo / "ym.schema.json").exists()
+
+
+def test_add_no_schema(project, repo):
+    result = run(["add", "--no-schema", str(repo / "doc.yml")])
+    assert result.exit_code == 0, result.output
+    assert "yaml-language-server" not in (repo / "doc.yml").read_text()
+    assert not (repo / "ym.schema.json").exists()
+
+
+def test_add_says_where_the_schema_is(project, repo):
+    result = run(["add", str(repo / "doc.yml")])
+    assert "Editors check it against repo/ym.schema.json." in result.output
+
+
+def test_add_still_writes_the_document_when_the_schema_fails(project, repo, monkeypatch):
+    monkeypatch.setattr("ymprint.schema.document_schema", lambda app: 1 / 0)
+    result = add_file(Ymprint(), project, repo / "doc.yml")
+    assert result.schema is None
+    assert "yaml-language-server" not in (repo / "doc.yml").read_text()
+    assert any(n.startswith("No editor schema: writing ym.schema.json failed") for n in result.notes)
+
+
+def test_build_refreshes_a_schema_the_project_has(project, repo):
+    schema = repo / "ym.schema.json"
+    run_build = lambda: CliRunner().invoke(Ymprint().cli(), ["build", "--project", str(repo)], terminal_width=200)
+    result = run_build()
+    assert not schema.exists(), result.output  # a project without one doesn't get one
+    schema.write_text("{}\n")
+    result = run_build()
+    assert "Updated ym.schema.json to match the installed blocks." in result.output
+    assert json.loads(schema.read_text())["$schema"].endswith("2020-12/schema")
+    assert "ym.schema.json" not in run_build().output  # unchanged: not rewritten
