@@ -15,7 +15,7 @@ from reportlab.platypus import Paragraph
 
 from ymprint import Ymprint, plugins
 from ymprint.errors import BlockError
-from ymprint.schema import accept_vars
+from ymprint.schema import VAR_REF, for_editors
 
 
 class BeamParams(BaseModel):
@@ -190,19 +190,23 @@ def test_schema_is_valid_json_schema():
 def test_declared_block_describes_its_fields():
     beam = make_app().json_schema()["$defs"]["block_beam"]
     assert beam["description"] == "A one-line beam summary."
-    # The whole value may be a $var too (`_beam: $params`), so the object is one branch.
-    obj, var = beam["anyOf"]
-    assert var["pattern"].startswith("^\\$")
+    # The whole value may be a $var too (`_beam: $params`): if it is one, it's accepted.
+    assert beam["if"] == VAR_REF and beam["then"] is True
+    obj = beam["else"]
     assert obj["properties"]["span"]["description"] == "Span in metres."
     assert obj["required"] == ["span", "load"]
 
 
-def test_accept_vars_keeps_docs_on_the_wrapper():
-    out = accept_vars({"type": "number", "description": "Span.", "default": 1})
-    assert out["description"] == "Span." and out["default"] == 1
-    assert out["anyOf"][0] == {"type": "number"}
-    assert out["anyOf"][1]["pattern"] == r"^\$+[^\W\d]\w*$"
-    assert accept_vars({"type": "string"}) == {"type": "string"}  # free text is left alone
+def test_for_editors_keeps_docs_on_the_wrapper():
+    out = for_editors({"type": "number", "description": "Span.", "default": 1})
+    assert out == {"description": "Span.", "default": 1, "if": VAR_REF, "then": True, "else": {"type": "number"}}
+    assert for_editors({"type": "string"}) == {"type": "string"}  # free text is left alone
+
+
+def test_for_editors_makes_null_a_shortcut():
+    out = for_editors({"anyOf": [{"type": "number"}, {"type": "null"}], "title": "Size"})
+    assert out == {"title": "Size", "if": {"anyOf": [{"type": "null"}, VAR_REF]}, "then": True,
+                   "else": {"type": "number"}}
 
 
 # (document, valid for the schema?, renders?)  The two disagree only where noted.
@@ -270,8 +274,8 @@ def test_slide_layout_frames(frame, valid, validator):
 
 def test_frame_box_positions_are_labelled():
     frame = make_app().json_schema()["$defs"]["doc.FrameConfig"]
-    bare = frame["anyOf"][-1]
-    titles = [item.get("title") or item["anyOf"][0].get("title") for item in bare["anyOf"][0]["prefixItems"]]
+    bare = frame["anyOf"][-1]  # front matter takes no $vars, so it isn't wrapped
+    titles = [item["title"] for item in bare["prefixItems"]]
     assert titles == ["left", "top", "width", "height"]
 
 
@@ -327,3 +331,33 @@ def test_plugin_model_keys_show_in_help(installed):
     items = block_help("_stamp", Ymprint().render_blocks())["items"]
     assert ("pre", "Stamps the page.") in items
     assert ("key", "text", "Required.") in items and ("key", "size", "Default 10.") in items
+
+
+
+# --- error messages an editor shows ----------------------------------------------------------
+
+from jsonschema.exceptions import best_match
+
+
+@pytest.mark.parametrize("app, doc, message", [
+    ("calc", {"D": {"_beam": {"span": "six", "load": 1}}}, "'six' is not of type 'number'"),
+    ("calc", {"D": [{"_beam": {"span": 6, "load": 1, "support": "pinned"}}]}, "'pinned' is not one of ['simple', 'fixed']"),
+    ("calc", {"D": {"_beam": {"span": 6}}}, "'load' is a required property"),
+    ("ym", {"X": {"_code": {"source": "x", "size": "big"}}}, "'big' is not of type 'number'"),
+    ("ym", {"X": {"_hrule": {"cap": "flat"}}}, "'flat' is not one of ['square', 'round', 'butt']"),
+    ("ym", {"X": {"_p": {"style": "fine"}}}, "'content' is a required property"),
+    ("ym", {"X": {"_p": ["a"]}}, "['a'] is not of type 'string', 'number'"),
+    ("ym", {"X": [{"_include": {"path": "p", "bogus": 1}}]}, "('bogus' was unexpected)"),
+    ("ym", {"X": {"_tabel": {}}}, "'_tabel' does not match"),
+])
+def test_one_clear_error(app, doc, message):
+    schema = make_app().json_schema() if app == "calc" else Ymprint(plugin_blocks=False).json_schema()
+    errors = list(Draft202012Validator(schema).iter_errors(doc))
+    assert len(errors) == 1, [e.message for e in errors]
+    assert message in best_match(iter(errors)).message
+
+
+def test_unknown_key_message_for_editors():
+    then = Ymprint(plugin_blocks=False).json_schema()["propertyNames"]["then"]
+    assert then["patternErrorMessage"].startswith("Not a block or document key")
+    assert "_table" in then["patternErrorMessage"]

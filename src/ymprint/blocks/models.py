@@ -61,12 +61,20 @@ class BlockModel(BaseModel):
         if cls.bare is not None:
             field = dict(target["properties"][cls.bare])
             field.pop("title", None)
+            field.pop("default", None)
+            if {"type": "null"} in field.get("anyOf", []):  # a bare value is never null
+                rest = [b for b in field.pop("anyOf") if b != {"type": "null"}]
+                field |= rest[0] if len(rest) == 1 else {"anyOf": rest}
             others.append(field)
         if cls.empty_ok:
             others.append({"type": "null"})
         if others:
+            # Checked by type (if a mapping, as the mapping), so a mistake in the
+            # mapping is reported as itself rather than as "not valid under any".
             mapping = {k: target.pop(k) for k in list(target) if k not in ("title", "description")}
-            target["anyOf"] = [mapping, *others]
+            target["if"] = {"type": "object"}
+            target["then"] = mapping
+            target["else"] = others[0] if len(others) == 1 else {"anyOf": others}
         return schema
 
 
@@ -78,7 +86,11 @@ class BlockModel(BaseModel):
             if not isinstance(alias, AliasChoices):
                 continue
             for old in alias.choices[1:]:
-                target["properties"][old] = {"deprecated": True, "description": f"Deprecated: use {name}."}
+                target["properties"][old] = {
+                    "deprecated": True,
+                    "description": f"Deprecated: use {name}.",
+                    "deprecationMessage": f"`{old}` is deprecated: use `{name}`.",  # VS Code shows this
+                }
             if name in target.get("required", []):
                 target["required"].remove(name)
                 if not target["required"]:
@@ -133,6 +145,9 @@ Theme = Literal["light", "dark"]
 
 class ParagraphParams(BlockModel):
     """A paragraph with no heading, optionally in a named text style."""
+    # content, unless text is given: an `if`, so a missing one reads "'content' is a required property".
+    model_config = ConfigDict(json_schema_extra={"if": {"required": ["text"]}, "then": True,
+                                                 "else": {"required": ["content"]}})
     bare: ClassVar[str] = "content"
 
     content: Optional[Text] = Field(None, description="The text (or give it as the value). text is an alias.")

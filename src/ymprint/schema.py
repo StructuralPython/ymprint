@@ -159,43 +159,100 @@ def block_value_schema(code: str, convert: Any, defs: dict) -> tuple[dict, str]:
     return ({"description": doc} if doc else {}), ("docstring" if doc else "none")
 
 
-# --- making schemas accept $var -------------------------------------------------------
+# --- $var, null, and error messages an editor can show ---------------------------------
+#
+# A value that may be a `$var` could be `anyOf: [the real schema, a $var string]`, but
+# then a wrong value fails both branches, and an editor reports the one it likes best:
+# for `span: six`, "'six' does not match '^\$+...'". So the shortcuts are an `if`
+# instead: a `$var` (or a null, for an optional field) is accepted outright, and
+# anything else is checked against the real schema alone, whose error is the one shown:
+# "'six' is not of type 'number'".
 
 _MAPS = ("properties", "patternProperties", "$defs")
-_LISTS = ("anyOf", "oneOf", "allOf", "prefixItems")
+_BRANCHES = ("anyOf", "oneOf", "allOf")
 _ONE = ("items", "additionalProperties", "not")
-_HOIST = ("title", "description", "default", "examples")
+_HOIST = ("title", "description", "default", "examples", "deprecated")
+_NULL = {"type": "null"}
 
 
-def accept_vars(schema: Any) -> Any:
+def _takes_text(schema: dict) -> bool:
+    """Whether 'schema' accepts any string, so a `$var` passes it already."""
+    kind = schema.get("type")
+    kinds = kind if isinstance(kind, list) else [kind]
+    if "string" in kinds and not any(k in schema for k in ("enum", "const", "pattern", "format")):
+        return True
+    if any(_takes_text(b) for key in ("anyOf", "oneOf") for b in schema.get(key, [])):
+        return True
+    return any(isinstance(schema.get(k), dict) and _takes_text(schema[k]) for k in ("then", "else"))
+
+
+def _is_value(schema: dict) -> bool:
+    """Whether 'schema' constrains a value (not just structure, or a bare $ref)."""
+    return any(k in schema for k in ("type", "enum", "const", "anyOf", "oneOf", "if"))
+
+
+def for_editors(schema: Any, *, shortcut: bool = True) -> Any:
     """
     Returns 'schema' with every value that isn't free text also allowed to be a
-    `$var` string: without it, a field typed `number` would reject `span: $L`,
-    which ymprint accepts.
+    `$var` (which ymprint substitutes before the block sees it), and every optional
+    value's null made a shortcut too, both as `if`s so that a wrong value gets one
+    clear error. 'shortcut' False leaves this level as it is (a union's branches).
     """
     if not isinstance(schema, dict):
         return schema
     out = dict(schema)
     for key in _MAPS:
         if key in out:
-            out[key] = {name: accept_vars(sub) for name, sub in out[key].items()}
-    for key in _LISTS:
-        if key in out:
-            out[key] = [accept_vars(sub) for sub in out[key]]
+            out[key] = {name: for_editors(sub) for name, sub in out[key].items()}
     for key in _ONE:
         if isinstance(out.get(key), dict):
-            out[key] = accept_vars(out[key])
+            out[key] = for_editors(out[key])
+    if "prefixItems" in out:
+        out["prefixItems"] = [for_editors(sub) for sub in out["prefixItems"]]
+    for key in _BRANCHES:
+        if key in out:
+            out[key] = [for_editors(sub, shortcut=False) for sub in out[key]]
+    for key in ("then", "else"):  # the cases of a type dispatch, like a union's branches
+        if isinstance(out.get(key), dict):
+            out[key] = for_editors(out[key], shortcut=False)
+    if not shortcut or not _is_value(out):
+        return out
 
-    if any(k in out for k in ("anyOf", "oneOf", "allOf")) and "type" not in out:
-        return out  # alternatives, each done above (with a type, they are constraints)
-    kind = out.get("type")
-    constrained_string = kind == "string" and any(k in out for k in ("enum", "const", "pattern", "format"))
-    not_string = "$ref" in out or "enum" in out or "const" in out or (kind is not None and kind != "string")
-    if constrained_string or not_string:
-        wrapper = {k: out.pop(k) for k in _HOIST if k in out}
-        wrapper["anyOf"] = [out, VAR_REF]
-        return wrapper
-    return out
+    shortcuts = []
+    branches = out.get("anyOf")
+    if branches and _NULL in branches and "type" not in out:
+        rest = [b for b in branches if b != _NULL]
+        del out["anyOf"]
+        if len(rest) == 1:
+            out = {**out, **rest[0]}
+        else:
+            out["anyOf"] = rest
+        shortcuts.append(_NULL)
+    if not _takes_text(out):
+        shortcuts.append(VAR_REF)
+    if not shortcuts:
+        return out
+    wrapper = {k: out.pop(k) for k in _HOIST if k in out}
+    wrapper |= {"if": shortcuts[0] if len(shortcuts) == 1 else {"anyOf": shortcuts}, "then": True, "else": out}
+    return wrapper
+
+
+def by_type(cases: list[dict]) -> dict:
+    """
+    One schema from alternatives that differ in JSON type, as `if`s on the type, so
+    a value is checked against its own case only: a mistake inside a mapping is
+    reported as itself, not as "not valid under any of the given schemas".
+    The last case is the fallback.
+    """
+    *first, last = cases
+    if not first:
+        return last
+    case = first[0]
+    kind = case["type"]
+    return {"if": {"type": kind}, "then": case, "else": by_type(first[1:] + [last])}
+
+
+accept_vars = for_editors  # its first name
 
 
 def _partial(schema: Any) -> Any:
@@ -252,9 +309,7 @@ def document_schema(app: "Ymprint", sources: dict[str, str] | None = None) -> di
         patterns: dict[str, Any] = {
             r"^_(ul|ol)(_.+)?$": {"type": "array", "items": node_ref},
             # `_include: partial` or `_include: {path: partial, with: {...}}`
-            r"^_include(_.+)?$": {
-                "anyOf": [
-                    {"type": "string"},
+            r"^_include(_.+)?$": by_type([
                     {
                         "type": "object",
                         "properties": {
@@ -265,33 +320,44 @@ def document_schema(app: "Ymprint", sources: dict[str, str] | None = None) -> di
                         "required": ["path"],
                         "additionalProperties": False,
                     },
-                ]
-            },
+                    {"type": "string"},
+            ]),
         }
         for code in codes:
             patterns[f"^{code}(_.+)?$"] = {"$ref": f"#/$defs/block{code}"}
-        structural = "|".join(c[1:] for c in STRUCTURAL)
-        allowed = [f"^_({structural})(_.+)?$", *(f"^{c}(_.+)?$" for c in codes)]
+        names = [c[1:] for c in (*codes, *STRUCTURAL)]
+        allowed = f"^_({'|'.join(names)})(_.+)?$"
         properties: dict[str, Any] = {"_textstyle": {"type": "string"}}
         if root:
             properties |= front
-            allowed.append(f"^({'|'.join(FRONT_MATTER)})$")
+            allowed = f"^(_({'|'.join(names)})(_.+)?|{'|'.join(FRONT_MATTER)})$"
         return {
             "type": "object",
             "properties": properties,
             "patternProperties": patterns,
-            "propertyNames": {"anyOf": [{"pattern": "^[^_]"}, *({"pattern": p} for p in allowed)]},
+            # A key starting with an underscore must be a block or a structural key.
+            "propertyNames": {
+                "if": {"pattern": "^_"},
+                "then": {
+                    "pattern": allowed,
+                    "patternErrorMessage": (  # VS Code shows this instead of the pattern
+                        "Not a block or document key: ymprint would render it as a heading. "
+                        f"Blocks: {', '.join(codes)}."
+                    ),
+                },
+            },
             "additionalProperties": node_ref,
         }
 
-    all_defs = {name: accept_vars(sub) for name, sub in (blocks | defs).items()}
-    all_defs["node"] = {
-        "anyOf": [
-            {"type": ["string", "number", "boolean", "null"]},
-            {"type": "array", "items": node_ref},
-            {"$ref": "#/$defs/mapping"},
-        ]
-    }
+    # Block values may hold $vars; front matter (doc., style., tablestyle.) may not.
+    block_defs = {name for name in defs if name.split(".")[0] in codes}
+    all_defs = {name: for_editors(sub) for name, sub in blocks.items()}
+    all_defs |= {name: for_editors(sub) if name in block_defs else sub for name, sub in defs.items()}
+    all_defs["node"] = by_type([
+        {"type": "object", "$ref": "#/$defs/mapping"},
+        {"type": "array", "items": node_ref},
+        {"type": ["string", "number", "boolean", "null"]},
+    ])
     all_defs["mapping"] = mapping(root=False)
 
     return {"$schema": DIALECT, "title": f"{app.name} document", **mapping(root=True), "$defs": all_defs}

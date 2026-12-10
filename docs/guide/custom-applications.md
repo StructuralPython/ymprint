@@ -343,6 +343,11 @@ Every value may also be a `$var` reference, as in a document. A key that starts 
 underscore must be a known block, so a typo such as `_tabel` is flagged. Headings and
 text are free.
 
+The schema is written so that a mistake gets one error, about the field that's wrong:
+`span: six` reads "'six' is not of type 'number'", and a missing field "'load' is a
+required property". In VS Code, an unknown block key says it isn't a block and lists the
+blocks there are, and a deprecated name such as `src` is struck through.
+
 To point an editor at it, for example VS Code with the YAML extension, add a modeline to
 the top of the document:
 
