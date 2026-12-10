@@ -1,0 +1,22 @@
+_vars:
+  note_no: {{ new.data_name }}
+  note_title: {{ new.title }}
+  designer: {{ new.author }}
+  date: {{ new.date }}
+  # The title block's project fields, from project.yml.
+  name: "{{ project.name }}"
+  number: "{{ project.number }}"
+  client: "{{ project.client }}"
+
+# What later notes can read, as {{ new.data_name }}.<name>.
+_export:
+  title: $note_title
+
+{{ new.title }}:
+  - _py:      # forallpeople's structural units: mm, kN, MPa, ...
+      echo: false
+      source: |
+        import forallpeople as si
+        si.environment("structural", top_level=True)
+  - _hc: |
+      ## Inputs

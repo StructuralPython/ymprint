@@ -1,0 +1,72 @@
+# Data sources in this project (from riverside-footbridge.ymprint.yml):
+#   project =  project.yml
+# Use them as {{ project }} in text, $project in blocks, and project in _py / _hc.
+
+_vars:
+  note_no: DN01
+  note_title: Deck slab
+  designer: A. Engineer
+  date: 2026-11-30
+  # The title block's project fields, from project.yml.
+  name: "{{ project.name }}"
+  number: "{{ project.number }}"
+  client: "{{ project.client }}"
+
+# What later notes can read, as DN01.<name>.
+_export:
+  title: $note_title
+  w_D: $w_D
+  w_L: $w_L
+
+Deck slab:
+  - _py:      # forallpeople's structural units: mm, kN, MPa, ...
+      echo: false
+      source: |
+        import forallpeople as si
+        si.environment("structural", top_level=True)
+  - >
+    The deck is a 200 mm cast-in-place slab, 3.6 m wide, on two steel stringers at
+    2.4 m centres. This note finds the line load on each stringer and checks the slab
+    between them.
+  - _py:
+      echo: false
+      source: |
+        area = {row["item"]: row["kPa"] for row in loads["Area loads"]}
+        rail = {row["item"]: row["kN_per_m"] for row in loads["Line loads"]}["Railing"]
+        uls = {row["name"]: row for row in loads["Combinations"]}["ULS2"]
+        q_surf, q_serv, q_ped = area["Surfacing"] * kPa, area["Services"] * kPa, area["Pedestrian"] * kPa
+  - _hc: |
+      ## Area loads
+      t_s = 200 * mm  # slab thickness
+      gamma_c = 24 * kN / m**3  # reinforced concrete
+      q_slab = t_s * gamma_c
+      q_SDL = q_surf + q_serv  # surfacing and services, loads.xlsx
+      q_L = q_ped  # pedestrian live load, loads.xlsx
+  - _hc: |
+      ## Line loads on each stringer
+      b_deck = 3.6 * m
+      b_trib = b_deck / 2  # each stringer carries half the deck
+      w_rail = rail * kN / m  # railing, loads.xlsx
+      w_D = (q_slab + q_SDL) * b_trib + w_rail
+      w_L = q_L * b_trib
+  - _hc: |
+      ## Slab flexure between the stringers
+      # A 1 m strip, continuous over the stringers.
+      s = 2.4 * m  # stringer spacing
+      b = 1 * m
+      alpha_D = uls["D"]  # ULS2, loads.xlsx
+      alpha_L = uls["L"]
+      w_f = (alpha_D * (q_slab + q_SDL) + alpha_L * q_L) * b
+      M_f = w_f * s**2 / 10
+      ## Resistance: 15M bars at 200 mm
+      A_s = 1000 * mm**2  # per metre
+      d = t_s - 30 * mm - 8 * mm
+      f_c = 35 * MPa
+      f_y = 400 * MPa
+      phi_c = 0.65
+      phi_s = 0.85
+      alpha_1 = 0.85 - 0.0015 * 35
+      a = phi_s * A_s * f_y / (alpha_1 * phi_c * f_c * b)
+      M_r = phi_s * A_s * f_y * (d - a / 2)
+      U = M_f / M_r
+  - "The slab works at {{ '%.2f' | format(U) }} of its flexural resistance."

@@ -1,0 +1,5 @@
+# The project's details. Notes read them as {{ project.name }}, and every note's
+# title block shows them; changing one rebuilds every note.
+name: Riverside Footbridge
+number: NS-2026-131
+client: City of Riverside

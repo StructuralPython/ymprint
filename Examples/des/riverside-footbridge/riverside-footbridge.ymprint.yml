@@ -1,0 +1,46 @@
+# The ymprint project config for riverside-footbridge.
+#
+# _data declares the project's data sources by name; _build.documents lists the
+# documents `ym build` renders. `add` fills both in as you add files.
+# Made by des: Northgate Structural design notes. Everything here is plain ymprint,
+# so `ym build` builds the project the same as `des build`.
+
+# The house style: every note is set on the design-note sheet.
+_doc:
+  page-size: a4
+  templates:
+    default:
+      margins: {top: 140.0, left: 46.0, right: 112.0, bottom: 54.0}
+      background:
+        filepath: _des/letterhead.pdf
+_style:
+  body:
+    size: 9.5
+  headings:
+    color: "#0E2238"
+    ratio: major second
+
+# How `add` names a new note: DN01-deck-slab.yml, which produces the data source
+# DN01, starts from _des/note.yml and lists the notes before it.
+_add:
+  documents:
+    name: "DN{n:02d}-{name}"
+    data: "DN{n:02d}"
+    template: _des/note.yml
+    notes: true
+
+_data:
+  # The project's details, for every note's title block. Fill them in.
+  project: project.yml
+  DN01:
+    from: DN01-deck-slab.yml
+  loads: loads.xlsx
+  members: members.csv
+  DN02:
+    from: DN02-stringers.yml
+  DN03:
+    from: DN03-pier-bearings.yml
+  DN04:
+    from: DN04-pier-column.yml
+_build:
+  documents: []

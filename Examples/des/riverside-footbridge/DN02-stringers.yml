@@ -1,0 +1,70 @@
+# Data sources in this project (from riverside-footbridge.ymprint.yml):
+#   project =  project.yml
+#   DN01    <- DN01-deck-slab.yml: title, w_D, w_L
+#   loads   =  loads.xlsx
+#   members =  members.csv
+# Use them as {{ project }} in text, $project in blocks, and project in _py / _hc.
+
+_vars:
+  note_no: DN02
+  note_title: Stringers
+  designer: A. Engineer
+  date: 2026-11-30
+  # The title block's project fields, from project.yml.
+  name: "{{ project.name }}"
+  number: "{{ project.number }}"
+  client: "{{ project.client }}"
+
+# What later notes can read, as DN02.<name>.
+_export:
+  title: $note_title
+  R_A_D: $R_A_D
+  R_A_L: $R_A_L
+  R_B_D: $R_B_D
+  R_B_L: $R_B_L
+
+Stringers:
+  - _py:      # forallpeople's structural units: mm, kN, MPa, ...
+      echo: false
+      source: |
+        import forallpeople as si
+        si.environment("structural", top_level=True)
+  - >
+    Each stringer is continuous over the pier, B, between the abutments A and C. The
+    spans and section come from the member schedule (members.csv); the line loads come
+    from {{ DN01.title | lower }}, DN01: {{ DN01.w_D }} dead and {{ DN01.w_L }} live.
+  - _py:
+      echo: false
+      source: |
+        member = members[0]
+        uls = {row["name"]: row for row in loads["Combinations"]}["ULS2"]
+        stringer = {
+            "spans": [member["span_1_m"] * m, member["span_2_m"] * m],
+            "e": 200 * GPa,
+            "i": member["Ix_1e6mm4"] * 1e6 * mm**4,
+            "depth": member["d_mm"] * mm,
+            "node_labels": ["A", "B", "C"],
+            "loads": [
+                {"dist": {"w": DN01["w_D"], "case": "D"}},
+                {"dist": {"w": DN01["w_L"], "case": "L"}},
+            ],
+            "load_combos": {"ULS2": {"D": uls["D"], "L": uls["L"]}},
+            "results": {"diagrams": ["moment", "shear", "reactions"]},
+        }
+  - _beam_s1:
+      beam: $stringer
+      caption: "Stringer {{ members[0].mark }}: loads from DN01, ULS2 envelopes"
+  - _py:
+      echo: false
+      source: |
+        R_A_D, R_A_L = s1["reactions"]["A"]["D"]["Fy"] * kN, s1["reactions"]["A"]["L"]["Fy"] * kN
+        R_B_D, R_B_L = s1["reactions"]["B"]["D"]["Fy"] * kN, s1["reactions"]["B"]["L"]["Fy"] * kN
+        M_pos, M_neg = s1["moment"]["envelope"]["max"] * kN * m, -s1["moment"]["envelope"]["min"] * kN * m
+        Z_x, F_y = member["Zx_1e3mm3"] * 1e3 * mm**3, member["Fy_MPa"] * MPa
+  - _hc: |
+      ## Flexure, {{ members[0].section }}
+      # Z_x and F_y from the member schedule.
+      phi = 0.9
+      M_r = phi * Z_x * F_y
+      U_pos = M_pos / M_r  # sagging, span BC
+      U_neg = M_neg / M_r  # hogging over the pier, braced by the deck

@@ -1,0 +1,47 @@
+# Data sources in this project (from riverside-footbridge.ymprint.yml):
+#   project =  project.yml
+#   DN01    <- DN01-deck-slab.yml: title, w_D, w_L
+#   loads   =  loads.xlsx
+#   members =  members.csv
+#   DN02    <- DN02-stringers.yml: title, R_A_D, R_A_L, R_B_D, R_B_L
+# Use them as {{ project }} in text, $project in blocks, and project in _py / _hc.
+
+_vars:
+  note_no: DN03
+  note_title: Pier bearings
+  designer: A. Engineer
+  date: 2026-11-30
+  # The title block's project fields, from project.yml.
+  name: "{{ project.name }}"
+  number: "{{ project.number }}"
+  client: "{{ project.client }}"
+
+# What later notes can read, as DN03.<name>.
+_export:
+  title: $note_title
+  P_f: $P_f
+
+Pier bearings:
+  - _py:      # forallpeople's structural units: mm, kN, MPa, ...
+      echo: false
+      source: |
+        import forallpeople as si
+        si.environment("structural", top_level=True)
+  - >
+    Each stringer sits on a plain elastomeric pad at the pier. The reactions come from
+    {{ DN02.title | lower }}, DN02.
+  - _hc: |
+      ## Reactions at the pier, per stringer
+      R_D = DN02["R_B_D"]
+      R_L = DN02["R_B_L"]
+      P_s = R_D + R_L  # service
+      P_f = 1.25 * R_D + 1.5 * R_L  # ULS2
+      ## Pad, 300 x 400 x 25 mm
+      L_p = 300 * mm
+      W_p = 400 * mm
+      h_ri = 25 * mm
+      A_p = L_p * W_p
+      S = L_p * W_p / (2 * h_ri * (L_p + W_p))  # shape factor
+      sigma_s = P_s / A_p
+      sigma_lim = 7 * MPa  # service limit, plain pads
+      U = sigma_s / sigma_lim
