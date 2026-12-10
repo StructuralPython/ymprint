@@ -17,6 +17,7 @@ from .exceptions import YMPrintSyntaxException
 from .outline import heading_style_name, mark_outline
 from .includes import build_include, extract_include
 from .blocks import convert_blocks, get_variable_name, warn_author
+from .variables import VariableError, resolve
 from .blocks.registry import RESERVED_CODES, parse_block_key
 from .slides import build_slide, _extract_slide_directive, _misplaced_directive_message
 
@@ -248,10 +249,12 @@ def convert_variable(value: str, context: dict) -> list:
     mappings) renders as a table; anything else is an error.
     """
     name = get_variable_name(value)
-    variables = context["vars"]
-    if name not in variables:
-        raise YMPrintSyntaxException(f"{value} is used as content but no variable {name!r} is defined.")
-    data = variables[name]
+    try:
+        data = resolve(value, context["vars"])
+    except KeyError:
+        raise YMPrintSyntaxException(f"{value} is used as content but no variable {name!r} is defined.") from None
+    except VariableError as exc:
+        raise YMPrintSyntaxException(f"{value} is used as content, but {exc}") from None
     if is_table_data(data):
         return convert_table(data, context, templated=False)
     raise YMPrintSyntaxException(

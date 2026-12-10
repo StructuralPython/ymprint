@@ -4,11 +4,9 @@ YAML_Values: TypeAlias =Union[str, list, dict, float, int, None]
 
 def check_for_variable(value: YAML_Values, context: dict) -> bool:
     """Returns True if `value` represents a variable to be evaluated from the context vars"""
-    return (
-        isinstance(value, str)
-        and value.startswith("$")
-        and value.lstrip("$").isidentifier()
-    )
+    from .variables import is_reference
+
+    return is_reference(value)
 
 
 def check_for_paragraph(value: YAML_Values, context: dict) -> bool:

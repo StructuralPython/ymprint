@@ -37,6 +37,7 @@ from pydantic import TypeAdapter, ValidationError
 from ruamel.yaml import YAML
 
 from .errors import BlockError
+from .variables import PATTERN as VAR_PATTERN
 
 if TYPE_CHECKING:
     from .app import Ymprint
@@ -45,7 +46,7 @@ DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
 # A `$name` reference to a document variable. Any value in a block may be one; the
 # real value is the variable's Python object, substituted at render time.
-VAR_REF = {"type": "string", "pattern": r"^\$+[^\W\d]\w*$", "description": "A $variable reference."}
+VAR_REF = {"type": "string", "pattern": VAR_PATTERN, "description": "A $variable reference (or a path into one: $beam.span)."}
 
 _adapters: dict[Any, TypeAdapter] = {}
 

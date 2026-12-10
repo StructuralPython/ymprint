@@ -8,7 +8,6 @@ from PIL import Image as PillowImg
 from reportlab.platypus import Table, Image, Paragraph
 from . import content_box
 from . import blockstyles
-from ..content_converters import render_template
 from .models import FigureParams
 
 if TYPE_CHECKING:
@@ -22,7 +21,7 @@ def convert_matplotfig_block(block_key: str, block_value: FigureParams, context:
     caption_textstyle = blockstyles.get_text_styles(blockstyles.block_scale(context)).get('image_caption')
     caption = block_value.caption
     if caption:
-        caption = render_template(str(caption), context["vars"])
+        caption = str(caption)
     available_width = content_box(context)['width']
     available_height = content_box(context)['height']
     fig: Figure = block_value.fig

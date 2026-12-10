@@ -74,6 +74,9 @@ Document Variables:
 
 Use dotted access (`{{e.key2}}`) to reach into nested mappings.
 
+Templates work in headings, paragraphs and list items, and in every text field of a block:
+`caption: "Span {{ beam.span }} m"`. See [Templates in blocks](../reference/blocks.md#block-templates).
+
 :::{tip}
 A paragraph immediately followed by a list can sometimes be misread as a bullet. A common
 fix is a zero-height spacer between them:
@@ -113,6 +116,30 @@ hold tabular data (a list of mappings), which renders as a table; see
 [Tables from data](#tables-from-data). Any other value raises an error. For display text, use
 Jinja (`{{name}}`) instead.
 :::
+
+(vars-paths)=
+### Reaching inside a variable
+
+A `$var` can go on into the value, as a `{{ }}` template does: through a mapping's keys, a
+list's items, or an object's attributes. The block gets the part itself, not text.
+
+| You write | You get |
+| --- | --- |
+| `$beam.span` | the attribute `span`, or else the key `span` |
+| `$beam['span']` | the key `span`, or else the attribute: for a key with spaces or punctuation |
+| `$loads[0]`, `$loads.0`, `$loads[-1]` | an item of a list, counted from 0; `-1` is the last |
+| `$beam.supports[-1].kind` | any mix of the above |
+
+Each step is looked up exactly as Jinja looks it up, so `$beam.span` and `{{beam.span}}`
+always mean the same thing. One consequence, as in Jinja: a dot finds an attribute before a
+key, so `$data.items` is a mapping's `items` method, not a key named `items`. Write
+`$data['items']` for the key.
+
+A step that isn't there is an error that says how far the path got, for example
+`` Block '_spacer': $sizes has no key 'gapp'. Its keys: 'gap', 'margin'. ``
+
+Brackets need quotes inside a flow-style mapping or list, as any YAML text with `[` does:
+`_table: {data: "$rows['main']"}`. In block style, `data: $rows['main']` needs none.
 
 (vars-computing-python)=
 ## Computing variables in Python — `_py`

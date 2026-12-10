@@ -51,6 +51,15 @@ Block '_code' has 1 problem in its value:
 
 `_help: _code` lists the keys a block takes.
 
+(block-templates)=
+Every text field of a block may use `{{ }}` templates, as a paragraph does: a caption, a
+quote and its attribution, a callout, an image's `source` and `link`, a table's `headers`,
+a rule's `color`, a JSON `path`, and so on. The template is rendered once the value is
+checked, so `caption: "Span {{ beam.span }} m"` reads "Span 6.0 m". The exceptions are code
+(`_code` and `_py` `source`, where `{{` can be part of the code) and `_table`'s `row_style`,
+which is rendered once per row. A field that takes a number or an object takes a `$var`
+instead (see [Reaching inside a variable](../guide/variables.md#vars-paths)).
+
 You can add your own blocks by building a [custom application](../guide/custom-applications.md).
 
 ## Block catalogue

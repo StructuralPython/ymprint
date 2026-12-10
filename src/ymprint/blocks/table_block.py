@@ -6,6 +6,7 @@ from . import blockstyles
 from ..config.helpers import convert_color
 from ..content_converters import format_cell, is_table_data, render_template, table_columns
 from ..errors import BlockError
+from ..variables import VariableError, is_reference, resolve
 from .models import TableParams
 
 
@@ -38,7 +39,7 @@ def convert_table_block(block_key: str, block_value: TableParams, context: dict)
     caption = block_value.caption
     if caption:
         caption_style = blockstyles.get_text_styles(blockstyles.block_scale(context)).get("image_caption")
-        caption = render_template(str(caption), context["vars"])
+        caption = str(caption)
         flowables.append(Paragraph(caption, style=caption_style))
     return flowables
 
@@ -49,10 +50,15 @@ convert_table_block.ym_schema = TableParams
 def table_rows(block_key: str, data, context: dict) -> list:
     """Returns the rows of 'data': a list of mappings, or the name of a variable holding one."""
     if isinstance(data, str):
-        name = data.lstrip("$")
-        if name not in context["vars"]:
-            raise BlockError(block_key, f"Block {block_key!r}: no variable or data source named {name!r}.")
-        data = context["vars"][name]
+        reference = data if data.startswith("$") else f"${data}"
+        if not is_reference(reference):
+            raise BlockError(block_key, f"Block {block_key!r}: 'data' {data!r} is not a variable name.")
+        try:
+            data = resolve(reference, context["vars"])
+        except KeyError as exc:
+            raise BlockError(block_key, f"Block {block_key!r}: no variable or data source named {exc.args[0]!r}.") from None
+        except VariableError as exc:
+            raise BlockError(block_key, f"Block {block_key!r}: {exc}") from None
     if not is_table_data(data):
         raise BlockError(
             block_key,
