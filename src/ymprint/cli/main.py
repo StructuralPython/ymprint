@@ -26,6 +26,22 @@ def build_cli(ym_app: "Ymprint") -> Typer:
     """
     cli = Typer(name=ym_app.name, no_args_is_help=True)
 
+    def show_version(value: bool):
+        if value:
+            from .. import __version__
+            name = ym_app.name
+            typer.echo(f"ymprint {__version__}" if name == "ym" else f"{name} (ymprint {__version__})")
+            raise typer.Exit()
+
+    @cli.callback()
+    def main(
+        version: Annotated[Optional[bool], typer.Option(
+            "--version", callback=show_version, is_eager=True,
+            help="Show the ymprint version and exit.",
+        )] = None,
+    ):
+        pass
+
     @cli.command(
         name='convert',
         short_help="Convert will render a single YAML file to a PDF file.",
