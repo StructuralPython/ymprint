@@ -238,6 +238,7 @@ class Ymprint:
         project_root: Optional[PathLike] = None,
         vars: Optional[Mapping] = None,
         params: Optional[Mapping] = None,
+        text: Optional[str] = None,
     ) -> RenderEvent:
         """
         Renders 'source' to a PDF, once, and returns the RenderEvent describing it.
@@ -257,6 +258,9 @@ class Ymprint:
             directory of the discovered *.ymprint.yml, else 'base_dir'.
         'vars': variables layered over the document's `_vars` (they win).
         'params': the parameter set this render is for (`ym.params`).
+        'text': the document's text, rendered as if it were the file at
+            'source' (an editor's unsaved changes): its relative paths, config
+            and error messages are the file's. The file itself isn't read.
 
         A `_render` entry for the document is not used; see render_all.
         """
@@ -265,6 +269,13 @@ class Ymprint:
             base_dir=base_dir, discover_config=discover_config, trigger=trigger, mode=mode,
             output=output, project_root=project_root, vars=vars, params=params,
         )
+        if text is not None:
+            if isinstance(source, dict):
+                raise TypeError("'text' is the text of the document at 'source', a path; not of a dict.")
+            from .yaml_loader import load_yaml_text
+
+            # An empty document parses as None; {} reports it as empty, as a file would.
+            data = load_yaml_text(text, event.source) or {}
         render_document(event, data, self.render_blocks(), self.hooks)
         return event
 

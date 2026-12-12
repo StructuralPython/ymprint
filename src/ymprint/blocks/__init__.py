@@ -62,7 +62,32 @@ def warn_author(context: dict, message: str) -> None:
         warnings.warn(message, skip_file_prefixes=(str(pathlib.Path(__file__).parents[1]),))
 
 
+# Context key: how many times each block key has been rendered so far, per
+# document (the main one, or a partial by its include stack).
+SEEN_KEY = "block_occurrences"
+
+
 def convert_blocks(block_key: str, block_value: YAML_Values, context: dict) -> list[RLFlowables]:
+    """
+    Renders one block. An authoring error from it is marked with where the
+    block is: `block_key` and `block_occurrence`, the how-manyth block with that
+    key it is in its document (1 for the first), so an editor can find it.
+    """
+    seen = context.setdefault(SEEN_KEY, {})
+    where = (tuple(context.get("include_stack") or ()), block_key)
+    seen[where] = occurrence = seen.get(where, 0) + 1
+    try:
+        return _convert_block(block_key, block_value, context)
+    except YmprintAuthoringError as exc:
+        # The innermost block is marked first, as the error unwinds.
+        if getattr(exc, "block_occurrence", None) is None:
+            exc.block_occurrence = occurrence
+            if getattr(exc, "block_key", None) is None:
+                exc.block_key = block_key
+        raise
+
+
+def _convert_block(block_key: str, block_value: YAML_Values, context: dict) -> list[RLFlowables]:
     parsed = parse_block_key(block_key)
     if parsed is None:
         raise ValueError(f"Block code not found within block key: {block_key=}")

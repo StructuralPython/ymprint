@@ -184,12 +184,12 @@ class LiveSession:
             if path not in self.input_watchers:
                 self.input_watchers[path] = FileWatcher(path)
 
-    def _render(self, trigger: Optional[Path]) -> tuple["RenderEvent", bool]:
+    def _render(self, trigger: Optional[Path], text: Optional[str] = None) -> tuple["RenderEvent", bool]:
         switched = False
         try:
             event = self.app.render(
                 self.source, self.destination, self.config_path,
-                trigger=trigger, mode="live", output=self.preview, vars=self.vars, params=self.params,
+                trigger=trigger, mode="live", output=self.preview, vars=self.vars, params=self.params, text=text,
             )
         except DestinationLockedError:
             if self.preview is not None:
@@ -199,18 +199,22 @@ class LiveSession:
             switched = True
             event = self.app.render(
                 self.source, self.destination, self.config_path,
-                trigger=trigger, mode="live", output=self.preview, vars=self.vars, params=self.params,
+                trigger=trigger, mode="live", output=self.preview, vars=self.vars, params=self.params, text=text,
             )
         return event, switched
 
-    def render(self, trigger: Optional[Path] = None) -> LiveResult:
-        """Render once; a failure is reported in the result, not raised."""
+    def render(self, trigger: Optional[Path] = None, *, text: Optional[str] = None) -> LiveResult:
+        """
+        Render once; a failure is reported in the result, not raised. 'text' is
+        the document's text to render in place of the file (an editor's
+        unsaved changes).
+        """
         started = time.perf_counter()
         event = None
         error: Optional[BaseException] = None
         switched = False
         try:
-            event, switched = self._render(trigger)
+            event, switched = self._render(trigger, text)
             self._watch_inputs(event)
             if self.preview is not None:
                 self.preview_rendered = True

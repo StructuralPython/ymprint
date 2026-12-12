@@ -9,9 +9,13 @@ closes, so it never outlives the editor that started it.
 Requests (``id`` is optional and echoed back in the reply)::
 
     {"id": 1, "cmd": "render", "source": "note.yml"}
-        optional: "dest", "config", "vars": {...}, "only": {...}
+        optional: "dest", "config", "vars": {...}, "only": {...},
+        "text": the document's unsaved text, rendered as if it were the file
     {"id": 2, "cmd": "forget", "source": "note.yml"}   # end that document's session
     {"id": 3, "cmd": "ping"}
+    {"id": 4, "cmd": "project", "path": "note.yml"}    # the project around a file or folder
+    {"id": 5, "cmd": "add", "path": "6-docs/check.yml"} # optional: "notes": true
+    {"id": 6, "cmd": "build", "path": "."}             # optional: "targets": [...], "all": true
     {"cmd": "quit"}
 
 Events::
@@ -23,6 +27,10 @@ Events::
      "inputs": [...], "warnings": [...]}
     {"event": "rendered", "ok": false, ..., "error": {"kind": "authoring",
      "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
+    {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...]}
+    {"event": "added", "id": 5, "path": "...", "existing": false, "registered": [...], "notes": [...]}
+    {"event": "step", "id": 6, "step": "...", "path": "...", "status": "built", "seconds": 0.4, ...}
+    {"event": "built", "id": 6, "ok": true, "seconds": 1.2, "counts": {...}, "steps": [...]}
     {"event": "forgotten" | "pong" | "bye", "id": ...}
     {"event": "error", "id": 4, "message": "..."}    # a request it couldn't act on
 
@@ -43,8 +51,9 @@ from typing import IO, TYPE_CHECKING, Any, Optional
 
 from rich.console import Console
 
-from ..errors import BlockError, PythonBlockError, YamlSyntaxError, YmprintAuthoringError
+from ..errors import YamlSyntaxError, YmprintAuthoringError
 from ..live_session import LiveResult, LiveSession, select_parameter_set
+from ..scaffold import ScaffoldError
 from ..render import RenderCallbackError
 from .error_display import format_authoring_error
 
@@ -52,6 +61,8 @@ if TYPE_CHECKING:
     from ..app import Ymprint
 
 PROTOCOL = 1
+# What this daemon can do beyond protocol 1's first release (ymprint 0.21).
+FEATURES = ["text", "block_occurrence", "project", "add", "build"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -78,8 +89,15 @@ def error_info(exc: BaseException) -> dict:
         "message": str(exc),
         "text": console.export_text().rstrip(),
     }
-    if isinstance(exc, (BlockError, PythonBlockError)):
+    if getattr(exc, "block_key", None) is not None:
         info["block"] = exc.block_key
+    if getattr(exc, "block_occurrence", None) is not None:
+        # The how-manyth block with that key in its document (1 for the first).
+        info["occurrence"] = exc.block_occurrence
+    chain = getattr(exc, "include_chain", None)
+    if chain:
+        # The error is in a partial: these are the files, outermost first.
+        info["include_chain"] = [str(p) for p in chain if p is not None]
     if isinstance(exc, YamlSyntaxError):
         info.update(file=str(exc.filepath), line=getattr(exc, "line", None), column=getattr(exc, "column", None))
     return info
@@ -150,7 +168,9 @@ class Daemon:
         if problem:
             print(problem, file=sys.stderr)
 
-    def render(self, session: LiveSession, trigger: Optional[Path] = None, request_id: Any = None) -> None:
+    def render(
+        self, session: LiveSession, trigger: Optional[Path] = None, request_id: Any = None, text: Optional[str] = None,
+    ) -> None:
         started: dict[str, Any] = {
             "event": "rendering",
             "source": str(session.source.resolve()),
@@ -159,7 +179,7 @@ class Daemon:
         if request_id is not None:
             started["id"] = request_id
         self.send(started)
-        self.send(result_message(session.render(trigger), request_id))
+        self.send(result_message(session.render(trigger, text=text), request_id))
 
     def handle(self, line: str) -> bool:
         """Act on one request line; return False when the daemon should stop."""
@@ -171,7 +191,16 @@ class Daemon:
             request_id = request.get("id")
             cmd = request.get("cmd")
             if cmd == "render":
-                self.render(self.session_for(request), request_id=request_id)
+                text = request.get("text")
+                if text is not None and not isinstance(text, str):
+                    raise ValueError("'text' is the document's text, a string")
+                self.render(self.session_for(request), request_id=request_id, text=text)
+            elif cmd == "project":
+                self.send({"event": "project", "id": request_id, **project_info(self.app, request)})
+            elif cmd == "add":
+                self.send({"event": "added", "id": request_id, **add_document(self.app, request)})
+            elif cmd == "build":
+                self.send({"event": "built", "id": request_id, **build_project(self.app, request, self.send, request_id)})
             elif cmd == "forget":
                 key = Path(str(request.get("source", ""))).resolve()
                 if key in self.sessions:
@@ -182,8 +211,8 @@ class Daemon:
             elif cmd == "quit":
                 return False
             else:
-                raise ValueError(f"unknown cmd {cmd!r}: use render, forget, ping or quit")
-        except (ValueError, YmprintAuthoringError) as exc:
+                raise ValueError(f"unknown cmd {cmd!r}: use render, forget, project, add, build, ping or quit")
+        except (ValueError, OSError, YmprintAuthoringError, ScaffoldError) as exc:
             self.send({"event": "error", "id": request_id, "message": str(exc)})
         return True
 
@@ -202,6 +231,109 @@ class Daemon:
                 print(problem, file=sys.stderr)
                 code = 1
         return code
+
+
+def _start(request: dict) -> Path:
+    """The request's 'path' (a file or folder in the project), made absolute."""
+    path = request.get("path")
+    if not isinstance(path, str) or not path:
+        raise ValueError("this request needs a 'path': a file or folder in the project")
+    return Path(path).expanduser().absolute()
+
+
+def _project_config(start: Path) -> Optional[Path]:
+    from ..scaffold import find_project_config
+
+    return find_project_config(start if start.is_dir() else start.parent)
+
+
+def project_info(app: "Ymprint", request: dict) -> dict:
+    """The project around 'path': its documents and scripts with their build status, and data sources."""
+    from ..scaffold import list_project
+
+    config = _project_config(_start(request))
+    if config is None:
+        return {"root": None}
+    listing = list_project(app, config)
+    root = listing.root
+    return {
+        "root": str(root),
+        "config": str(listing.config_path),
+        "name": listing.config_path.name,
+        "problem": listing.problem,
+        "steps": [
+            {
+                "id": step.id, "path": str((root / step.id).resolve()), "kind": step.kind,
+                "origin": step.origin, "status": step.status, "reasons": list(step.reasons),
+            }
+            for step in listing.steps
+        ],
+        "sources": [
+            {"name": s.name, "origin": s.origin, "produced": s.produced, "exists": s.exists}
+            for s in listing.sources
+        ],
+    }
+
+
+def add_document(app: "Ymprint", request: dict) -> dict:
+    """
+    Creates the document or script at 'path' in its project and registers it,
+    as `ymproj add` (or the app's `add`) does, the project's `_add` rules
+    included. The project must exist.
+    """
+    from ..scaffold import add_file
+
+    target = _start(request)
+    config = _project_config(target)
+    if config is None:
+        raise ValueError(f"{target} is not in a project: start one with `ymproj init` first")
+    result = add_file(app, config, target, notes=bool(request.get("notes")))
+    if result.written is None:
+        raise ValueError("; ".join(result.notes) or f"{target.name} was not added")
+    return {
+        "path": str(result.written.resolve()),
+        "existing": result.existing,
+        "registered": list(result.registered),
+        "already_built": result.already_built,
+        "notes": list(result.notes),
+    }
+
+
+def build_project(app: "Ymprint", request: dict, send, request_id: Any) -> dict:
+    """Runs `ym build` on the project around 'path', sending a "step" event as each step finishes."""
+    from ..build import Build
+
+    start = _start(request)
+    if _project_config(start) is None:
+        raise ValueError(f"{start} is not in a project")
+    folder = start if start.is_dir() else start.parent
+    step_messages: list[dict] = []
+
+    def report(result) -> None:
+        message = step_message(result)
+        step_messages.append(message)
+        send({"event": "step", "id": request_id, **message})
+
+    build = Build(app, folder, force=bool(request.get("all")), report=report)
+    targets = request.get("targets") or []
+    try:
+        summary = build.run(targets)
+    except YmprintAuthoringError as exc:
+        return {"ok": False, "seconds": None, "steps": step_messages, "error": error_info(exc)}
+    counts = {status: summary.count(status) for status in ("built", "up-to-date", "failed")}
+    return {"ok": summary.ok, "seconds": round(summary.seconds, 3), "counts": counts, "steps": step_messages}
+
+
+def step_message(result) -> dict:
+    step = result.step
+    message = {
+        "step": step.id, "path": str(Path(step.path).resolve()), "kind": step.kind,
+        "status": result.status, "reasons": list(result.reasons),
+        "seconds": round(result.seconds, 3), "detail": result.detail, "failures": list(result.failures),
+    }
+    if result.error is not None:
+        message["error"] = error_info(result.error)
+    return message
 
 
 def _read_lines(stream: IO[str], lines: "queue.Queue[Optional[str]]") -> None:
@@ -234,7 +366,10 @@ def run_daemon(
     real_stdout, sys.stdout = sys.stdout, sys.stderr
     daemon = Daemon(app, out, watch=watch)
     try:
-        daemon.send({"event": "ready", "protocol": PROTOCOL, "app": app.name, "ymprint": __version__, "watch": watch})
+        daemon.send({
+            "event": "ready", "protocol": PROTOCOL, "app": app.name, "ymprint": __version__,
+            "watch": watch, "features": FEATURES,
+        })
         if source is not None:
             daemon.handle(json.dumps({**(request or {}), "cmd": "render", "source": str(source)}, default=str))
         lines: queue.Queue[Optional[str]] = queue.Queue()

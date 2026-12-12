@@ -22,6 +22,14 @@ def load_yaml(filepath: str | pathlib.Path) -> dict:
     """
     with open(filepath, encoding='utf-8') as file:
         source = file.read()
+    return load_yaml_text(source, filepath)
+
+
+def load_yaml_text(source: str, filepath: str | pathlib.Path) -> dict:
+    """
+    Parses 'source', the text of the Yaml document at 'filepath', and returns
+    the dict. Errors name 'filepath', as for a document read from it.
+    """
     try:
         node = yaml.compose(source)
         if node is None:
