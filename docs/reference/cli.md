@@ -1,6 +1,6 @@
 # CLI reference
 
-YMPrint installs a single command, `ym`, with four subcommands.
+YMPrint installs a single command, `ym`, with these subcommands.
 
 ```bash
 ym --help
@@ -10,6 +10,7 @@ ym --help
 | --- | --- |
 | [`ym convert`](#ym-convert) | Render a YAML file to PDF (once per parameter set, if it has them). |
 | [`ym live`](#ym-live) | Render, open the PDF in Okular, which will hot-reload on every save. |
+| [`ym daemon`](#ym-daemon) | Render on request for an editor, speaking JSON lines; stays loaded between renders. |
 | [`ym build`](#ym-build) | Build the project's documents and scripts in dependency order, skipping what's up to date. |
 | [`ym graph`](#ym-graph) | Print the project's dependency graph. |
 
@@ -64,7 +65,7 @@ automatically whenever the source (or the non-default config file) changes.
 Ideal for live authoring.
 
 ```bash
-ym live SRC [--dest DEST] [--config-file FILE] [--var NAME=VALUE ...] [--only NAME=VALUE ...]
+ym live SRC [--dest DEST] [--config-file FILE] [--var NAME=VALUE ...] [--only NAME=VALUE ...] [--no-viewer]
 ```
 
 | Argument | Required | Meaning |
@@ -74,6 +75,7 @@ ym live SRC [--dest DEST] [--config-file FILE] [--var NAME=VALUE ...] [--only NA
 | `--config-file` | | A config file layered over any discovered project config. |
 | `--var` | | Set a variable, `NAME=VALUE` (repeatable). |
 | `--only` | | For a document with parameter sets: preview the one set with `NAME=VALUE`, written to its `output`. Without it, live mode previews the `_vars` defaults. |
+| `--no-viewer` | | Don't check for or open Okular: keep the terminal panel and the PDF up to date, and open the PDF in any viewer that reloads by itself. |
 
 **What it watches.** Live mode watches the source file and every config file in play
 (the discovered project config, the `--config-file`, and a custom application's own
@@ -117,6 +119,61 @@ Live mode uses **Okular** as the viewer. Install it via your system package mana
 example `sudo apt install okular` on Debian/Ubuntu). See
 [Installation → Live preview](../installation.md#live-preview-optional).
 :::
+
+## `ym daemon`
+
+Live mode for editors. The daemon loads the application once and renders whenever it's
+asked, so only the first render pays for loading Python's libraries; after that a render
+takes about as long as `ym live`'s. It's what an editor such as YmStudio runs in the
+background for its preview.
+
+```bash
+ym daemon [SRC] [--dest DEST] [--config-file FILE] [--var NAME=VALUE ...] [--only NAME=VALUE ...] [--no-watch]
+```
+
+| Argument | Required | Meaning |
+| --- | --- | --- |
+| `SRC` | | A document to render straight away. Others can be requested later. |
+| `--dest`, `--config-file`, `--var`, `--only` | | As for `ym live`, for `SRC`. |
+| `--no-watch` | | Render only when asked. By default a document is also re-rendered when it, its config or the files it read change, as in `ym live`. |
+
+The daemon reads one JSON object per line on stdin and writes one per line on stdout.
+Everything else (prints from hooks, warnings) goes to stderr. It ends when stdin closes,
+so it never outlives the editor that started it.
+
+**Requests.** `id` is optional and is echoed in the reply.
+
+```json
+{"id": 1, "cmd": "render", "source": "note.yml"}
+{"id": 2, "cmd": "render", "source": "beam.yml", "dest": "out/beam.pdf", "config": "calc.ymprint.yml", "vars": {"span": "6 m"}, "only": {"member": "B02"}}
+{"id": 3, "cmd": "forget", "source": "note.yml"}
+{"id": 4, "cmd": "ping"}
+{"cmd": "quit"}
+```
+
+Each document gets a session that lasts until it's forgotten, so a locked destination is
+handled as in live mode: the daemon renders to a local preview copy (`"locked": true`, and
+`pdf` names the copy) and saves it over the destination when the session ends.
+
+**Events.**
+
+```json
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.21.0", "watch": true}
+{"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
+{"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
+{"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
+{"event": "error", "id": 5, "message": "no such document: missing.yml"}
+{"event": "pong", "id": 4}
+{"event": "forgotten", "id": 3}
+{"event": "bye"}
+```
+
+A failed render is a `rendered` event with `"ok": false`. Its `error.kind` is `authoring`
+(a mistake in the document), `hook` (an application's render hook failed) or `render`
+(anything else). `error.text` is the same explanation `ym live` shows, as plain text. A
+YAML syntax error also gives `file`, `line` and `column`; a block error gives `block`. A
+re-render caused by watching has no `id`, and its `trigger` names the file that changed.
+Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 
@@ -194,9 +251,9 @@ This enables a whole tree of documents to share one project style. See
 
 ## Your own CLI
 
-The `convert` and `live` commands can be served by your own application, with its own
+The `convert`, `live` and `daemon` commands can be served by your own application, with its own
 blocks, render hooks and house style. For example, `calcsheet convert beam.yml`. The
 `ymproj` commands can be too, with the application's own project template and document templates
-(`app.project_cli()`), together with `convert`, `live`, `build`, `graph` and `schema`: `des add`,
+(`app.project_cli()`), together with `convert`, `live`, `daemon`, `build`, `graph` and `schema`: `des add`,
 `des build`. See [Custom applications](../guide/custom-applications.md) and
 [Custom project apps](../guide/custom-project-apps.md).

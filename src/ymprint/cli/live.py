@@ -6,15 +6,13 @@ apply in live mode exactly as they do for ``convert``.
 """
 from __future__ import annotations
 
-import hashlib
-import shutil
 import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable, Optional
 
-import platformdirs
+import platformdirs  # noqa: F401  (patched by the tests through this module)
 import typer
 from rich import box
 from rich.console import Console, Group, RenderableType
@@ -24,8 +22,8 @@ from rich.rule import Rule
 from rich.text import Text
 from rich.traceback import Traceback
 
-from ..config.pdf_postprocessing import DestinationLockedError, replace_destination, staging_path
 from ..errors import YmprintAuthoringError
+from ..live_session import FileWatcher, LiveResult, LiveSession, preview_path, select_parameter_set  # noqa: F401
 from ..render import RenderCallbackError
 from .error_display import format_authoring_error
 from .okular import ensure_okular
@@ -33,53 +31,6 @@ from .throbber import FPS, ThrobberState
 
 if TYPE_CHECKING:
     from ..app import Ymprint
-
-
-# A file's (mtime, size), or None when it does not exist.
-FileState = Optional[tuple[float, int]]
-
-
-class FileWatcher:
-    """
-    Reports when a file changes. A change is only reported once the file has
-    stopped changing for one more poll, so a file that is still being written
-    (a design tool saving a PDF in several chunks) is not read half-written.
-    """
-
-    def __init__(self, path: Path):
-        self.path = path
-        self._state: FileState = self._read_state()
-        # The state seen on the last poll while waiting for the file to settle,
-        # wrapped in a tuple since a deleted file's state is None.
-        self._pending: Optional[tuple[FileState]] = None
-
-    def __repr__(self):
-        return str(self.path.resolve())
-
-    def _read_state(self) -> FileState:
-        try:
-            st = self.path.stat()
-        except FileNotFoundError:
-            return None
-        return (st.st_mtime, st.st_size)
-
-    def changed(self) -> bool:
-        state = self._read_state()
-        if state == self._state:
-            self._pending = None
-            return False
-        if self._pending is not None and state == self._pending[0]:
-            self._state = state
-            self._pending = None
-            return True
-        # Changed since the last poll: wait for it to settle.
-        self._pending = (state,)
-        return False
-
-    def sync(self) -> None:
-        """Accept the file's current state as seen, without reporting a change."""
-        self._state = self._read_state()
-        self._pending = None
 
 
 def format_callback_error(exc: RenderCallbackError) -> RenderableType:
@@ -102,33 +53,13 @@ def format_render_error(exc: Exception) -> RenderableType:
     return Group(headline, Text(), trace)
 
 
-# Seconds to keep retrying when saving the preview to a locked destination on exit.
-PUBLISH_LOCK_TIMEOUT = 10.0
-
-
-def preview_path(destination: Path) -> Path:
-    """
-    The local copy live mode renders to once `destination` is found locked. It is
-    keyed by the destination's full path and keeps its file name for the viewer.
-    """
-    digest = hashlib.sha1(str(destination.resolve()).encode()).hexdigest()[:12]
-    return Path(platformdirs.user_cache_dir("ymprint")) / "live" / digest / destination.name
-
-
-def publish_preview(preview: Path, destination: Path, console: Console) -> bool:
-    """Copy the local preview over `destination`; return True if it was saved."""
-    staged = staging_path(destination)
-    try:
-        shutil.copyfile(preview, staged)
-        replace_destination(staged, destination, timeout=PUBLISH_LOCK_TIMEOUT)
-    except OSError as exc:
-        console.print(
-            f"[red]Could not save {destination}: {exc}[/red]\n"
-            f"The latest PDF is at [bold]{preview}[/bold]; copy it there by hand."
-        )
-        return False
-    console.print(f"[green]Saved {destination}.[/green]")
-    return True
+def format_error(exc: BaseException) -> RenderableType:
+    """The terminal panel's account of a failed render."""
+    if isinstance(exc, YmprintAuthoringError):
+        return format_authoring_error(exc)
+    if isinstance(exc, RenderCallbackError):
+        return format_callback_error(exc)
+    return format_render_error(exc)
 
 
 def build_live_panel(
@@ -206,11 +137,17 @@ def run_live(
     console: Optional[Console] = None,
     vars: Optional[dict] = None,
     only: Optional[dict] = None,
+    viewer: bool = True,
 ) -> int:
     """
     Render `source` with `app`, open it in Okular, and hot-reload on every change.
 
     Blocks until Ctrl+C and returns a process exit code (0 on a normal exit).
+
+    Live mode is three parts: a :class:`~ymprint.live_session.LiveSession` that
+    renders and watches, the terminal panel drawn here, and the viewer launch
+    (skipped with ``viewer=False``, for a viewer of your own choosing that
+    reloads the PDF by itself).
 
     Args:
         app: The Ymprint application whose blocks, hooks and config are used.
@@ -226,6 +163,7 @@ def run_live(
             set (e.g. ``{"member_name": "B02"}``): live mode renders that set,
             to its ``output`` unless `destination` is given.
         console: Rich console to draw on. Defaults to a new ``Console()``.
+        viewer: Open the PDF in Okular. Default True.
 
     Files changed by the hooks themselves (for instance, a ``before_render``
     that regenerates the source document) do not trigger another render.
@@ -240,25 +178,11 @@ def run_live(
     params: dict = {}
     if only:
         try:
-            selected = app.instances(source, config_path, only=only) if source.exists() else []
+            params, destination = select_parameter_set(app, source, config_path, only, destination)
         except (ValueError, YmprintAuthoringError) as exc:
             console.print(f"[red]{exc}[/red]")
             return 2
-        if len(selected) != 1:
-            console.print(
-                f"[red]--only must select exactly one parameter set of {source.name}; "
-                f"it matches {len(selected)}.[/red]"
-            )
-            return 2
-        params = selected[0].params
         vars = {**params, **vars}
-        if destination is None:
-            destination = selected[0].destination
-            destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination is None:
-        destination = source.parent / f"{source.stem}.pdf"
-    else:
-        destination = Path(destination)
 
     # Live mode can bootstrap a new document: if the source does not exist yet,
     # offer to create a starter file so the user can begin editing immediately.
@@ -267,28 +191,24 @@ def run_live(
             console.print("[dim]No document to render. Exiting.[/dim]")
             return 0
 
-    # The source, its config layers and --watch files are watched for the whole
-    # session; the files a render read are replaced after each render.
-    file_watchers = [FileWatcher(source)]
-    config_layers = app.config_layers(source.resolve().parent, config_path)
-    file_watchers.extend(FileWatcher(p) for p in config_layers if p.is_file())
-    file_watchers.extend(FileWatcher(Path(p)) for p in watch)
+    session = LiveSession(app, source, destination, config_path, watch=watch, vars=vars, params=params)
 
-    # Live mode relies on Okular to display and hot-reload the PDF. Make sure it
-    # is available, offering a platform-specific install if it is missing.
-    okular_cmd = ensure_okular(console)
-    if okular_cmd is None:
-        return 1
+    # Okular displays and hot-reloads the PDF. Make sure it is available,
+    # offering a platform-specific install if it is missing.
+    okular_cmd = None
+    if viewer:
+        okular_cmd = ensure_okular(console)
+        if okular_cmd is None:
+            return 1
 
     state = ThrobberState()
     frame_time = 1.0 / FPS
-    # Set once the destination is found locked; every later render goes here.
-    preview: Optional[Path] = None
-    preview_rendered = False
     viewer_opened = False
 
     def open_viewer(path: Path) -> None:
         nonlocal viewer_opened
+        if okular_cmd is None:
+            return
         subprocess.Popen(
             [*okular_cmd, str(path)],
             stdout=subprocess.DEVNULL,
@@ -296,117 +216,50 @@ def run_live(
         )
         viewer_opened = True
 
-    input_watchers: dict[Path, FileWatcher] = {}
-
-    def all_watchers() -> list[FileWatcher]:
-        return [*file_watchers, *input_watchers.values()]
-
-    def watch_inputs(event, *, failed: bool = False) -> None:
-        # The files the document read (its data, images and background PDFs) are
-        # watched too, so editing one re-renders the document. A successful render
-        # replaces them; a failed one only adds, so a file that might fix the
-        # failure stays watched.
-        fixed = {w.path.resolve() for w in file_watchers}
-        paths = sorted(p for p in event.inputs if p not in fixed)
-        if not failed:
-            for path in set(input_watchers) - set(paths):
-                del input_watchers[path]
-        for path in paths:
-            if path not in input_watchers:
-                input_watchers[path] = FileWatcher(path)
-
-    def watch_failed_inputs(exc: BaseException) -> None:
-        event = getattr(exc, "render_event", None)
-        if event is not None:
-            watch_inputs(event, failed=True)
-
-    def render_once(trigger: Optional[Path]) -> None:
-        nonlocal preview, preview_rendered
-        try:
-            event = app.render(
-                source, destination, config_path,
-                trigger=trigger, mode="live", output=preview, vars=vars, params=params,
-            )
-        except DestinationLockedError:
-            if preview is not None:
-                raise
-            preview = preview_path(destination)
-            preview.parent.mkdir(parents=True, exist_ok=True)
-            event = app.render(
-                source, destination, config_path,
-                trigger=trigger, mode="live", output=preview, vars=vars, params=params,
-            )
-            if viewer_opened:
-                open_viewer(preview)
-        watch_inputs(event)
-        if preview is not None:
-            preview_rendered = True
-
     def render(trigger: Optional[Path] = None) -> tuple[RenderableType, str]:
         """Attempt a render; return the (lower panel, border colour) to show."""
-        try:
-            render_once(trigger)
-        except YmprintAuthoringError as exc:
-            watch_failed_inputs(exc)
+        result = session.render(trigger)
+        if result.switched_to_preview and viewer_opened:
+            open_viewer(result.pdf)
+        if result.error is not None:
             state.trigger_error_explosion()
-            return format_authoring_error(exc), "red"
-        except RenderCallbackError as exc:
-            watch_failed_inputs(exc)
-            state.trigger_error_explosion()
-            return format_callback_error(exc), "red"
-        except Exception as exc:
-            # Anything else (e.g. an unwritable destination) is shown, not fatal:
-            # the next save tries again.
-            watch_failed_inputs(exc)
-            state.trigger_error_explosion()
-            return format_render_error(exc), "red"
-        finally:
-            # Ignore changes the hooks made to watched files so they do not
-            # retrigger a render in an endless loop.
-            for watcher in all_watchers():
-                watcher.sync()
-        names = ", ".join(w.path.name for w in file_watchers)
+            return format_error(result.error), "red"
+        names = ", ".join(w.path.name for w in session.file_watchers)
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         status = Text(f"✓ Reloaded {names} at {stamp}", style="green")
-        if preview is not None:
+        if result.locked:
             status.append(
-                f"\n⚠ {destination.name} is locked by another program (e.g. a sync client).\n"
+                f"\n⚠ {session.destination.name} is locked by another program (e.g. a sync client).\n"
                 f"  Previewing a local copy; it is saved to the destination when live mode ends.",
                 style="yellow",
             )
+        elif not viewer:
+            status.append(f"\n  {result.pdf}", style="dim")
         return status, "green"
+
+    def panel(lower: RenderableType, border: str) -> Panel:
+        return build_live_panel(state, session.file_watchers, lower, border, session.input_watchers.values())
 
     exit_code = 0
     try:
         # Initial render before opening the viewer.
         lower, border = render()
-        open_viewer(preview or destination)
+        open_viewer(session.pdf)
 
-        with Live(
-            build_live_panel(state, file_watchers, lower, border, input_watchers.values()),
-            console=console,
-            refresh_per_second=FPS,
-            transient=False,
-        ) as live:
+        with Live(panel(lower, border), console=console, refresh_per_second=FPS, transient=False) as live:
             try:
                 while True:
                     t0 = time.monotonic()
-
-                    # Poll every watcher (not just up to the first change) so each one
-                    # tracks whether its file has settled.
-                    changes = [w for w in all_watchers() if w.changed()]
-                    changed = changes[0] if changes else None
-                    if changed is not None:
+                    changes = session.poll()
+                    if changes:
                         # A save clears any prior error immediately and shows the
                         # reload in progress before we attempt it.
                         state.trigger_explosion()
-                        lower = Text(f"⟳ reloading ({changed.path.name}) …", style="yellow")
-                        border = "yellow"
-                        live.update(build_live_panel(state, file_watchers, lower, border, input_watchers.values()))
-                        lower, border = render(changed.path)
+                        live.update(panel(Text(f"⟳ reloading ({changes[0].name}) …", style="yellow"), "yellow"))
+                        lower, border = render(changes[0])
 
                     state.advance()
-                    live.update(build_live_panel(state, file_watchers, lower, border, input_watchers.values()))
+                    live.update(panel(lower, border))
 
                     elapsed = time.monotonic() - t0
                     time.sleep(max(0.0, frame_time - elapsed))
@@ -416,6 +269,11 @@ def run_live(
     finally:
         # Also runs if the session crashes, so the latest render is not stranded
         # in the local preview.
-        if preview_rendered and not publish_preview(preview, destination, console):
+        locked_preview = session.preview_rendered
+        problem = session.close()
+        if problem:
+            console.print(f"[red]{problem}[/red]")
             exit_code = 1
+        elif locked_preview:
+            console.print(f"[green]Saved {session.destination}.[/green]")
     return exit_code

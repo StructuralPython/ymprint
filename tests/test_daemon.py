@@ -1,0 +1,158 @@
+"""Tests for `ym daemon`, live mode for editors spoken in JSON lines."""
+import io
+import json
+import os
+
+from typer.testing import CliRunner
+
+from ymprint import Ymprint
+from ymprint.app import STARTER_DOCUMENT
+from ymprint.cli.daemon import Daemon, run_daemon
+
+
+def write_doc(tmp_path, name="note.yml", text=None):
+    src = tmp_path / name
+    src.write_text(text if text is not None else STARTER_DOCUMENT.format(title="Note"))
+    return src
+
+
+def converse(app, *requests, **kwargs):
+    stdin = io.StringIO("".join(json.dumps(r) + "\n" for r in requests))
+    stdout = io.StringIO()
+    code = run_daemon(app, stdin=stdin, stdout=stdout, watch=False, **kwargs)
+    return code, [json.loads(line) for line in stdout.getvalue().splitlines()]
+
+
+def bump_mtime(path):
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+
+
+def test_renders_on_request_and_ends_with_stdin(tmp_path):
+    src = write_doc(tmp_path)
+    code, events = converse(Ymprint(), {"id": 7, "cmd": "render", "source": str(src)})
+    assert code == 0
+    assert [e["event"] for e in events] == ["ready", "rendering", "rendered", "bye"]
+    assert events[0]["protocol"] == 1 and events[0]["app"] == "ym"
+    done = events[2]
+    assert done["id"] == 7 and done["ok"] is True
+    assert done["pdf"] == str(src.with_suffix(".pdf").resolve())
+    assert src.with_suffix(".pdf").read_bytes().startswith(b"%PDF")
+    assert isinstance(done["ms"], int) and done["trigger"] is None
+
+
+def test_keeps_one_session_per_document(tmp_path):
+    src = write_doc(tmp_path)
+    renders = []
+    app = Ymprint()
+    app.before_render(lambda e: renders.append(e.destination))
+    request = {"cmd": "render", "source": str(src)}
+    stdout = io.StringIO()
+    daemon = Daemon(app, stdout, watch=False)
+    daemon.handle(json.dumps(request))
+    first = daemon.sessions[src.resolve()][1]
+    daemon.handle(json.dumps(request))
+    assert daemon.sessions[src.resolve()][1] is first
+    # Other options make a new session.
+    daemon.handle(json.dumps({**request, "dest": str(tmp_path / "other.pdf")}))
+    assert daemon.sessions[src.resolve()][1] is not first
+    assert renders == [src.with_suffix(".pdf"), src.with_suffix(".pdf"), tmp_path / "other.pdf"]
+
+
+def test_reports_authoring_errors_as_json(tmp_path):
+    src = write_doc(tmp_path, text="Title:\n  - _p: {}\n")
+    _, events = converse(Ymprint(), {"id": 1, "cmd": "render", "source": str(src)})
+    done = next(e for e in events if e["event"] == "rendered")
+    assert done["ok"] is False
+    error = done["error"]
+    assert error["kind"] == "authoring" and error["type"] == "BlockError"
+    assert error["block"] == "_p"
+    assert "render again" in error["text"]
+
+
+def test_reports_yaml_errors_with_their_line(tmp_path):
+    src = write_doc(tmp_path, text="Title:\n  - a\n   b: [\n")
+    _, events = converse(Ymprint(), {"cmd": "render", "source": str(src)})
+    error = next(e for e in events if e["event"] == "rendered")["error"]
+    assert error["type"] == "YamlSyntaxError" and error["line"] >= 2
+
+
+def test_bad_requests_get_an_error_and_the_daemon_goes_on(tmp_path):
+    src = write_doc(tmp_path)
+    _, events = converse(
+        Ymprint(),
+        {"id": 1, "cmd": "render"},
+        {"id": 2, "cmd": "render", "source": str(tmp_path / "missing.yml")},
+        {"id": 3, "cmd": "explode"},
+        {"id": 4, "cmd": "ping"},
+        {"id": 5, "cmd": "render", "source": str(src)},
+    )
+    errors = {e["id"]: e["message"] for e in events if e["event"] == "error"}
+    assert set(errors) == {1, 2, 3}
+    assert "missing.yml" in errors[2]
+    assert {"event": "pong", "id": 4} in events
+    assert any(e["event"] == "rendered" and e.get("id") == 5 and e["ok"] for e in events)
+
+
+def test_not_json_is_an_error_not_a_crash(tmp_path):
+    stdout = io.StringIO()
+    run_daemon(Ymprint(), stdin=io.StringIO("hello\n\n"), stdout=stdout, watch=False)
+    events = [json.loads(line) for line in stdout.getvalue().splitlines()]
+    assert [e["event"] for e in events] == ["ready", "error", "bye"]
+
+
+def test_quit_stops_before_later_requests(tmp_path):
+    src = write_doc(tmp_path)
+    _, events = converse(Ymprint(), {"cmd": "quit"}, {"cmd": "render", "source": str(src)})
+    assert [e["event"] for e in events] == ["ready", "bye"]
+
+
+def test_prints_during_a_render_stay_off_the_protocol(tmp_path, capsys):
+    src = write_doc(tmp_path)
+    app = Ymprint()
+    app.before_render(lambda e: print("hello from a hook"))
+    _, events = converse(app, {"cmd": "render", "source": str(src)})
+    assert all("event" in e for e in events)
+    assert "hello from a hook" in capsys.readouterr().err
+
+
+def test_watching_rerenders_when_a_read_file_changes(tmp_path):
+    data = tmp_path / "values.yml"
+    data.write_text("a: 1\n")
+    src = write_doc(tmp_path, text="_data:\n  values: values.yml\nDoc:\n  - '{{ values.a }}'\n")
+    stdout = io.StringIO()
+    daemon = Daemon(Ymprint(), stdout, watch=True)
+    daemon.handle(json.dumps({"id": 1, "cmd": "render", "source": str(src)}))
+    bump_mtime(data)
+    daemon.poll()  # sees the change, waits for it to settle
+    daemon.poll()
+    events = [json.loads(line) for line in stdout.getvalue().splitlines()]
+    rendered = [e for e in events if e["event"] == "rendered"]
+    assert len(rendered) == 2
+    assert "id" not in rendered[1] and rendered[1]["trigger"] == str(data)
+    assert str(data.resolve()) in rendered[0]["inputs"]
+
+
+def test_forget_ends_a_session(tmp_path):
+    src = write_doc(tmp_path)
+    stdout = io.StringIO()
+    daemon = Daemon(Ymprint(), stdout, watch=False)
+    daemon.handle(json.dumps({"cmd": "render", "source": str(src)}))
+    daemon.handle(json.dumps({"id": 2, "cmd": "forget", "source": str(src)}))
+    assert daemon.sessions == {}
+    assert json.loads(stdout.getvalue().splitlines()[-1]) == {"event": "forgotten", "id": 2}
+
+
+def test_cli_renders_src_first(tmp_path):
+    src = write_doc(tmp_path)
+    result = CliRunner().invoke(Ymprint().cli(), ["daemon", str(src), "--no-watch"], input="")
+    assert result.exit_code == 0, result.output
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [e["event"] for e in events] == ["ready", "rendering", "rendered", "bye"]
+    assert events[2]["ok"] is True
+
+
+def test_app_cli_has_the_daemon(tmp_path):
+    app = Ymprint(name="des")
+    result = CliRunner().invoke(app.cli(), ["daemon", "--help"])
+    assert result.exit_code == 0 and "JSON" in result.output
