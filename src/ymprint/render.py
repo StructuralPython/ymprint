@@ -145,7 +145,27 @@ def load_source(source: Optional[pathlib.Path], data: Optional[dict]) -> dict:
         raise YMPrintSyntaxException(
             f"The document {name!r} is empty. Add some content to render it."
         )
+    if not isinstance(source_data, dict):
+        raise YMPrintSyntaxException(top_level_message(name, source_data))
     return source_data
+
+
+def top_level_message(name: str, source_data: Any) -> str:
+    """The error for a document whose top level isn't a mapping, e.g. a list of `- key:` items."""
+    if isinstance(source_data, list):
+        keys = [next(iter(item)) for item in source_data if isinstance(item, dict) and item][:3]
+        shown = ", ".join(f"- {k}:" for k in keys) if keys else "- …"
+        return (
+            f"The document {name!r} is a list at its top level ({shown}), but ymprint reads a "
+            "document's top level as a mapping of keys: _doc, _vars and the other settings, "
+            "blocks, and section headings. Remove the '- ' in front of each top-level key and "
+            "move what is under it 2 spaces to the left."
+        )
+    return (
+        f"The document {name!r} is a single {type(source_data).__name__} at its top level, but "
+        "ymprint reads a document's top level as a mapping of keys: _doc, _vars and the other "
+        "settings, blocks, and section headings."
+    )
 
 
 def render_document(
