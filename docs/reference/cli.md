@@ -146,10 +146,26 @@ so it never outlives the editor that started it.
 ```json
 {"id": 1, "cmd": "render", "source": "note.yml"}
 {"id": 2, "cmd": "render", "source": "beam.yml", "dest": "out/beam.pdf", "config": "calc.ymprint.yml", "vars": {"span": "6 m"}, "only": {"member": "B02"}}
-{"id": 3, "cmd": "forget", "source": "note.yml"}
-{"id": 4, "cmd": "ping"}
+{"id": 3, "cmd": "render", "source": "note.yml", "text": "Title:\n  - Not saved yet.\n"}
+{"id": 4, "cmd": "forget", "source": "note.yml"}
+{"id": 5, "cmd": "project", "path": "note.yml"}
+{"id": 6, "cmd": "add", "path": "6-docs/check.yml", "notes": true}
+{"id": 7, "cmd": "build", "path": ".", "targets": ["6-docs/check.yml"], "all": false}
+{"id": 8, "cmd": "ping"}
 {"cmd": "quit"}
 ```
+
+- `render` with `text` renders that text as if it were the file at `source`, an editor's
+  unsaved changes: relative paths, config discovery and error messages are the file's. The
+  file isn't read or written.
+- `project` describes the project around a file or folder: its `root`, `config`, `steps`
+  (each document and script, with `id`, `path`, `kind`, `origin`, and the `status` and
+  `reasons` a dry-run build gives) and `sources`. Outside any project, `root` is `null`.
+- `add` creates and registers a document or script, as `ymproj add PATH` does (with the
+  project's `_add` rules and the application's add hooks), and replies with its `path`.
+- `build` runs `ym build` on the project, sending a `step` event as each step finishes, then
+  `built` with `ok`, `seconds`, `counts` and every step. The daemon renders nothing else
+  until the build ends.
 
 Each document gets a session that lasts until it's forgotten, so a locked destination is
 handled as in live mode: the daemon renders to a local preview copy (`"locked": true`, and
@@ -158,22 +174,30 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.21.0", "watch": true}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.22.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
 {"event": "error", "id": 5, "message": "no such document: missing.yml"}
-{"event": "pong", "id": 4}
-{"event": "forgotten", "id": 3}
+{"event": "project", "id": 5, "root": "/work", "config": "/work/work.ymprint.yml", "steps": [{"id": "6-docs/check.yml", "path": "/work/6-docs/check.yml", "kind": "document", "origin": "_build.documents", "status": "would build", "reasons": ["never built"]}], "sources": []}
+{"event": "added", "id": 6, "path": "/work/6-docs/check.yml", "existing": false, "registered": ["_build.documents: 6-docs/check.yml"], "notes": []}
+{"event": "step", "id": 7, "step": "6-docs/check.yml", "status": "built", "seconds": 0.4, "...": "..."}
+{"event": "built", "id": 7, "ok": true, "seconds": 0.5, "counts": {"built": 1, "up-to-date": 0, "failed": 0}, "steps": ["..."]}
+{"event": "pong", "id": 8}
+{"event": "forgotten", "id": 4}
 {"event": "bye"}
 ```
 
 A failed render is a `rendered` event with `"ok": false`. Its `error.kind` is `authoring`
 (a mistake in the document), `hook` (an application's render hook failed) or `render`
 (anything else). `error.text` is the same explanation `ym live` shows, as plain text. A
-YAML syntax error also gives `file`, `line` and `column`; a block error gives `block`. A
+YAML syntax error also gives `file`, `line` and `column`. An error in a block gives `block`
+(its key) and `occurrence`: the how-manyth block with that key it is in its document, 1 for
+the first, so an editor can mark it. An error in a partial adds `include_chain`, the files
+from the document to the partial. A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
-Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
+`block_occurrence`, `project`, `add`, `build`), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 

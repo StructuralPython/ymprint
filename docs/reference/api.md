@@ -44,7 +44,7 @@ Ymprint(
 | `@before_render` | Registers `fn(event)` to run before every render. |
 | `@on_context` | Registers `fn(event, context)` to run after the context is built, before content is rendered. Changes to the style models in `context` take effect. |
 | `@after_render` | Registers `fn(event)` to run after every render that wrote the PDF. |
-| `render(source, destination=None, config_path=None, *, base_dir=None, discover_config=True, trigger=None, mode="api", project_root=None, vars=None, params=None)` | Renders a path or dict to a PDF, once; returns the `RenderEvent`. |
+| `render(source, destination=None, config_path=None, *, base_dir=None, discover_config=True, trigger=None, mode="api", project_root=None, vars=None, params=None, text=None)` | Renders a path or dict to a PDF, once; returns the `RenderEvent`. `text` renders that text as if it were the file at the path (an editor's unsaved changes). |
 | `render_all(source, config_path=None, *, destination=None, only=None, discover_config=True, mode="api")` | Renders a document as its `_render` entry says (once per parameter set); returns a [`RenderRun`](#render-all). |
 | `instances(source, config_path=None, *, only=None, discover_config=True)` | The renders `render_all` would make, as `Instance(params, destination, key)`s. |
 | `live(source, destination=None, config_path=None, *, watch=(), vars=None, only=None, viewer=True)` | Runs live mode; blocks until Ctrl+C and returns an exit code. `viewer=False` skips Okular. |
@@ -117,7 +117,7 @@ from ymprint import default_app
 from ymprint.live_session import LiveSession
 
 session = LiveSession(default_app, "report.yml")    # destination, config_path, watch=, vars=, params=
-result = session.render()                          # never raises for a failed render
+result = session.render()                          # never raises for a failed render; text=... for unsaved text
 print(result.ok, result.pdf, result.seconds, result.error)
 for changed in session.poll():                     # files changed since the last poll
     session.render(trigger=changed)

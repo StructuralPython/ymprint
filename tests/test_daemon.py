@@ -156,3 +156,121 @@ def test_app_cli_has_the_daemon(tmp_path):
     app = Ymprint(name="des")
     result = CliRunner().invoke(app.cli(), ["daemon", "--help"])
     assert result.exit_code == 0 and "JSON" in result.output
+
+
+# ---- unsaved text, block positions, projects --------------------------------
+
+def daemon_for(app=None, watch=False):
+    stdout = io.StringIO()
+    return Daemon(app or Ymprint(), stdout, watch=watch), stdout
+
+
+def messages(stdout):
+    return [json.loads(line) for line in stdout.getvalue().splitlines()]
+
+
+def test_ready_lists_the_features():
+    _, events = converse(Ymprint())
+    assert {"text", "block_occurrence", "project", "add", "build"} <= set(events[0]["features"])
+
+
+def test_renders_unsaved_text_as_if_it_were_the_file(tmp_path):
+    (tmp_path / "values.yml").write_text("a: 41\n")
+    src = write_doc(tmp_path, text="Saved:\n  - on disk\n")
+    seen = []
+    app = Ymprint()
+    app.before_render(lambda e: seen.append(e.source))
+    text = "_data:\n  values: values.yml\nUnsaved:\n  - '{{ values.a + 1 }}'\n"
+    _, events = converse(app, {"cmd": "render", "source": str(src), "text": text})
+    done = next(e for e in events if e["event"] == "rendered")
+    assert done["ok"], done
+    assert seen == [src.resolve()]
+    # The file on disk is untouched; the PDF has the unsaved text, its data read relative to the file.
+    assert src.read_text() == "Saved:\n  - on disk\n"
+    import pymupdf
+    page_text = pymupdf.open(done["pdf"])[0].get_text()
+    assert "Unsaved" in page_text and "42" in page_text and "Saved" not in page_text.replace("Unsaved", "")
+
+
+def test_unsaved_text_errors_name_the_file(tmp_path):
+    src = write_doc(tmp_path)
+    _, events = converse(Ymprint(), {"cmd": "render", "source": str(src), "text": "Title:\n  - a\n   b: [\n"})
+    error = next(e for e in events if e["event"] == "rendered")["error"]
+    assert error["type"] == "YamlSyntaxError" and error["file"] == str(src)
+    _, events = converse(Ymprint(), {"cmd": "render", "source": str(src), "text": ""})
+    assert "empty" in next(e for e in events if e["event"] == "rendered")["error"]["message"]
+
+
+def test_a_block_error_says_which_block_with_that_key(tmp_path):
+    text = "Title:\n  - _p: {content: first}\n  - _p: {content: second}\n  - _p: {}\n"
+    src = write_doc(tmp_path, text=text)
+    _, events = converse(Ymprint(), {"cmd": "render", "source": str(src)})
+    error = next(e for e in events if e["event"] == "rendered")["error"]
+    assert (error["block"], error["occurrence"]) == ("_p", 3)
+    assert "include_chain" not in error
+
+
+def test_a_block_error_in_a_partial_says_so(tmp_path):
+    (tmp_path / "part.yml").write_text("Part:\n  - _p: {}\n")
+    src = write_doc(tmp_path, text=f"Title:\n  - _p: {{content: main}}\n  - _include: {tmp_path / 'part.yml'}\n")
+    _, events = converse(Ymprint(), {"cmd": "render", "source": str(src)})
+    error = next(e for e in events if e["event"] == "rendered")["error"]
+    # Counted within the partial: its first _p.
+    assert (error["block"], error["occurrence"]) == ("_p", 1)
+    assert error["include_chain"][-1].endswith("part.yml")
+
+
+def make_project(tmp_path):
+    from ymprint.scaffold import init_project
+
+    root = tmp_path / "proj"
+    root.mkdir()
+    config = init_project(root)
+    return root, config
+
+
+def test_project_lists_documents_with_their_status(tmp_path):
+    root, config = make_project(tmp_path)
+    daemon, out = daemon_for()
+    daemon.handle(json.dumps({"id": 1, "cmd": "add", "path": str(root / "docs" / "calc.yml")}))
+    added = messages(out)[-1]
+    assert added["event"] == "added" and added["id"] == 1
+    assert added["path"] == str((root / "docs" / "calc.yml").resolve())
+    assert (root / "docs" / "calc.yml").exists()
+    daemon.handle(json.dumps({"id": 2, "cmd": "project", "path": str(root / "docs" / "calc.yml")}))
+    project = messages(out)[-1]
+    assert project["event"] == "project" and project["root"] == str(root.resolve())
+    assert project["config"] == str(config.resolve())
+    steps = {s["id"]: s for s in project["steps"]}
+    assert steps["docs/calc.yml"]["kind"] == "document"
+    assert steps["docs/calc.yml"]["path"] == str((root / "docs" / "calc.yml").resolve())
+
+
+def test_project_outside_any_project(tmp_path):
+    daemon, out = daemon_for()
+    lonely = tmp_path / "lonely"
+    lonely.mkdir()
+    daemon.handle(json.dumps({"id": 1, "cmd": "project", "path": str(lonely)}))
+    assert messages(out)[-1] == {"event": "project", "id": 1, "root": None}
+    daemon.handle(json.dumps({"id": 2, "cmd": "add", "path": str(lonely / "x.yml")}))
+    assert messages(out)[-1]["event"] == "error"
+
+
+def test_build_reports_each_step(tmp_path):
+    root, _ = make_project(tmp_path)
+    daemon, out = daemon_for()
+    daemon.handle(json.dumps({"cmd": "add", "path": str(root / "a.yml")}))
+    daemon.handle(json.dumps({"cmd": "add", "path": str(root / "b.yml")}))
+    (root / "b.yml").write_text("Broken:\n  - _p: {}\n")
+    daemon.handle(json.dumps({"id": 9, "cmd": "build", "path": str(root)}))
+    events = messages(out)
+    steps = [e for e in events if e["event"] == "step"]
+    built = events[-1]
+    assert built["event"] == "built" and built["id"] == 9
+    assert {s["step"]: s["status"] for s in steps} == {"a.yml": "built", "b.yml": "failed"}
+    assert next(s for s in steps if s["step"] == "b.yml")["error"]["block"] == "_p"
+    assert built["ok"] is False and built["counts"]["built"] == 1 and built["counts"]["failed"] == 1
+    # A second build has nothing new to do for a.yml.
+    daemon.handle(json.dumps({"id": 10, "cmd": "build", "path": str(root)}))
+    again = [e for e in messages(out) if e["event"] == "step" and e["id"] == 10]
+    assert {s["step"]: s["status"] for s in again}["a.yml"] == "up-to-date"
