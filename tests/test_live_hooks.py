@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 from ymprint import Ymprint
 from ymprint.app import STARTER_DOCUMENT
 from ymprint.cli import live as cli_live
+from ymprint import live_session
 from ymprint.cli.live import run_live
 
 
@@ -166,7 +167,7 @@ from ymprint.config import pdf_postprocessing
 def lockable(monkeypatch, tmp_path):
     """Make a destination 'locked' (it can't be replaced or written) while lock['on'] is set."""
     monkeypatch.setattr(pdf_postprocessing, "LOCK_TIMEOUT", 0)
-    monkeypatch.setattr(cli_live, "PUBLISH_LOCK_TIMEOUT", 0)
+    monkeypatch.setattr(live_session, "PUBLISH_LOCK_TIMEOUT", 0)
     monkeypatch.setattr(cli_live.platformdirs, "user_cache_dir", lambda name: str(tmp_path / "cache"))
     lock = {"on": False, "path": None}
     real_replace = os.replace
@@ -329,3 +330,18 @@ def test_live_watches_the_data_files_the_document_reads(tmp_path, headless_live)
 
     assert run_live(app, src, console=Console(quiet=True)) == 0
     assert triggers == [None, data.resolve()]
+
+
+def test_live_without_a_viewer_needs_no_okular(doc, monkeypatch):
+    """viewer=False renders and watches but neither checks for nor opens Okular."""
+    monkeypatch.setattr(cli_live, "ensure_okular", lambda console: pytest.fail("looked for Okular"))
+    monkeypatch.setattr(cli_live.subprocess, "Popen", lambda *a, **k: pytest.fail("opened a viewer"))
+
+    def stop(_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli_live.time, "sleep", stop)
+    console = Console(record=True, width=300)
+    assert run_live(Ymprint(), doc, console=console, viewer=False) == 0
+    assert doc.with_suffix(".pdf").exists()
+    assert str(doc.with_suffix(".pdf")) in console.export_text()

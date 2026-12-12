@@ -147,6 +147,10 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             "--only",
             help="Preview one parameter set of a document rendered per parameter set, NAME=VALUE (repeatable).",
         )] = None,
+        viewer: Annotated[bool, typer.Option(
+            "--viewer/--no-viewer",
+            help="Open the PDF in Okular. With --no-viewer, open it in any viewer that reloads by itself.",
+        )] = True,
     ):
         """
         Render SRC to a PDF, open it in Okular, and hot-reload on every save.
@@ -165,7 +169,52 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         except ValueError as exc:
             Console().print(f"[red]{exc}[/red]")
             raise typer.Exit(code=2)
-        exit_code = run_live(ym_app, src, dest, config_file, vars=variables, only=selection)
+        exit_code = run_live(ym_app, src, dest, config_file, vars=variables, only=selection, viewer=viewer)
+        if exit_code:
+            raise typer.Exit(code=exit_code)
+
+    @cli.command(
+        name='daemon',
+        short_help="Render on request for an editor, speaking JSON lines on stdin and stdout.",
+    )
+    def daemon(
+        src: Annotated[Optional[str], typer.Argument(
+            help="A document to render straight away (more can be requested later)."
+        )] = None,
+        dest: Annotated[Optional[str], typer.Option(help="Output PDF path for SRC.")] = None,
+        config_file: Annotated[Optional[str], typer.Option(
+            help="Location of optional document config *.ymprint.yml file, for SRC."
+        )] = None,
+        var: Annotated[Optional[list[str]], typer.Option(
+            "--var", help="Set a variable for SRC, NAME=VALUE (repeatable).",
+        )] = None,
+        only: Annotated[Optional[list[str]], typer.Option(
+            "--only", help="Render one parameter set of SRC, NAME=VALUE (repeatable).",
+        )] = None,
+        watch: Annotated[bool, typer.Option(
+            "--watch/--no-watch",
+            help="Also re-render a document when it, its config or the files it reads change.",
+        )] = True,
+    ):
+        """
+        Live mode for editors: keep the app loaded and render on request.
+
+        Reads one JSON request per line on stdin ({"cmd": "render", "source":
+        "note.yml"}) and writes one JSON event per line on stdout ("ready",
+        "rendering", "rendered" with the PDF's path or the error). Only the
+        first render pays for loading Python's libraries. Ends when stdin
+        closes. See the CLI reference for the whole protocol.
+        """
+        from .daemon import run_daemon
+
+        try:
+            variables = parse_assignments(var, "--var")
+            selection = parse_assignments(only, "--only")
+        except ValueError as exc:
+            Console(stderr=True).print(f"[red]{exc}[/red]")
+            raise typer.Exit(code=2)
+        request = {"dest": dest, "config": config_file, "vars": variables, "only": selection}
+        exit_code = run_daemon(ym_app, src, watch=watch, request=request)
         if exit_code:
             raise typer.Exit(code=exit_code)
 

@@ -435,17 +435,19 @@ class Ymprint:
         watch: Sequence[PathLike] = (),
         vars: Optional[Mapping] = None,
         only: Optional[Mapping] = None,
+        viewer: bool = True,
     ) -> int:
         """
         Renders 'source', opens it in Okular and re-renders on every change to it,
         its config, the data it reads or the 'watch' files. Blocks until Ctrl+C;
         returns an exit code. 'vars' are layered over the document's `_vars`;
         'only' selects one parameter set of a document rendered per set.
+        With viewer=False, Okular is neither required nor opened.
         """
         if isinstance(source, dict):
             raise TypeError("Live mode watches a document file; it cannot render a dict source.")
         from .cli.live import run_live
-        return run_live(self, source, destination, config_path, watch=watch, vars=vars, only=only)
+        return run_live(self, source, destination, config_path, watch=watch, vars=vars, only=only, viewer=viewer)
 
     def cli(self):
         """

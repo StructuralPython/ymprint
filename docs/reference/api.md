@@ -47,10 +47,10 @@ Ymprint(
 | `render(source, destination=None, config_path=None, *, base_dir=None, discover_config=True, trigger=None, mode="api", project_root=None, vars=None, params=None)` | Renders a path or dict to a PDF, once; returns the `RenderEvent`. |
 | `render_all(source, config_path=None, *, destination=None, only=None, discover_config=True, mode="api")` | Renders a document as its `_render` entry says (once per parameter set); returns a [`RenderRun`](#render-all). |
 | `instances(source, config_path=None, *, only=None, discover_config=True)` | The renders `render_all` would make, as `Instance(params, destination, key)`s. |
-| `live(source, destination=None, config_path=None, *, watch=(), vars=None, only=None)` | Runs live mode; blocks until Ctrl+C and returns an exit code. |
+| `live(source, destination=None, config_path=None, *, watch=(), vars=None, only=None, viewer=True)` | Runs live mode; blocks until Ctrl+C and returns an exit code. `viewer=False` skips Okular. |
 | `config_layers(base_dir, config_path=None, discover_config=True)` | The config layers a render would use, lowest priority first. |
 | `project_root(base_dir, discover_config=True)` | The project root for a document in `base_dir`. |
-| `cli()` | Returns a new Typer app with `convert`, `live`, `build`, `graph` and `schema` commands. |
+| `cli()` | Returns a new Typer app with `convert`, `live`, `daemon`, `build`, `graph` and `schema` commands. |
 
 ### `render()` arguments
 
@@ -105,6 +105,29 @@ PDF backgrounds), and `exports` holds its [`_export`](../guide/document-exports.
 (or `None`). `pdf` is the PDF written. An exception raised by a render carries its event as
 `render_event`, with `inputs` holding the files read before it failed.
 See [The RenderEvent](../guide/custom-applications.md#the-renderevent).
+
+## `ymprint.live_session.LiveSession`
+
+The part of live mode that renders, without a terminal or a viewer. `ym live` draws its
+panel over one; `ym daemon` drives one per document. Use it to build your own live
+preview.
+
+```python
+from ymprint import default_app
+from ymprint.live_session import LiveSession
+
+session = LiveSession(default_app, "report.yml")    # destination, config_path, watch=, vars=, params=
+result = session.render()                          # never raises for a failed render
+print(result.ok, result.pdf, result.seconds, result.error)
+for changed in session.poll():                     # files changed since the last poll
+    session.render(trigger=changed)
+session.close()                                    # saves a locked destination's preview copy
+```
+
+`LiveResult` has `ok`, `error`, `pdf` (the file written: the destination, or the local
+preview copy while the destination is locked), `destination`, `trigger`, `seconds`,
+`locked`, `inputs` (the files the render read), `warnings` and `event` (the
+[`RenderEvent`](#renderevent)).
 
 ## `RenderCallbackError`
 
