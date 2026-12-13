@@ -41,6 +41,7 @@ from .variables import PATTERN as VAR_PATTERN
 
 if TYPE_CHECKING:
     from .app import Ymprint
+    from .partials import PartialInfo
 
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
@@ -276,10 +277,15 @@ STRUCTURAL = ("_ul", "_ol", "_include", "_textstyle", "_slide", "_frame", "_cont
 FRONT_MATTER = ("_vars", "_doc", "_style", "_tablestyle", "_data", "_export")
 
 
-def document_schema(app: "Ymprint", sources: dict[str, str] | None = None) -> dict:
+def document_schema(
+    app: "Ymprint", sources: dict[str, str] | None = None, partials: dict[str, "PartialInfo"] | None = None
+) -> dict:
     """
     Returns a JSON Schema (draft 2020-12) for 'app's documents. If 'sources' is
     given, it is filled with {block code: where its value schema came from}.
+    'partials' ({`_data` name: what ymprint.partials.describe read}) are a
+    project's partials: `_include` then suggests their names, and each one's
+    `with:` parameters, with their notes and defaults.
 
     The grammar: a key that is not a block is a heading, whose content is any
     node (text, a list of nodes, a mapping). A key that starts with an underscore
@@ -309,23 +315,25 @@ def document_schema(app: "Ymprint", sources: dict[str, str] | None = None) -> di
         "_export": {"type": "object", "description": "Values exported from the document."},
     }
 
+    path_schema = _partial_path(partials or {})
+    include_mapping: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "path": path_schema,
+            "with": {"type": "object", "description": "Values for the partial's parameters."},
+            "namespace": {"type": "string", "description": "Run the partial in its own scope; its results go under this name."},
+        },
+        "required": ["path"],
+        "additionalProperties": False,
+    }
+    if partials:
+        include_mapping["allOf"] = [_with_for(name, info) for name, info in sorted(partials.items())]
+
     def mapping(root: bool) -> dict:
         patterns: dict[str, Any] = {
             r"^_(ul|ol)(_.+)?$": {"type": "array", "items": node_ref},
             # `_include: partial` or `_include: {path: partial, with: {...}}`
-            r"^_include(_.+)?$": by_type([
-                    {
-                        "type": "object",
-                        "properties": {
-                            "path": {"type": "string", "description": "The partial's `_data` name, or a path."},
-                            "with": {"type": "object", "description": "Values for the partial's parameters."},
-                            "namespace": {"type": "string"},
-                        },
-                        "required": ["path"],
-                        "additionalProperties": False,
-                    },
-                    {"type": "string"},
-            ]),
+            r"^_include(_.+)?$": by_type([include_mapping, path_schema]),
         }
         for code in codes:
             patterns[f"^{code}(_.+)?$"] = {"$ref": f"#/$defs/block{code}"}
@@ -367,6 +375,68 @@ def document_schema(app: "Ymprint", sources: dict[str, str] | None = None) -> di
     return {"$schema": DIALECT, "title": f"{app.name} document", **mapping(root=True), "$defs": all_defs}
 
 
+def _partial_path(partials: dict[str, "PartialInfo"]) -> dict:
+    """A partial's name: one of the project's, suggested with what it is, or any other."""
+    described = {"type": "string", "description": "The partial's `_data` name, or an absolute path."}
+    if not partials:
+        return described
+    names = sorted(partials)
+    # An editor reads the descriptions beside the enum they describe.
+    offered = {"enum": names, "enumDescriptions": [_about(partials[n]) for n in names]}
+    return {**described, "anyOf": [offered, {"type": "string"}]}
+
+
+def _about(info: "PartialInfo") -> str:
+    params = ", ".join(p.name for p in info.params)
+    parts = [info.about or f"The partial {info.path.name}."]
+    if params:
+        parts.append(f"Parameters: {params}.")
+    if info.needs:
+        parts.append(f"Needs: {', '.join(u.name for u in info.needs)}.")
+    return " ".join(parts)
+
+
+def _with_for(name: str, info: "PartialInfo") -> dict:
+    """When `path` is 'name', `with` suggests its parameters, then the names it needs."""
+    properties: dict[str, Any] = {}
+    for param in info.params:
+        entry: dict[str, Any] = {"description": param.note or f"A parameter of {name}."}
+        if param.default is not None:
+            entry["default"] = param.default
+            entry["description"] += f" Default: {json.dumps(param.default, ensure_ascii=False)}."
+        properties[param.name] = entry
+    for use in info.needs:
+        properties.setdefault(use.name, {
+            "description": f"{name} uses this (in {use.where}) without setting it: give it here, or set it in the document first.",
+        })
+    return {
+        "if": {"properties": {"path": {"const": name}}, "required": ["path"]},
+        "then": {"properties": {"with": {
+            "type": "object",
+            "description": _about(info),
+            "properties": properties,
+        }}},
+    }
+
+
+def project_partials(root: pathlib.Path) -> dict[str, "PartialInfo"]:
+    """
+    The partials a project's `_data` names, read. One that can't be read is left
+    out: the schema is a help to editors, and the render reports the problem.
+    """
+    from .partials import catalog_for, describe, partials_in
+
+    catalog = catalog_for(pathlib.Path(root))
+    found = {}
+    names = set(catalog.names())
+    for name, path in partials_in(catalog).items():
+        try:
+            found[name] = describe(path, known=names)
+        except Exception:  # noqa: BLE001
+            continue
+    return found
+
+
 # --- the project's schema file, for editors ------------------------------------------------
 
 MODELINE = "# yaml-language-server: $schema="
@@ -378,8 +448,13 @@ def schema_file(app: "Ymprint", project_root: pathlib.Path) -> pathlib.Path:
 
 
 def write_schema_file(app: "Ymprint", path: pathlib.Path) -> bool:
-    """Writes the document schema to 'path', if it differs from what is there. True if written."""
-    text = json.dumps(document_schema(app), indent=2, ensure_ascii=False) + "\n"
+    """
+    Writes the schema for the documents of the project at 'path''s folder, if it
+    differs from what is there: the app's blocks, and the project's partials.
+    True if written.
+    """
+    path = pathlib.Path(path)
+    text = json.dumps(document_schema(app, partials=project_partials(path.parent)), indent=2, ensure_ascii=False) + "\n"
     if path.is_file() and path.read_text(encoding="utf-8") == text:
         return False
     path.write_text(text, encoding="utf-8")

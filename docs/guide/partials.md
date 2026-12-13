@@ -52,6 +52,33 @@ supplies the heading where it includes the partial (`Beam B01:` above), so the p
 fits under any heading. A partial may have headings too (see
 [Headings](#partial-headings)).
 
+(describing-a-partial)=
+### Describing it
+
+Whoever includes a partial needs to know what to pass it. Describe each parameter with a
+comment on its `_vars` key, beside it or on the lines above, and the partial itself with
+comments at the top of the file:
+
+<!-- snippet: skip a partial; the documents that include it show its output -->
+```yaml
+# Bending check for a simply supported beam.
+# Gives M_f and util.
+_data:
+  calc: beam_check.py
+_vars:
+  span: 6.0          # m, the clear span
+  # kN/m, factored
+  w: 12.5
+_content:
+  - _hc:
+      path: calc
+```
+
+ymprint ignores comments when it renders, but [`ym partial`](#seeing-what-a-partial-takes)
+and editors show them. Give every parameter a default in `_vars`, even a placeholder, so
+it is listed as a parameter. A name the partial uses without a default is still found: it
+is listed as needed, to be given in `with` or set by the document first.
+
 A partial can't use `_doc`, `_style`, `_tablestyle`, `_export` or `_render`. Those
 belong to whole documents. Its `_data` can't declare produced data (`from:`).
 
@@ -78,6 +105,48 @@ these options:
 
 `_include` works as a key (`_include: …`) or as a list item (`- _include: …`), and
 `_include_<id>` keeps keys unique within one mapping, as with blocks.
+
+(seeing-what-a-partial-takes)=
+## Seeing what a partial takes
+
+`ym partial` reads a partial, without running it, and prints what it takes and gives:
+
+```text
+$ ym partial beam_check
+beam_check  /home/me/eng-lib/partials/beam_check.yml
+  Bending check for a simply supported beam. Gives M_f and util.
+
+  Parameters (with:)
+    span  6.0   m, the clear span
+    w     12.5  kN/m, factored
+
+  Needs (give it in with:, or set it in the document first)
+    F_y  in _hc (beam_check.py)
+    S_x  in _hc (beam_check.py)
+
+  Creates (a namespace include puts these under its name)
+    M_f, util
+
+  Its own data: calc
+```
+
+- **Parameters** are its `_vars`, with their defaults and the comments that describe them.
+- **Needs** are names it uses before it sets them that aren't parameters, data names or
+  Python builtins. They are found in `_py` and `_hc` code (inline, or the `.py` file a
+  `path:` names), in `{{ }}` and `{% %}` in text, and in `$name` values.
+- **Creates** are the names its code sets, imports aside: under a `namespace`, these (and
+  the parameters) are what the document gets, as `b1.M_f`.
+
+With no name, `ym partial` lists the partials in the project's `_data`, with the first
+comment of each. `--doc DOC` finds names as that document's `_include` would, and `--json`
+prints the same for editors and scripts. See [`ym partial`](../reference/cli.md#ym-partial).
+
+The same reading goes into the project's [editor schema](editor-support.md): an editor
+suggests the project's partials after `path:`, and each one's parameters, with their
+notes and defaults, inside `with:`.
+
+It is a reading, not a run, so code that makes names at run time (`exec`,
+`globals()[name] = ...`, a star import) can hide them. The render has the last word.
 
 ## What the partial sees
 
