@@ -40,12 +40,12 @@ than text. Paths work as everywhere else a `$var` does: a dot is an attribute or
 ```yaml
 _export:
   model: $b1.model                 # an object inside a mapping
-  Fy_max: $b1.reactions.B.max.Fy   # a number deep inside nested mappings
+  Fy_max: $b1.reactions.max[1].Fy  # a number inside a list inside a mapping
   depth: $section.dims.0           # a list item
 ```
 
 A part that isn't there is an authoring error naming how far the path got, e.g.
-`` `_export` 'Fy_max' in calc.yml: $b1.reactions.B has no key 'max'. Its keys: 'min'. ``
+`` `_export` 'Fy_max' in calc.yml: $b1.reactions.max has no item 4: it has 3. ``
 
 The value a reviewer reads in the PDF and the value the next stage uses are the same
 computation.
