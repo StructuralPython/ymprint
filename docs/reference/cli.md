@@ -13,6 +13,8 @@ ym --help
 | [`ym daemon`](#ym-daemon) | Render on request for an editor, speaking JSON lines; stays loaded between renders. |
 | [`ym build`](#ym-build) | Build the project's documents and scripts in dependency order, skipping what's up to date. |
 | [`ym graph`](#ym-graph) | Print the project's dependency graph. |
+| [`ym schema`](#ym-schema) | Print a JSON Schema for documents, for editors. |
+| [`ym partial`](#ym-partial) | Show what a partial takes and gives, or list the project's partials. |
 
 ## `ym convert`
 
@@ -235,13 +237,30 @@ plugins, their fields, and the front matter. See
 [Editor support](../guide/editor-support.md).
 
 ```bash
-ym schema [--output FILE] [--sources]
+ym schema [--output FILE] [--sources] [--project DIR]
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--output`, `-o` | Write the schema to FILE instead of printing it. |
 | `--sources` | List each block and where its schema came from: `declared`, `help_texts`, `docstring` or `load_failed`. |
+| `--project` | A directory inside a project: add its partials, so `_include` suggests their names and `with:` parameters. The project's schema file (written by `add` and `ym build`) has them already. |
+
+## `ym partial`
+
+Read a partial without running it, and print its parameters (with their defaults and
+notes), the names it needs, and the names it creates. With no name, list the project's
+partials. See [Seeing what a partial takes](../guide/partials.md#seeing-what-a-partial-takes).
+
+```bash
+ym partial [NAME] [--doc DOC] [--json]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` | A partial's `_data` name, or its file. Leave out to list the partials. |
+| `--doc` | Find names as this document's `_include` would: its own `_data`, then its project's. Default: the project of the current directory. |
+| `--json` | Print JSON: `path`, `about`, `params` (`name`, `default`, `note`), `needs` and `creates` (`name`, `where`), `data`, `includes` and `headings`. Listing, an object by name. |
 
 ## `ymproj`
 

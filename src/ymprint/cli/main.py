@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 def build_cli(ym_app: "Ymprint") -> Typer:
     """
-    Returns a Typer app with `convert`, `live`, `build`, `graph` and `schema` commands that render with
+    Returns a Typer app with `convert`, `live`, `build`, `graph`, `schema` and `partial` commands that render with
     'ym_app' (its blocks, hooks and config). Applications can add their own
     commands to the returned Typer.
     """
@@ -299,6 +299,9 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         sources: Annotated[bool, typer.Option(
             help="List each block and where its schema came from (on stderr)."
         )] = False,
+        project: Annotated[Optional[str], typer.Option(
+            help="A directory inside a project: add its partials, so `_include` suggests their `with:` parameters."
+        )] = None,
     ):
         """
         Print a JSON Schema (draft 2020-12) for documents rendered by this
@@ -308,10 +311,11 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         installing or updating a plugin.
         """
         import json
-        from ..schema import document_schema
+        from ..schema import document_schema, project_partials
 
         found: dict[str, str] = {}
-        text = json.dumps(document_schema(ym_app, found), indent=2, ensure_ascii=False)
+        partials = project_partials(Path(project)) if project else None
+        text = json.dumps(document_schema(ym_app, found, partials), indent=2, ensure_ascii=False)
         if output:
             Path(output).write_text(text + "\n", encoding="utf-8")
             Console(stderr=True).print(f"Schema written: {Path(output).resolve()}")
@@ -343,7 +347,112 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             raise typer.Exit(code=1)
         print(text)
 
+    @cli.command(name='partial', short_help="Show what a partial takes and gives, or list the project's partials.")
+    def partial(
+        name: Annotated[Optional[str], typer.Argument(
+            help="A partial's `_data` name, or its file. Leave out to list the partials.",
+            show_default=False,
+        )] = None,
+        doc: Annotated[Optional[str], typer.Option(
+            help="Find the name as this document's `_include` would (its own `_data`, then its project's)."
+        )] = None,
+        as_json: Annotated[bool, typer.Option("--json", help="Print JSON, for editors and scripts.")] = False,
+    ):
+        """
+        Read a partial without running it: its parameters (`_vars`, with their
+        defaults and the comments that describe them), the names it needs from
+        `with:` or from the document, and the names it creates (what a
+        `namespace` include gives). With no name, list the partials in the
+        project's (or --doc's) `_data`.
+        """
+        import json
+        from ..partials import catalog_for, describe, partials_in
+
+        console = Console()
+        document = Path(doc).resolve() if doc else None
+        try:
+            catalog = catalog_for(document or Path.cwd(), document)
+            available = partials_in(catalog)
+            if name is None:
+                infos = {}
+                for n, file in available.items():
+                    try:
+                        infos[n] = describe(file, known=catalog.names())
+                    except YmprintAuthoringError as exc:
+                        infos[n] = exc
+                _print_partials(console, infos, as_json)
+                return
+            file = Path(name)
+            if name in catalog and catalog.sources[name].path is not None:
+                file = catalog.sources[name].path
+            elif not file.is_file():
+                listed = ", ".join(available) or "none"
+                raise typer.BadParameter(
+                    f"{name!r} is neither a `_data` name of {'the document' if doc else 'this project'} "
+                    f"nor a file. Partials here: {listed}.",
+                    param_hint="NAME",
+                )
+            info = describe(file, known=catalog.names())
+        except YmprintAuthoringError as exc:
+            console.print(f"[red]{escape(str(exc))}[/red]")
+            raise typer.Exit(code=1)
+        if as_json:
+            print(json.dumps(info.to_dict(), indent=2, ensure_ascii=False))
+        else:
+            _print_partial(console, name, info)
+
     return cli
+
+
+def _print_partials(console: Console, infos: dict, as_json: bool) -> None:
+    """Lists partials by name, with the first sentence of what each is."""
+    import json
+
+    if as_json:
+        print(json.dumps({
+            n: ({"error": str(i)} if isinstance(i, Exception) else i.to_dict()) for n, i in infos.items()
+        }, indent=2, ensure_ascii=False))
+        return
+    if not infos:
+        console.print("No partials in this project's `_data`.")
+        return
+    width = max(len(n) for n in infos)
+    for n, info in infos.items():
+        if isinstance(info, Exception):
+            console.print(f"  [bold]{n:<{width}}[/bold]  [red]{escape(str(info))}[/red]")
+            continue
+        params = ", ".join(p.name for p in info.params)
+        about = escape(info.about or info.path.name)
+        console.print(f"  [bold]{n:<{width}}[/bold]  {about}" + (f"  [dim]({escape(params)})[/dim]" if params else ""))
+
+
+def _print_partial(console: Console, name: str, info) -> None:
+    """What a partial takes and gives, for reading in a terminal."""
+    import json
+
+    console.print(f"[bold]{escape(name)}[/bold]  [dim]{escape(str(info.path))}[/dim]")
+    if info.about:
+        console.print(f"  {escape(info.about)}")
+
+    def rows(title: str, items: list[tuple[str, str, str]]) -> None:
+        if not items:
+            return
+        console.print(f"\n  [bold]{title}[/bold]")
+        w1 = max(len(a) for a, _, _ in items)
+        w2 = max(len(b) for _, b, _ in items)
+        for a, b, c in items:
+            console.print(f"    {escape(a):<{w1}}  {escape(b):<{w2}}  [dim]{escape(c)}[/dim]".rstrip())
+
+    rows("Parameters (with:)", [
+        (p.name, json.dumps(p.default, ensure_ascii=False), p.note or "") for p in info.params
+    ])
+    rows("Needs (give it in with:, or set it in the document first)", [(u.name, "", f"in {u.where}") for u in info.needs])
+    if info.creates:
+        console.print("\n  [bold]Creates[/bold] (a namespace include puts these under its name)")
+        console.print(f"    {escape(', '.join(u.name for u in info.creates))}")
+    for title, items in (("Headings", info.headings), ("Includes", info.includes), ("Its own data", info.data)):
+        if items:
+            console.print(f"\n  [bold]{title}[/bold]: {escape(', '.join(items))}")
 
 
 def print_step(console: Console, result) -> None:

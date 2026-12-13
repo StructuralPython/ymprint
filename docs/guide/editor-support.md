@@ -10,7 +10,9 @@ The schema covers:
 - every block of the application (`ym`, or a [custom application](custom-applications.md))
   and of the plugins installed with it, such as `_hc` or `_beam`;
 - each block's fields: their types, which are required and the values allowed;
-- `_ul`, `_ol` and `_include`;
+- `_ul`, `_ol` and `_include`; in a project's schema file, `_include` also suggests the
+  project's partials and, inside `with:`, each one's parameters (see
+  [Describing a partial](partials.md#describing-a-partial));
 - the front matter: `_doc`, `_style`, `_tablestyle`, `_vars`, `_data` and `_export`.
 
 Headings and text are free, and any value in a block may be a `$var`.
@@ -40,7 +42,8 @@ Beam check:
 - **The line** is a comment: ymprint ignores it. The path in it is relative to the
   document, so the project can move.
 - **Keeping it current.** `add` writes the schema file if it isn't there and refreshes it
-  if it is. `ym build` refreshes it too, so it follows the plugins you install or update.
+  if it is. `ym build` refreshes it too, so it follows the plugins you install or update,
+  and the partials and parameters you add.
 - **Opting out.** `add --no-schema` leaves the line out. A document template that has its
   own `yaml-language-server` line keeps it.
 

@@ -265,6 +265,16 @@ For scripts that are steps of a [project build](../guide/building-projects.md).
 | `path(name)` | The file data source `name` is read from. |
 | `publish(name, value)` | Writes `value` (as JSON, atomically) for data source `name`; the calling script must be named in its `from:`. Returns the file written. |
 
+## `ymprint.partials`
+
+What a partial takes and gives, read without running it, as `ym partial` shows it.
+
+| Function | Meaning |
+| --- | --- |
+| `describe(path, known=())` | A `PartialInfo` for the partial at `path`: `about`, `params` (`name`, `default`, `note`), `needs` and `creates` (`name`, `where`), `data`, `includes`, `headings`; `to_dict()` gives plain data. `known` are names the document provides, not reported as needed. Raises `IncludeError` for a file that isn't a partial. |
+| `catalog_for(start, document=None)` | The data names a document sees: its project's `_data`, then the document's own. |
+| `partials_in(catalog)` | `{name: file}` for the names in a catalog that are partials. |
+
 ## `ymprint.build.Build`
 
 `Build(app, start=None, *, force=False, dry_run=False, report=None)` is the engine behind
