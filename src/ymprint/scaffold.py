@@ -1546,6 +1546,74 @@ def eligible_files(app: "Ymprint", config_path: pathlib.Path) -> Eligible:
     return Eligible(root, files, build_dir)
 
 
+# --- the schema, for editors ------------------------------------------------------------
+
+
+@dataclass
+class SchemaPlan:
+    """What `ymproj schema` does: the schema file, and the documents to point at it."""
+
+    schema: pathlib.Path
+    # Documents with no schema line yet, and ones that have one (left as they are).
+    missing: list[pathlib.Path] = field(default_factory=list)
+    pointed: list[pathlib.Path] = field(default_factory=list)
+
+
+def schema_documents(app: "Ymprint", config_path: pathlib.Path) -> list[pathlib.Path]:
+    """
+    The project's ymprint documents, for its schema: every .yml or .yaml that
+    `edit` offers (build steps and other documents) and the partials its
+    `_data` names. Other data files, the project config and nested projects are
+    left out.
+    """
+    from .partials import partials_in
+
+    config_path = pathlib.Path(config_path).resolve()
+    files = {f for f in eligible_files(app, config_path).files if f.suffix.lower() in DOCUMENT_SUFFIXES}
+    files |= {p.resolve() for p in partials_in(project_for(app, config_path).catalog()).values()}
+    return sorted(f for f in files if f.is_file())
+
+
+def plan_schema(app: "Ymprint", config_path: pathlib.Path) -> SchemaPlan:
+    """Which of the project's documents lack the line that points editors at its schema."""
+    from .schema import has_modeline, schema_file
+
+    config_path = pathlib.Path(config_path).resolve()
+    plan = SchemaPlan(schema_file(app, config_path.parent))
+    for path in schema_documents(app, config_path):
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError):
+            continue
+        (plan.pointed if has_modeline(text) else plan.missing).append(path)
+    return plan
+
+
+def add_schema_line(path: pathlib.Path, schema: pathlib.Path) -> None:
+    """Puts the schema line first in 'path', keeping its byte-order mark and line endings."""
+    from .schema import modeline
+
+    raw = path.read_bytes()
+    bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
+    body = raw[len(bom):]
+    newline = b"\r\n" if b"\r\n" in body else b"\n"
+    line = modeline(path, schema).rstrip("\n").encode("utf-8") + newline
+    import safer
+
+    with safer.open(path, "wb", temp_file=True) as file:
+        file.write(bom + line + body)
+
+
+def apply_schema(app: "Ymprint", plan: SchemaPlan) -> bool:
+    """Writes or refreshes the schema file, then points the planned documents at it. True if the schema file changed."""
+    from .schema import write_schema_file
+
+    written = write_schema_file(app, plan.schema)
+    for path in plan.missing:
+        add_schema_line(path, plan.schema)
+    return written
+
+
 # --- listing ----------------------------------------------------------------------
 
 

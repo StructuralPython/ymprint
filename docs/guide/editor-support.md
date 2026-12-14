@@ -47,6 +47,30 @@ Beam check:
 - **Opting out.** `add --no-schema` leaves the line out. A document template that has its
   own `yaml-language-server` line keeps it.
 
+### Documents written before `add` did this
+
+`ymproj schema` brings an older project up to date. It writes the project's schema file, or
+refreshes it, and starts every document that has no `yaml-language-server` line yet with
+one. That covers build documents, other documents under the project, and the partials
+`_data` names. Before changing anything it lists the documents and asks:
+
+```text
+$ ymproj schema
+Schema file: ym.schema.json (write).
+These get a first line naming the schema:
+  calcs/bar_b1.yml
+  lib/rect_section.yml
+Go ahead? [Y/n]:
+Wrote ym.schema.json; 2 documents pointed at it.
+```
+
+`--dry-run` only lists them, and `--yes` doesn't ask. A document that already has a line
+keeps it, whatever it names. Data files, the project config, hidden folders and the build
+folder are left alone. The line goes first, with the file's line endings, so a partial's
+description (its first comment lines) is unchanged. For a custom application whose command
+also renders, such as `des`, the command is `des project-schema`, since `des schema`
+prints the schema.
+
 Commit the schema file with the project, so the editor checks documents as soon as someone
 clones it. It reflects the plugins installed where it was last written: when a colleague's
 plugin versions differ, their next `add` or `ym build` rewrites it, and the diff shows what
@@ -91,8 +115,9 @@ What it shows:
 
 ### Documents without the line
 
-For documents written before the line existed, either add it at the top of each, or map
-the schema to them in the workspace settings, `.vscode/settings.json`:
+In a project, [`ymproj schema`](#documents-written-before-add-did-this) adds the line to every
+document that lacks it. Outside a project, either add it at the top of each document, or
+map the schema to them in the workspace settings, `.vscode/settings.json`:
 
 ```json
 {

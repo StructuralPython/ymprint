@@ -37,6 +37,8 @@ from ..scaffold import (
     absolute,
     add_file,
     add_to_gitignore,
+    apply_schema,
+    plan_schema,
     eligible_files,
     find_project_config,
     folder_choice,
@@ -233,9 +235,10 @@ def require_project(console: Console, start: pathlib.Path) -> pathlib.Path:
 
 def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_commands: bool = False) -> Typer:
     """
-    Returns a Typer app with `init`, `add`, `list`, `remove` and `edit` for
-    'ym_app': its add hooks, project template and starter document. With 'render_commands',
-    it also has `ym`'s `convert`, `live`, `build`, `graph` and `schema`.
+    Returns a Typer app with `init`, `add`, `list`, `remove`, `rename`, `edit` and
+    `schema` for 'ym_app': its add hooks, project template and starter document.
+    With 'render_commands', it also has `ym`'s `convert`, `live`, `build`, `graph`
+    and `schema`, and its own `schema` is `project-schema`.
     """
     cli_name = name or project_cli_name(ym_app)
     cli = Typer(name=cli_name, no_args_is_help=True, help="Start a ymprint project and keep its config up to date.")
@@ -497,6 +500,49 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         code = edit_file(console, ym_app, chosen, live=not no_live)
         if code:
             raise typer.Exit(code=code)
+
+    # `ym schema` prints the schema, and editors (YmStudio among them) call it,
+    # so with the render commands in this CLI too this one goes by another name.
+    @cli.command(name="project-schema" if render_commands else "schema")
+    def project_schema(
+        yes: Annotated[bool, typer.Option("--yes", "-y", help="Don't ask before changing documents.")] = False,
+        dry_run: Annotated[bool, typer.Option("--dry-run", help="Only say what would change.")] = False,
+    ):
+        """
+        Give editors the project's schema: write or refresh its schema file at
+        the project root, and start each document that has no schema line yet
+        with one pointing at it. For documents written before `add` did this.
+        """
+        console = _console()
+        config = require_project(console, pathlib.Path.cwd())
+        try:
+            plan = plan_schema(ym_app, config)
+        except (ScaffoldError, YmprintAuthoringError) as exc:
+            _fail(console, str(exc))
+        root = config.parent
+        state = "refresh" if plan.schema.exists() else "write"
+        console.print(f"Schema file: {escape(str(plan.schema.relative_to(root)))} ({state}).")
+        if plan.pointed:
+            n = len(plan.pointed)
+            console.print(f"{n} document{'s already name' if n != 1 else ' already names'} a schema, and {'stay' if n != 1 else 'stays'} as {'they are' if n != 1 else 'it is'}.")
+        if plan.missing:
+            console.print("These get a first line naming the schema:")
+            for path in plan.missing:
+                console.print(f"  {escape(path.relative_to(root).as_posix())}")
+        else:
+            console.print("Every document already names a schema.")
+        if dry_run:
+            return
+        if plan.missing and not yes and not typer.confirm("Go ahead?", default=True):
+            raise typer.Exit(code=1)
+        try:
+            written = apply_schema(ym_app, plan)
+        except OSError as exc:
+            _fail(console, str(exc))
+        done = f"{'Wrote' if written else 'Kept'} {escape(plan.schema.name)}"
+        console.print(f"[green]{done}; {len(plan.missing)} document{'s' if len(plan.missing) != 1 else ''} pointed at it.[/green]")
+        if plan.missing:
+            console.print(f"Building the project keeps {escape(plan.schema.name)} up to date from now on.")
 
     if render_commands:
         from .main import build_cli

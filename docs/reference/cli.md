@@ -284,6 +284,7 @@ ymproj add PATH [--data NAME | --from NAME | --no-build] [--notes] [--no-schema]
 ymproj list [--project DIR]
 ymproj remove PATH [--delete]
 ymproj rename PATH NEW
+ymproj schema [--dry-run] [--yes]
 ymproj edit [FOLDER] [--no-live]
 ```
 
@@ -294,6 +295,7 @@ ymproj edit [FOLDER] [--no-live]
 | `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
 | `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
 | `rename` | Renames or moves `PATH` to `NEW` and updates its entries in `_build.documents`, `_data`, `from:` lists and `_render`. A bare `NEW` stays in the file's folder; without an extension, it keeps its own. See [`ymproj rename`](../guide/starting-a-project.md#ymproj-rename). |
+| `schema` | Writes or refreshes the project's schema file (`<app>.schema.json` at the project root) and starts each document without a `yaml-language-server` line with one, after listing them and asking. `--dry-run` only lists them; `--yes` doesn't ask. In an application's combined command (`project_cli()` with the render commands), it is `project-schema`, since `schema` prints the schema. See [Editor support](../guide/editor-support.md#documents-written-before-add-did-this). |
 | `edit` | A numbered browser of the project's documents. The chosen one opens in `$VISUAL`/`$EDITOR` (or the system opener) with `ym live` running on it; `--no-live` opens the editor only. |
 
 ## Config discovery
