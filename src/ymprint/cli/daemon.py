@@ -18,6 +18,7 @@ Requests (``id`` is optional and echoed back in the reply)::
     {"id": 6, "cmd": "build", "path": "."}             # optional: "targets": [...], "all": true
     {"id": 7, "cmd": "remove", "path": "calcs/b.yml"}  # out of the config; optional: "delete": true
     {"id": 8, "cmd": "rename", "path": "calcs/b.yml", "to": "calcs/b2.yml"}
+    {"id": 9, "cmd": "inspect", "source": "note.yml"}  # its variables; optional: "text"
     {"cmd": "quit"}
 
 Events::
@@ -37,7 +38,13 @@ Events::
     {"event": "step", "id": 6, "step": "...", "path": "...", "status": "built", "seconds": 0.4, ...}
     {"event": "built", "id": 6, "ok": true, "seconds": 1.2, "counts": {...}, "steps": [...]}
     {"event": "forgotten" | "pong" | "bye", "id": ...}
+    {"event": "inspected", "id": 9, "vars": [...], "blocks": [...], "templates": {...}, "error": null}
     {"event": "error", "id": 4, "message": "..."}    # a request it couldn't act on
+
+Each render (and inspection) runs in its document's folder, so the daemon can
+be started anywhere ("any_folder" in its features), and an editor needs only
+one. The document's Python, and any program it starts, read an empty stdin:
+the requests stay the daemon's.
 
 With watching on (the default), every document rendered once is also
 re-rendered when it, its config or the files it read change; those renders
@@ -48,11 +55,13 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import queue
 import sys
 import threading
+from contextlib import contextmanager
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, Optional
+from typing import IO, TYPE_CHECKING, Any, Iterator, Optional
 
 from rich.console import Console
 
@@ -67,7 +76,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -128,6 +137,24 @@ def result_message(result: LiveResult, request_id: Any = None) -> dict:
     return message
 
 
+@contextmanager
+def in_folder(folder: Path) -> Iterator[None]:
+    """Runs the body in 'folder', where a document's Python opens relative files, and comes back."""
+    try:
+        here = os.getcwd()
+    except OSError:  # the folder it started in was removed
+        here = None
+    os.chdir(folder)
+    try:
+        yield
+    finally:
+        if here is not None:
+            try:
+                os.chdir(here)
+            except OSError:
+                pass
+
+
 class Daemon:
     """The daemon's state: its sessions (one per document) and its output."""
 
@@ -184,7 +211,26 @@ class Daemon:
         if request_id is not None:
             started["id"] = request_id
         self.send(started)
-        self.send(result_message(session.render(trigger, text=text), request_id))
+        with in_folder(session.source.resolve().parent):
+            result = session.render(trigger, text=text)
+        self.send(result_message(result, request_id))
+
+    def inspect(self, request: dict, request_id: Any) -> None:
+        from ..inspect_vars import inspect_document
+
+        source = request.get("source")
+        if not isinstance(source, str) or not source:
+            raise ValueError("an inspection needs a 'source': the document's path")
+        path = Path(source).resolve()
+        text = request.get("text")
+        if text is not None and not isinstance(text, str):
+            raise ValueError("'text' is the document's text, a string")
+        if text is None and not path.is_file():
+            raise ValueError(f"no such document: {source}")
+        with in_folder(path.parent):
+            report = inspect_document(self.app, path, text)
+        # Values are described as text already; default=str covers anything a hook left.
+        self.send({"event": "inspected", "id": request_id, **json.loads(json.dumps(report, default=str))})
 
     def handle(self, line: str) -> bool:
         """Act on one request line; return False when the daemon should stop."""
@@ -200,6 +246,8 @@ class Daemon:
                 if text is not None and not isinstance(text, str):
                     raise ValueError("'text' is the document's text, a string")
                 self.render(self.session_for(request), request_id=request_id, text=text)
+            elif cmd == "inspect":
+                self.inspect(request, request_id)
             elif cmd == "project":
                 self.send({"event": "project", "id": request_id, **project_info(self.app, request)})
             elif cmd == "add":
@@ -220,7 +268,7 @@ class Daemon:
             elif cmd == "quit":
                 return False
             else:
-                raise ValueError(f"unknown cmd {cmd!r}: use render, forget, project, add, remove, rename, build, ping or quit")
+                raise ValueError(f"unknown cmd {cmd!r}: use render, inspect, forget, project, add, remove, rename, build, ping or quit")
         except (ValueError, OSError, YmprintAuthoringError, ScaffoldError) as exc:
             self.send({"event": "error", "id": request_id, "message": str(exc)})
         return True
@@ -394,6 +442,38 @@ def _read_lines(stream: IO[str], lines: "queue.Queue[Optional[str]]") -> None:
     lines.put(None)
 
 
+def _private_stdin() -> Optional[IO[str]]:
+    """
+    The requests' pipe, kept for the daemon alone: a copy of it that programs
+    don't inherit, while stdin itself (fd 0, and on Windows the process's
+    standard input handle) becomes the null device. Code in a document that
+    reads stdin, or a program it starts, then reads nothing at once, instead of
+    waiting on the editor's pipe and swallowing its next request. None when
+    stdin isn't a real file (as under a test runner).
+    """
+    try:
+        if sys.stdin is None or sys.stdin.fileno() != 0:
+            return None
+        requests = os.dup(0)  # not inheritable (PEP 446)
+    except (AttributeError, OSError, ValueError, io.UnsupportedOperation):
+        return None
+    try:
+        null = os.open(os.devnull, os.O_RDONLY)
+        os.dup2(null, 0)
+        os.close(null)
+        if sys.platform == "win32":
+            # A child's stdin comes from the standard handle, not fd 0.
+            import ctypes
+            import msvcrt
+
+            ctypes.windll.kernel32.SetStdHandle(-10, msvcrt.get_osfhandle(0))  # STD_INPUT_HANDLE
+        sys.stdin = open(os.devnull, encoding="utf-8")
+    except OSError as exc:
+        print(f"stdin is shared with the documents' programs: {exc}", file=sys.stderr)
+    # Requests are read as UTF-8 whatever the console's code page.
+    return open(requests, encoding="utf-8", errors="replace")
+
+
 def run_daemon(
     app: "Ymprint",
     source: Optional[str | Path] = None,
@@ -412,7 +492,7 @@ def run_daemon(
     from .. import __version__
 
     # Requests are read as UTF-8 whatever the console's code page.
-    stdin = stdin or io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
+    stdin = stdin or _private_stdin() or io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
     out = stdout or sys.stdout
     # Prints from the documents' Python must not mix with the messages.
     real_stdout, sys.stdout = sys.stdout, sys.stderr

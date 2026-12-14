@@ -156,6 +156,7 @@ so it never outlives the editor that started it.
 {"id": 8, "cmd": "ping"}
 {"id": 9, "cmd": "remove", "path": "6-docs/old.yml", "delete": false}
 {"id": 10, "cmd": "rename", "path": "6-docs/check.yml", "to": "check-2.yml"}
+{"id": 11, "cmd": "inspect", "source": "note.yml", "text": "..."}
 {"cmd": "quit"}
 ```
 
@@ -174,9 +175,21 @@ so it never outlives the editor that started it.
 - `rename` renames or moves a file and updates the project config, as `ymproj rename` does.
   `to` is a path, relative to the file's folder unless absolute. The reply has `old` and
   `new` (relative to the project), `path` and `changes`.
+- `inspect` renders the document once, to a temporary file, and reports its variables:
+  `vars` (each with `name`, `type`, `repr`, `source`: `_vars`, `_data`, the block that made
+  it, `import`...), `blocks` (the names `available` before each block and those it
+  `defined`), `templates` (each `{{ }}` expression where it's used: its `output`, and
+  `undefined` when a name in it isn't defined there) and `error` (why the render stopped, or
+  `null`). It runs in the application, so a custom app's blocks, fonts and hooks apply.
+  `text` is optional, as for `render`.
 - `build` runs `ym build` on the project, sending a `step` event as each step finishes, then
   `built` with `ok`, `seconds`, `counts` and every step. The daemon renders nothing else
   until the build ends.
+
+Each render and inspection runs in its document's folder, where its Python opens relative
+files, so one daemon serves documents anywhere (`any_folder` in `features`). The documents'
+Python, and any program it starts, read an empty stdin: the request pipe is the daemon's
+alone, so nothing can wait on it or read a request meant for the daemon.
 
 Each document gets a session that lasts until it's forgotten, so a locked destination is
 handled as in live mode: the daemon renders to a local preview copy (`"locked": true`, and
@@ -185,7 +198,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.25.1", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.25.2", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -197,6 +210,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 {"event": "pong", "id": 8}
 {"event": "removed", "id": 9, "relative": "6-docs/old.yml", "changes": ["removed `6-docs/old.yml` from `_build.documents`"], "still_built_by": null, "readers": [], "notes": [], "deleted": false}
 {"event": "renamed", "id": 10, "old": "6-docs/check.yml", "new": "6-docs/check-2.yml", "path": "/work/6-docs/check-2.yml", "changes": ["`_build.documents`: `6-docs/check.yml` is now `6-docs/check-2.yml`"], "notes": []}
+{"event": "inspected", "id": 11, "vars": [{"name": "d", "type": "int", "repr": "4", "json": 4, "source": "_py"}], "blocks": [{"key": "_py", "available": ["ym"], "defined": ["d"]}], "templates": {"d": [{"output": "4", "where": "prose", "text": "The value of d is 4", "pos": 0}]}, "error": null}
 {"event": "forgotten", "id": 4}
 {"event": "bye"}
 ```
@@ -210,7 +224,8 @@ the first, so an editor can mark it. An error in a partial adds `include_chain`,
 from the document to the partial. A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
-`block_occurrence`, `project`, `add`, `build`), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
+`any_folder` since 0.25.2), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 

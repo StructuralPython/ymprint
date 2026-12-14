@@ -334,3 +334,112 @@ def test_without_watching_requests_are_read_between_renders(tmp_path):
     assert events.count("rendered") == 2
     assert seen["threads"] == {threading.main_thread().name}
     assert not seen["read_during_render"]
+
+
+# --- one daemon for any folder, stdin kept for requests, inspect (0.25.2) ---------------------
+
+PY_DOC = """\
+Notes:
+  - _py:
+      source: {source}
+  - The value is {{{{ d }}}}
+"""
+
+
+def test_a_render_runs_in_its_documents_folder(tmp_path, monkeypatch):
+    docs = tmp_path / "calcs"
+    docs.mkdir()
+    (docs / "load.txt").write_text("12")
+    src = write_doc(docs, text=PY_DOC.format(source="d = int(open('load.txt').read())"))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    code, events = converse(Ymprint(), {"id": 1, "cmd": "render", "source": str(src)})
+    rendered = [e for e in events if e["event"] == "rendered"]
+    assert rendered and rendered[0]["ok"], rendered
+    assert os.getcwd() == str(elsewhere)  # and it came back
+    assert "any_folder" in events[0]["features"]
+
+
+def test_inspect_reports_the_variables_and_leaves_the_app_as_it_was(tmp_path):
+    from ymprint.blocks import table_block
+    from ymprint import content_converters as cc
+
+    app = Ymprint()
+
+    @app.block("_double")
+    def double(block_key, block_value, context):  # a custom app's own block
+        context["vars"]["twice"] = 2 * int(block_value)
+        return []
+
+    hooks = list(app.hooks.on_context)
+    render_template = cc.render_template
+    src = write_doc(tmp_path, text="Notes:\n  - _double: 21\n  - _py:\n      source: d = twice + 0\n  - d is {{ d }} and {{ e }}\n")
+    code, events = converse(app, {"id": 3, "cmd": "inspect", "source": str(src)})
+    report = next(e for e in events if e["event"] == "inspected")
+    assert report["id"] == 3 and report["error"] is None
+    names = {v["name"]: v for v in report["vars"]}
+    assert names["d"]["repr"] == "42" and names["d"]["source"] == "_py"
+    assert names["twice"]["source"] == "_double"
+    assert report["templates"]["d"][0]["output"] == "42"
+    assert "undefined" in report["templates"]["e"][0]
+    assert [b["key"] for b in report["blocks"]] == ["_double", "_py"]
+    # Nothing of the inspection stays behind in a daemon that keeps running.
+    assert app.hooks.on_context == hooks and "render_blocks" not in vars(app)
+    assert cc.render_template is render_template and table_block.render_template is render_template
+
+
+def test_inspect_reads_unsaved_text(tmp_path):
+    src = write_doc(tmp_path, text=PY_DOC.format(source="d = 1"))
+    code, events = converse(Ymprint(), {"id": 1, "cmd": "inspect", "source": str(src), "text": PY_DOC.format(source="d = 7")})
+    report = next(e for e in events if e["event"] == "inspected")
+    assert {v["name"]: v["repr"] for v in report["vars"]}["d"] == "7"
+
+
+def test_inspect_reports_what_ran_before_an_error(tmp_path):
+    src = write_doc(tmp_path, text="Notes:\n  - _py:\n      source: a = 1\n  - _py:\n      source: b = 1 / 0\n")
+    code, events = converse(Ymprint(), {"id": 1, "cmd": "inspect", "source": str(src)})
+    report = next(e for e in events if e["event"] == "inspected")
+    assert "ZeroDivisionError" in report["error"]
+    assert "a" in {v["name"] for v in report["vars"]}
+
+
+def test_a_program_the_document_starts_doesnt_read_the_requests(tmp_path):
+    # A real daemon process, whose document starts a program that reads stdin to its end.
+    # Sharing the request pipe, that program would wait for the editor's next request
+    # (and swallow it); with stdin kept for the requests, it reads nothing at once.
+    import subprocess
+    import sys
+    import threading
+
+    reader = "import subprocess, sys; subprocess.run([sys.executable, '-c', 'import sys; sys.stdin.read()'])"
+    own = "import sys; sys.stdin.read()"  # the document's own Python reading stdin
+    src = write_doc(tmp_path, text=PY_DOC.format(source=json.dumps(f"{reader}\n{own}\nd = 1")))
+    daemon = subprocess.Popen(
+        [sys.executable, "-c", "from ymprint.cli.main import app; app()", "daemon", "--no-watch"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, cwd=tmp_path,
+    )
+    lines: list[str] = []
+    done = threading.Event()
+
+    def read():
+        for line in daemon.stdout:
+            lines.append(line)
+            if '"rendered"' in line or '"pong"' in line:
+                done.set()
+
+    threading.Thread(target=read, daemon=True).start()
+    try:
+        daemon.stdin.write(json.dumps({"id": 1, "cmd": "render", "source": str(src)}) + "\n")
+        daemon.stdin.flush()
+        assert done.wait(60), "the render waited on the request pipe"
+        rendered = json.loads(next(l for l in lines if '"rendered"' in l))
+        assert rendered["ok"], rendered
+        # The next request is the daemon's, not swallowed by the program.
+        done.clear()
+        daemon.stdin.write(json.dumps({"id": 2, "cmd": "ping"}) + "\n")
+        daemon.stdin.flush()
+        assert done.wait(20) and any('"pong"' in l for l in lines)
+    finally:
+        daemon.stdin.close()
+        daemon.wait(20)
