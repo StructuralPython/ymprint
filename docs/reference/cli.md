@@ -185,7 +185,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.23.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.24.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
