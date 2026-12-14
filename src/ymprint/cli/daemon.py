@@ -424,6 +424,18 @@ def run_daemon(
         })
         if source is not None:
             daemon.handle(json.dumps({**(request or {}), "cmd": "render", "source": str(source)}, default=str))
+        if not watch:
+            # Read each request here, between renders, so no read of stdin is pending
+            # while one runs. On Windows a read blocked on a pipe makes other use of that
+            # pipe wait (a subprocess the document starts inherits it), and a render could
+            # then stall until the editor sent another request.
+            for line in stdin:
+                if line.strip() and not daemon.handle(line):
+                    break
+            code = daemon.close()
+            daemon.send({"event": "bye"})
+            return code
+        # Watching: a thread reads requests, so files can be polled while none comes.
         lines: queue.Queue[Optional[str]] = queue.Queue()
         threading.Thread(target=_read_lines, args=(stdin, lines), daemon=True).start()
         while True:
