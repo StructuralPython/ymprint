@@ -279,21 +279,23 @@ Start a project and keep its project config up to date. See
 [Starting a project](../guide/starting-a-project.md).
 
 ```bash
-ymproj init [FOLDER] [--name NAME] [--force] [--template FOLDER]
+ymproj init [FOLDER] [--name NAME] [--template FOLDER]
 ymproj add PATH [--data NAME | --from NAME | --no-build] [--notes] [--no-schema] [--edit] [--no-live]
 ymproj list [--project DIR]
 ymproj remove PATH [--delete]
 ymproj rename PATH NEW
+ymproj schema [--dry-run] [--yes]
 ymproj edit [FOLDER] [--no-live]
 ```
 
 | Command | What it does |
 | --- | --- |
-| `init` | Writes `<folder>.ymprint.yml`. With no `FOLDER`, you choose the current folder or a parent, up to the git root or home; the git root is the default. `--name` names the file; `--force` nests a project inside another; `--template` starts it from a [project template](../guide/starting-a-project.md#project-templates). In a git repository, it asks whether to add `build/` to `.gitignore`. |
+| `init` | Writes `<folder>.ymprint.yml`. With no `FOLDER`, you choose the current folder or a parent, up to the git root or home; the git root is the default. `--name` names the file; `--template` starts it from a [project template](../guide/starting-a-project.md#project-templates). In a git repository, it asks whether to add `build/` to `.gitignore`. A project holds one project config: it refuses a folder inside a project, and a folder with a project inside it. |
 | `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. A new document's first line points editors at the project's `ym.schema.json` (written or refreshed at the root); `--no-schema` leaves it out. See [Editor support](../guide/editor-support.md). |
 | `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
 | `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
 | `rename` | Renames or moves `PATH` to `NEW` and updates its entries in `_build.documents`, `_data`, `from:` lists and `_render`. A bare `NEW` stays in the file's folder; without an extension, it keeps its own. See [`ymproj rename`](../guide/starting-a-project.md#ymproj-rename). |
+| `schema` | Writes or refreshes the project's schema file (`<app>.schema.json` at the project root) and starts each document without a `yaml-language-server` line with one, after listing them and asking. `--dry-run` only lists them; `--yes` doesn't ask. In an application's combined command (`project_cli()` with the render commands), it is `project-schema`, since `schema` prints the schema. See [Editor support](../guide/editor-support.md#documents-written-before-add-did-this). |
 | `edit` | A numbered browser of the project's documents. The chosen one opens in `$VISUAL`/`$EDITOR` (or the system opener) with `ym live` running on it; `--no-live` opens the editor only. |
 
 ## Config discovery

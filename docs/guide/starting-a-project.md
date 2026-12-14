@@ -46,8 +46,14 @@ _build:
 `ym build` keeps its records in `build/`. In a git repository, `init` asks whether to add
 `build/` to `.gitignore`. It doesn't ask if a `.gitignore` already ignores it.
 
-If the folder is already inside a project, `init` says where that project's config is and
-stops. `--force` starts a nested project anyway.
+A project holds one project config, the way a git repository holds one `.git`. If the
+folder is already inside a project, `init` says where that project's config is and stops.
+It also stops if a folder under it already holds a project config, since the new project
+would contain that one. Start the project somewhere else, or move the other project out
+first. The project config can have any name ending in `.ymprint.yml`.
+
+Folders a project never holds documents in don't count: hidden folders, virtual
+environments, `node_modules`, `__pycache__` and `build/`.
 
 The list never goes above the git root or your home folder, and never offers `/` or a
 folder directly in it. When there is only one folder to offer, `init` still asks before
@@ -192,7 +198,8 @@ The documents it offers are:
   to the build.
 
 It leaves out project configs, the files declared as `_data`, the `build/` folder, hidden
-folders and nested projects.
+folders, and any folder holding a project config of its own (from before ymprint 0.25, which
+stopped one project being started inside another).
 
 The editor is `$VISUAL`, else `$EDITOR`, else your system's default opener for the file.
 It is opened alongside, so it should be a GUI editor (VS Code, gedit, Sublime Text, …);

@@ -37,6 +37,8 @@ from ..scaffold import (
     absolute,
     add_file,
     add_to_gitignore,
+    apply_schema,
+    plan_schema,
     eligible_files,
     find_project_config,
     folder_choice,
@@ -84,20 +86,18 @@ def choose_folder(console: Console, start: pathlib.Path, question: str) -> pathl
 
 
 def create_project(
-    console: Console, folder: pathlib.Path, name: Optional[str], force: bool, template: Optional[pathlib.Path] = None
+    console: Console, folder: pathlib.Path, name: Optional[str], template: Optional[pathlib.Path] = None
 ) -> pathlib.Path:
     """Writes the project config in 'folder' (from 'template', if given), then offers to ignore the build folder in git."""
     if is_home(folder):
         console.print(
             "[yellow]That is your home folder: the project would contain everything under it, "
-            "and every other project there would be nested inside it.[/yellow]"
+            "and no other project could be started anywhere in it.[/yellow]"
         )
         if not typer.confirm("Start a project in your home folder anyway?", default=False):
             raise typer.Exit(code=1)
     try:
-        started = start_project(folder, name, force=force, template=template)
-    except ExistingProjectError as exc:
-        _fail(console, f"{exc} Use --force to start a project nested inside it.")
+        started = start_project(folder, name, template=template)
     except (ScaffoldError, OSError) as exc:
         _fail(console, str(exc))
     config = started.config
@@ -235,9 +235,10 @@ def require_project(console: Console, start: pathlib.Path) -> pathlib.Path:
 
 def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_commands: bool = False) -> Typer:
     """
-    Returns a Typer app with `init`, `add`, `list`, `remove` and `edit` for
-    'ym_app': its add hooks, project template and starter document. With 'render_commands',
-    it also has `ym`'s `convert`, `live`, `build`, `graph` and `schema`.
+    Returns a Typer app with `init`, `add`, `list`, `remove`, `rename`, `edit` and
+    `schema` for 'ym_app': its add hooks, project template and starter document.
+    With 'render_commands', it also has `ym`'s `convert`, `live`, `build`, `graph`
+    and `schema`, and its own `schema` is `project-schema`.
     """
     cli_name = name or project_cli_name(ym_app)
     cli = Typer(name=cli_name, no_args_is_help=True, help="Start a ymprint project and keep its config up to date.")
@@ -250,9 +251,6 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         name: Annotated[Optional[str], typer.Option(
             "--name", help="The project config's name: NAME.ymprint.yml. Default: the folder's name."
         )] = None,
-        force: Annotated[bool, typer.Option(
-            "--force", help="Start a project even inside an existing one (a nested project)."
-        )] = False,
         template: Annotated[Optional[str], typer.Option(
             "--template", metavar="FOLDER",
             help="Start from this project template: its config.yml starts the project config and its other files are copied in.",
@@ -264,17 +262,19 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
 
         With no FOLDER, choose between the current folder and its parents, up
         to the git root or your home folder; the git root is the default.
+        A project holds one project config: init refuses a folder inside a
+        project, and one with a project inside it.
         """
         console = _console()
         if folder is None:
             here = pathlib.Path.cwd()
             existing = find_project_config(here)
-            if existing is not None and not force:
-                _fail(console, f"This folder is already in a project: {existing}. Use --force to nest one.")
+            if existing is not None:
+                _fail(console, str(ExistingProjectError(existing)))
             target = choose_folder(console, here, "Where should the project config go?")
         else:
             target = absolute(pathlib.Path(folder))
-        create_project(console, target, name, force, template=absolute(pathlib.Path(template)) if template else ym_app.project_template)
+        create_project(console, target, name, template=absolute(pathlib.Path(template)) if template else ym_app.project_template)
 
     @cli.command(name="add")
     def add(
@@ -320,7 +320,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         if config is None:
             console.print(f"[yellow]{escape(str(target.name))} is not in a project yet.[/yellow]")
             folder = choose_folder(console, target.parent, "Where should the project config go?")
-            config = create_project(console, folder, None, False, template=ym_app.project_template)
+            config = create_project(console, folder, None, template=ym_app.project_template)
         role = "data" if data else "from" if from_ else None
 
         def summary(result) -> None:
@@ -500,6 +500,49 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         code = edit_file(console, ym_app, chosen, live=not no_live)
         if code:
             raise typer.Exit(code=code)
+
+    # `ym schema` prints the schema, and editors (YmStudio among them) call it,
+    # so with the render commands in this CLI too this one goes by another name.
+    @cli.command(name="project-schema" if render_commands else "schema")
+    def project_schema(
+        yes: Annotated[bool, typer.Option("--yes", "-y", help="Don't ask before changing documents.")] = False,
+        dry_run: Annotated[bool, typer.Option("--dry-run", help="Only say what would change.")] = False,
+    ):
+        """
+        Give editors the project's schema: write or refresh its schema file at
+        the project root, and start each document that has no schema line yet
+        with one pointing at it. For documents written before `add` did this.
+        """
+        console = _console()
+        config = require_project(console, pathlib.Path.cwd())
+        try:
+            plan = plan_schema(ym_app, config)
+        except (ScaffoldError, YmprintAuthoringError) as exc:
+            _fail(console, str(exc))
+        root = config.parent
+        state = "refresh" if plan.schema.exists() else "write"
+        console.print(f"Schema file: {escape(str(plan.schema.relative_to(root)))} ({state}).")
+        if plan.pointed:
+            n = len(plan.pointed)
+            console.print(f"{n} document{'s already name' if n != 1 else ' already names'} a schema, and {'stay' if n != 1 else 'stays'} as {'they are' if n != 1 else 'it is'}.")
+        if plan.missing:
+            console.print("These get a first line naming the schema:")
+            for path in plan.missing:
+                console.print(f"  {escape(path.relative_to(root).as_posix())}")
+        else:
+            console.print("Every document already names a schema.")
+        if dry_run:
+            return
+        if plan.missing and not yes and not typer.confirm("Go ahead?", default=True):
+            raise typer.Exit(code=1)
+        try:
+            written = apply_schema(ym_app, plan)
+        except OSError as exc:
+            _fail(console, str(exc))
+        done = f"{'Wrote' if written else 'Kept'} {escape(plan.schema.name)}"
+        console.print(f"[green]{done}; {len(plan.missing)} document{'s' if len(plan.missing) != 1 else ''} pointed at it.[/green]")
+        if plan.missing:
+            console.print(f"Building the project keeps {escape(plan.schema.name)} up to date from now on.")
 
     if render_commands:
         from .main import build_cli

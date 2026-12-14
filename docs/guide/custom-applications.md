@@ -387,8 +387,11 @@ def batch(folder: str):
 ## Project commands
 
 `app.project_cli()` returns the [`ymproj`](starting-a-project.md) commands (`init`, `add`,
-`list`, `remove` and `edit`) for your application, together with `convert`, `live`,
-`build` and `graph`, so one command does both: `calcsheet add`, `calcsheet build`. New
+`list`, `remove`, `rename`, `edit` and `schema`) for your application, together with
+`convert`, `live`, `build`, `graph` and `schema`, so one command does both: `calcsheet add`,
+`calcsheet build`. Both sets have a `schema`, so the project one is `project-schema` here:
+`calcsheet schema` prints the document schema, and `calcsheet project-schema` points the
+project's documents at it. New
 projects start from the application's [project template](starting-a-project.md#project-templates)
 (`Ymprint(project_template=...)`), and new documents from its templates. Point a console script at it:
 

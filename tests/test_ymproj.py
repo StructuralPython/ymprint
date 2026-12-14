@@ -9,14 +9,18 @@ from typer.testing import CliRunner
 from ymprint import Ymprint
 from ymprint.build import Build
 from ymprint.scaffold import (
+    ExistingProjectError,
     ProjectConfig,
     ScaffoldError,
     add_file,
+    apply_schema,
     eligible_files,
     folder_choice,
     guess_indent,
     init_project,
     list_project,
+    plan_schema,
+    project_configs_below,
     remove_file,
     rename_file,
 )
@@ -122,13 +126,54 @@ def test_init_stops_at_an_existing_project(project, repo):
     assert result.exit_code == 1
     assert "already in a project" in result.output
     assert not nested.exists()
-    assert run(["init", str(nested), "--force"], input="n\n").exit_code == 0
-    assert (nested / "sub.ymprint.yml").exists()
+    # There is no way to nest one: a project holds one project config.
+    assert run(["init", str(nested), "--force"], input="n\n").exit_code != 0
+    assert not nested.exists()
 
 
 def test_init_never_writes_a_second_config_in_one_folder(project, repo):
     with pytest.raises(ScaffoldError):
-        init_project(repo, "other", force=True)
+        init_project(repo, "other")
+
+
+def test_init_stops_above_an_existing_project(tmp_path):
+    inner = tmp_path / "jobs" / "1701"
+    init_project(inner)
+    with pytest.raises(ExistingProjectError) as caught:
+        init_project(tmp_path / "jobs")
+    assert caught.value.inside and caught.value.config == inner / "1701.ymprint.yml"
+    assert "inside this folder" in str(caught.value)
+    assert not (tmp_path / "jobs" / "jobs.ymprint.yml").exists()
+    result = run(["init", str(tmp_path)], input="n\n")
+    assert result.exit_code == 1
+    assert "can't contain another" in result.output
+    assert list(tmp_path.glob("*.ymprint.yml")) == []
+
+
+def test_init_ignores_project_configs_in_skipped_folders(tmp_path):
+    # Hidden folders, environments and build output are no part of a project.
+    for folder in (".cache", ".venv", "node_modules", "build"):
+        write(tmp_path / "here" / folder / "x" / "copy.ymprint.yml", "")
+    # A virtual environment by any name: an installed package may ship a fixture.
+    write(tmp_path / "here" / "env" / "pyvenv.cfg", "home = /usr/bin\n")
+    write(tmp_path / "here" / "env" / "Lib" / "site-packages" / "pkg" / "fixture.ymprint.yml", "")
+    assert project_configs_below(tmp_path / "here") == []
+    assert init_project(tmp_path / "here").exists()
+
+
+def test_project_configs_below_lists_them_all(tmp_path):
+    write(tmp_path / "a" / "a.ymprint.yml", "")
+    write(tmp_path / "b" / "deep" / "b.ymprint.yml", "")
+    assert project_configs_below(tmp_path) == [tmp_path / "a" / "a.ymprint.yml", tmp_path / "b" / "deep" / "b.ymprint.yml"]
+    with pytest.raises(ExistingProjectError) as caught:
+        init_project(tmp_path)
+    assert "(and 1 more)" in str(caught.value)
+
+
+def test_a_config_in_the_folder_itself_is_not_below_it(tmp_path):
+    write(tmp_path / "top.ymprint.yml", "")
+    assert project_configs_below(tmp_path) == []
+
 
 
 # --- add -----------------------------------------------------------------------------
@@ -1071,3 +1116,77 @@ def test_build_refreshes_a_schema_the_project_has(project, repo):
     assert "Updated ym.schema.json to match the installed blocks." in result.output
     assert json.loads(schema.read_text())["$schema"].endswith("2020-12/schema")
     assert "ym.schema.json" not in run_build().output  # unchanged: not rewritten
+
+
+# --- schema: pointing existing documents at the project's schema -----------------------
+
+
+@pytest.fixture
+def old_project(project, repo):
+    """A project from before `add` wrote schema lines: documents, a partial, data."""
+    app = Ymprint()
+    write(repo / "calcs" / "beam.yml", "Beam:\n  - A beam.\n")
+    write(repo / "calcs" / "crlf.yml", "Column:\r\n  - A column.\r\n")
+    (repo / "calcs" / "bom.yml").write_bytes(b"\xef\xbb\xbfSlab:\n  - A slab.\n")
+    write(repo / "notes" / "draft.yml", "Draft:\n  - Not in the build.\n")
+    write(repo / "lib" / "rect.yml", "_vars:\n  b: 50  # mm\nSection:\n  - _hc: S = b\n")
+    write(repo / "lib" / "sections.yml", "W310x39:\n  Zx: 1\n")
+    write(repo / "nested" / "n.ymprint.yml", "")
+    write(repo / "nested" / "inner.yml", "Inner:\n  - x\n")
+    write(repo / ".venv" / "lib.yml", "Lib:\n  - x\n")
+    project.write_text(project.read_text().replace(
+        "_data:\n", "_data:\n  rect: lib/rect.yml\n  sections: lib/sections.yml\n"
+    ).replace("documents: []", "documents:\n    - calcs/*.yml"))
+    add_file(app, project, repo / "calcs" / "new.yml")  # has a schema line already
+    return app
+
+
+def test_schema_plan_finds_the_documents_without_a_schema_line(old_project, project, repo):
+    plan = plan_schema(old_project, project)
+    rel = lambda paths: [p.relative_to(repo).as_posix() for p in paths]
+    assert plan.schema == repo / "ym.schema.json"
+    assert rel(plan.missing) == ["calcs/beam.yml", "calcs/bom.yml", "calcs/crlf.yml", "lib/rect.yml", "notes/draft.yml"]
+    assert rel(plan.pointed) == ["calcs/new.yml"]
+
+
+def test_applying_it_points_each_document_and_keeps_its_bytes(old_project, project, repo):
+    beam = (repo / "calcs" / "beam.yml").read_text()
+    apply_schema(old_project, plan_schema(old_project, project))
+    assert (repo / "ym.schema.json").is_file()
+    assert (repo / "calcs" / "beam.yml").read_text() == "# yaml-language-server: $schema=../ym.schema.json\n" + beam
+    assert (repo / "calcs" / "crlf.yml").read_bytes() == b"# yaml-language-server: $schema=../ym.schema.json\r\nColumn:\r\n  - A column.\r\n"
+    assert (repo / "calcs" / "bom.yml").read_bytes().startswith(b"\xef\xbb\xbf# yaml-language-server: $schema=../ym.schema.json\nSlab:")
+    assert (repo / "lib" / "sections.yml").read_text() == "W310x39:\n  Zx: 1\n"
+    assert not (repo / "nested" / "inner.yml").read_text().startswith("#")
+    assert plan_schema(old_project, project).missing == []
+
+
+def test_the_partial_keeps_its_description_and_still_renders(old_project, project, repo):
+    from ymprint.partials import describe
+
+    (repo / "lib" / "rect.yml").write_text("# Section modulus of a rectangle.\n" + (repo / "lib" / "rect.yml").read_text())
+    apply_schema(old_project, plan_schema(old_project, project))
+    info = describe(repo / "lib" / "rect.yml")
+    assert info.about == "Section modulus of a rectangle."
+    assert [p.name for p in info.params] == ["b"]
+
+
+def test_ymproj_schema_asks_then_points_them(old_project, project, repo, monkeypatch):
+    monkeypatch.chdir(repo / "calcs")
+    dry = run(["schema", "--dry-run"], app=old_project)
+    assert dry.exit_code == 0, dry.output
+    assert "calcs/beam.yml" in dry.output and "ym.schema.json (refresh)" in dry.output
+    assert "1 document already names a schema, and stays as it is." in dry.output
+    assert run(["schema"], input="n\n", app=old_project).exit_code == 1
+    assert not (repo / "calcs" / "beam.yml").read_text().startswith("#")
+    result = run(["schema"], input="y\n", app=old_project)
+    assert result.exit_code == 0, result.output
+    assert "5 documents pointed at it" in result.output
+    assert (repo / "calcs" / "beam.yml").read_text().startswith("# yaml-language-server:")
+    again = run(["schema", "--yes"], app=old_project)
+    assert "Every document already names a schema." in again.output
+
+
+def test_with_the_render_commands_it_is_project_schema():
+    names = [c.name for c in Ymprint().project_cli(render_commands=True).registered_commands]
+    assert "project-schema" in names and names.count("schema") == 1
