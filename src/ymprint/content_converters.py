@@ -208,6 +208,27 @@ def convert_ol(value: list | dict, context: dict, level: int = 0, current_style:
         number += 1
     return [ListFlowable(bullet_contents, start=0, bulletType='bullet')]
 
+def frame_rows(value):
+    """
+    A pandas or polars DataFrame as rows (a list of mappings, column names as
+    text), so either can be a table; anything else is returned as it is. A
+    pandas index that carries information (named, or not the default 0, 1,
+    2...) becomes the first column. Neither library is needed otherwise.
+    """
+    if not hasattr(value, "columns"):
+        return value
+    if callable(getattr(value, "to_dicts", None)):  # polars
+        return [{str(k): v for k, v in row.items()} for row in value.to_dicts()]
+    if callable(getattr(value, "to_dict", None)) and hasattr(value, "index"):  # pandas
+        index = value.index
+        plain = type(index).__name__ == "RangeIndex" and getattr(index, "name", None) is None \
+            and getattr(index, "start", 0) == 0 and getattr(index, "step", 1) == 1
+        if not plain:
+            value = value.reset_index()
+        return [{str(k): v for k, v in row.items()} for row in value.to_dict(orient="records")]
+    return value
+
+
 def is_table_data(value) -> bool:
     """Whether 'value' is tabular data: a non-empty list of mappings (the rows)."""
     return (

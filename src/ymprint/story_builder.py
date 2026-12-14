@@ -9,6 +9,7 @@ from .content_checks import (
 from .content_converters import (
     convert_paragraph,
     convert_table,
+    frame_rows,
     is_table_data,
     convert_ul,
     convert_ol,
@@ -246,7 +247,7 @@ def build_content(value, context: dict, level: int = 1, current_style: str = "de
 def convert_variable(value: str, context: dict) -> list:
     """
     Returns the flowables for a `$var` used as content. Tabular data (a list of
-    mappings) renders as a table; anything else is an error.
+    mappings, or a DataFrame) renders as a table; anything else is an error.
     """
     name = get_variable_name(value)
     try:
@@ -255,11 +256,12 @@ def convert_variable(value: str, context: dict) -> list:
         raise YMPrintSyntaxException(f"{value} is used as content but no variable {name!r} is defined.") from None
     except VariableError as exc:
         raise YMPrintSyntaxException(f"{value} is used as content, but {exc}") from None
+    data = frame_rows(data)
     if is_table_data(data):
         return convert_table(data, context, templated=False)
     raise YMPrintSyntaxException(
         f"{value} is a {type(data).__name__}, but a $VAR used as content must be a table: "
-        "a list of mappings (one per row). To show a value as text, use {{" + name + "}} instead."
+        "a list of mappings (one per row) or a DataFrame. To show a value as text, use {{" + name + "}} instead."
     )
 
 

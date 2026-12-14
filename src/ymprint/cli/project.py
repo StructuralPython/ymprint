@@ -46,6 +46,7 @@ from ..scaffold import (
     list_project,
     other_configs,
     remove_file,
+    rename_file,
 )
 from .live import run_live
 from .okular import is_okular_installed
@@ -447,6 +448,33 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
                         f"[yellow]It is still built: `_build.documents` entry `{escape(result.still_built_by)}` "
                         "matches it. Change that glob to leave it out.[/yellow]"
                     )
+
+    @cli.command(name="rename")
+    def rename(
+        path: Annotated[str, typer.Argument(help="The document, script or data file to rename or move.")],
+        to: Annotated[str, typer.Argument(help="Its new name or path. Without an extension, it keeps its own.")],
+    ):
+        """
+        Rename or move a file in the project, and point the project config at
+        its new name: `_build.documents`, `_data`, `from:` lists and `_render`.
+        """
+        console = _console()
+        source = absolute(pathlib.Path(path))
+        config = require_project(console, source.parent)
+        new = pathlib.Path(to)
+        if not new.suffix:
+            new = new.with_name(new.name + source.suffix)
+        # A bare name stays in the file's folder; a path is from here, as for mv.
+        target = absolute(source.parent / new if len(new.parts) == 1 else new)
+        try:
+            result = rename_file(ym_app, config, source, target)
+        except (ScaffoldError, YmprintAuthoringError, OSError) as exc:
+            _fail(console, str(exc))
+        console.print(f"Renamed {escape(result.old)} to {escape(result.new)}.")
+        for change in result.changes:
+            console.print(f"{escape(config.name)}: {escape(change)}.")
+        for note in result.notes:
+            console.print(f"[yellow]{escape(note)}[/yellow]")
 
     @cli.command(name="edit")
     def edit(

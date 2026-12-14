@@ -4,7 +4,7 @@ from reportlab.platypus import Paragraph, Table, TableStyle
 
 from . import blockstyles
 from ..config.helpers import convert_color
-from ..content_converters import format_cell, is_table_data, render_template, table_columns
+from ..content_converters import format_cell, frame_rows, is_table_data, render_template, table_columns
 from ..errors import BlockError
 from ..variables import VariableError, is_reference, resolve
 from .models import TableParams
@@ -48,7 +48,7 @@ convert_table_block.ym_schema = TableParams
 
 
 def table_rows(block_key: str, data, context: dict) -> list:
-    """Returns the rows of 'data': a list of mappings, or the name of a variable holding one."""
+    """Returns the rows of 'data': a list of mappings or a DataFrame, or the name of a variable holding one."""
     if isinstance(data, str):
         reference = data if data.startswith("$") else f"${data}"
         if not is_reference(reference):
@@ -59,10 +59,11 @@ def table_rows(block_key: str, data, context: dict) -> list:
             raise BlockError(block_key, f"Block {block_key!r}: no variable or data source named {exc.args[0]!r}.") from None
         except VariableError as exc:
             raise BlockError(block_key, f"Block {block_key!r}: {exc}") from None
+    data = frame_rows(data)
     if not is_table_data(data):
         raise BlockError(
             block_key,
-            f"Block {block_key!r}: 'data' must be a list of mappings (one per row), "
+            f"Block {block_key!r}: 'data' must be a list of mappings (one per row) or a DataFrame, "
             f"not {type(data).__name__}.",
         )
     return data

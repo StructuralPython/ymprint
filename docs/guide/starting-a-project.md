@@ -13,6 +13,7 @@ ymproj add 3-analysis/frame.py --from frame     # a script that produces `frame`
 ymproj add 6-documentation/report.yml --notes   # a document `ym build` renders
 ymproj list                                     # what's in the project, and what's stale
 ymproj edit                                     # pick a document; open it with `ym live`
+ymproj rename 6-documentation/report.yml summary  # rename it; the config follows
 ymproj remove 6-documentation/old.yml --delete  # take it out of the project
 ```
 
@@ -216,6 +217,23 @@ to build, so it doesn't say this.)
 on their last build. Removing their source would break them.
 
 The file itself stays. `--delete` deletes it too, after you confirm.
+
+## `ymproj rename`
+
+`rename PATH NEW` renames or moves a file and points the project config at its new name:
+
+- exact entries in `_build.documents`;
+- the `_data` entry that reads it, and its place in `from:` lists;
+- its `_render` entry, which keeps its place.
+
+`NEW` without a folder is a new name in the same folder; without an extension, the file
+keeps its own (`ymproj rename calcs/beam.yml girder` gives `calcs/girder.yml`). The new
+file must not exist.
+
+If a `_build.documents` glob built the file and doesn't match its new name, `rename` adds
+the new name to `_build.documents`, so the file is still built. Entries keep their style:
+`./inputs/loads.csv` becomes `./inputs/wind.csv`. Other documents that name the file
+themselves (in their own `_data`, say) are not changed.
 
 ## Add rules — `_add`
 

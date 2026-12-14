@@ -18,6 +18,7 @@ from ymprint.scaffold import (
     init_project,
     list_project,
     remove_file,
+    rename_file,
 )
 
 
@@ -417,6 +418,67 @@ def test_remove_delete_asks_first(project, repo, answer, kept):
     result = run(["remove", str(repo / "doc.yml"), "--delete"], input=f"{answer}\n")
     assert result.exit_code == 0, result.output
     assert (repo / "doc.yml").exists() is kept
+
+
+# --- rename --------------------------------------------------------------------------
+
+
+def test_rename_an_exact_path(project, repo):
+    add_file(Ymprint(), project, repo / "docs" / "report.yml")
+    result = run(["rename", str(repo / "docs" / "report.yml"), "summary"])
+    assert result.exit_code == 0, result.output
+    assert "Renamed docs/report.yml to docs/summary.yml." in result.output
+    assert (repo / "docs" / "summary.yml").exists() and not (repo / "docs" / "report.yml").exists()
+    documents = list(ProjectConfig(project).data["_build"]["documents"])
+    assert "docs/summary.yml" in documents and "docs/report.yml" not in documents
+
+
+def test_rename_updates_data_producers_and_render(repo):
+    config = write(repo / "p.ymprint.yml", """\
+        _data:
+          loads: ./inputs/loads.csv  # the loads
+          frame:
+            from: [a.py, b.py]
+          design:
+            path: design.yml
+        _render:
+          calc.yml:
+            for_each: "[1, 2]"
+            as: n
+          other.yml: {}
+    """)
+    for f in ["inputs/loads.csv", "a.py", "b.py", "design.yml", "calc.yml", "other.yml"]:
+        write(repo / f, "x: 1\n")
+    app = Ymprint()
+    rename_file(app, config, repo / "inputs" / "loads.csv", repo / "inputs" / "wind.csv")
+    rename_file(app, config, repo / "a.py", repo / "src" / "a2.py")
+    rename_file(app, config, repo / "design.yml", repo / "design2.yml")
+    result = rename_file(app, config, repo / "calc.yml", repo / "beam.yml")
+    assert result.changes == ["`_render` entry `calc.yml` is now `beam.yml`"]
+    data = ProjectConfig(config).data
+    assert data["_data"]["loads"] == "./inputs/wind.csv"
+    assert list(data["_data"]["frame"]["from"]) == ["src/a2.py", "b.py"]
+    assert data["_data"]["design"]["path"] == "design2.yml"
+    assert list(data["_render"]) == ["beam.yml", "other.yml"]
+    assert "# the loads" in config.read_text()
+
+
+def test_rename_out_of_a_glob_keeps_it_built(repo):
+    config = write(repo / "p.ymprint.yml", "_build:\n  documents:\n    - docs/*.yml\n")
+    write(repo / "docs" / "a.yml", "A: [x]\n")
+    result = rename_file(Ymprint(), config, repo / "docs" / "a.yml", repo / "docs" / "a.yaml")
+    assert result.changes == ["added `docs/a.yaml` to `_build.documents`: `docs/*.yml` built it, but doesn't match its new name"]
+    rename_file(Ymprint(), config, repo / "docs" / "a.yaml", repo / "docs" / "b.yaml")
+    assert list(ProjectConfig(config).data["_build"]["documents"]) == ["docs/*.yml", "docs/b.yaml"]
+
+
+def test_rename_refuses_an_existing_file_and_changes_nothing(project, repo):
+    add_file(Ymprint(), project, repo / "a.yml")
+    write(repo / "b.yml", "B: [x]\n")
+    before = config_text(project)
+    with pytest.raises(ScaffoldError, match="already exists"):
+        rename_file(Ymprint(), project, repo / "a.yml", repo / "b.yml")
+    assert config_text(project) == before and (repo / "a.yml").exists()
 
 
 # --- edit ----------------------------------------------------------------------------
