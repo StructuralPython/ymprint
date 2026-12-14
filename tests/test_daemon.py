@@ -295,3 +295,42 @@ def test_build_reports_each_step(tmp_path):
     daemon.handle(json.dumps({"id": 10, "cmd": "build", "path": str(root)}))
     again = [e for e in messages(out) if e["event"] == "step" and e["id"] == 10]
     assert {s["step"]: s["status"] for s in again}["a.yml"] == "up-to-date"
+
+
+def test_without_watching_requests_are_read_between_renders(tmp_path):
+    # On Windows a read pending on stdin's pipe can stall a render that touches it (a
+    # subprocess inherits it) until the next request: so no read may be pending then.
+    import threading
+
+    src = write_doc(tmp_path)
+    reading = threading.Event()
+    seen = {"threads": set(), "read_during_render": False}
+
+    class Stdin:
+        def __init__(self, lines):
+            self.lines = iter(lines)
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            seen["threads"].add(threading.current_thread().name)
+            reading.set()
+            try:
+                return next(self.lines)
+            finally:
+                reading.clear()
+
+    app = Ymprint()
+
+    @app.before_render
+    def check(event):
+        seen["read_during_render"] |= reading.is_set()
+
+    requests = [json.dumps({"id": i, "cmd": "render", "source": str(src)}) + "\n" for i in (1, 2)]
+    stdout = io.StringIO()
+    assert run_daemon(app, stdin=Stdin(requests), stdout=stdout, watch=False) == 0
+    events = [json.loads(line)["event"] for line in stdout.getvalue().splitlines()]
+    assert events.count("rendered") == 2
+    assert seen["threads"] == {threading.main_thread().name}
+    assert not seen["read_during_render"]
