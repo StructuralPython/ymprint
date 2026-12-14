@@ -67,11 +67,23 @@ class ScaffoldError(Exception):
 
 
 class ExistingProjectError(ScaffoldError):
-    """There is already a project config at or above the folder."""
+    """
+    A project can't go here: there is a project config at or above the folder,
+    or one below it that the new project would contain. A project holds one
+    project config, as a git repository holds one `.git`.
+    """
 
-    def __init__(self, config: pathlib.Path):
+    def __init__(self, config: pathlib.Path, *, inside: bool = False, more: int = 0):
         self.config = config
-        super().__init__(f"This folder is already in a project: {config}.")
+        self.inside = inside
+        if inside:
+            others = f" (and {more} more)" if more else ""
+            super().__init__(
+                f"There is already a project inside this folder: {config}{others}. "
+                "A project can't contain another one: start this one elsewhere, or move that project out first."
+            )
+        else:
+            super().__init__(f"This folder is already in a project: {config}. A project can't contain another one.")
 
 
 # --- where a project can go ---------------------------------------------------------
@@ -169,21 +181,41 @@ def find_project_config(start: pathlib.Path) -> Optional[pathlib.Path]:
     return locate_config_file(nearest_existing(start))
 
 
+def project_configs_below(folder: pathlib.Path) -> list[pathlib.Path]:
+    """
+    The project configs in the folders under 'folder' (not in it), skipping the
+    folders a project never holds documents in (hidden ones, virtual
+    environments, `build/`, …). Empty if 'folder' doesn't exist.
+    """
+    folder = pathlib.Path(folder)
+    if not folder.is_dir():
+        return []
+    found: list[pathlib.Path] = []
+    for here, subfolders, names in os.walk(folder):
+        here_path = pathlib.Path(here)
+        subfolders[:] = sorted(
+            s for s in subfolders
+            if not _skipped_folder(here_path / s, folder, folder / "build") and not (here_path / s / "pyvenv.cfg").is_file()
+        )
+        if here_path != folder:
+            found.extend(here_path / n for n in sorted(names) if n.endswith(PROJECT_SUFFIX))
+    return found
+
+
 def init_project(
     folder: pathlib.Path,
     name: Optional[str] = None,
     *,
-    force: bool = False,
     template: Optional[pathlib.Path] = None,
 ) -> pathlib.Path:
     """
     Writes a new project config in 'folder' (created if need be) and returns it.
-    Raises ExistingProjectError when the folder is already in a project, unless
-    'force' (a nested project); a folder holding a project config of its own is
-    always an error. With 'template', the project starts from that project
-    template (see start_project).
+    Raises ExistingProjectError when the folder is already in a project, or a
+    folder under it holds a project config: a project holds one project config.
+    With 'template', the project starts from that project template (see
+    start_project).
     """
-    return start_project(folder, name, force=force, template=template).config
+    return start_project(folder, name, template=template).config
 
 
 @dataclass
@@ -214,7 +246,6 @@ def start_project(
     folder: pathlib.Path,
     name: Optional[str] = None,
     *,
-    force: bool = False,
     template: Optional[pathlib.Path] = None,
 ) -> InitResult:
     """
@@ -229,12 +260,17 @@ def start_project(
     `{{ init.folder }}`, `{{ init.date }}` and `{{ init.author }}` in
     `config.yml` and the copied text files are filled in. The project keeps
     no link to the template.
+
+    A project holds one project config: ExistingProjectError if 'folder' is
+    already in a project, or a folder under it holds a project config.
     """
     folder = absolute(folder)
     existing = find_project_config(folder)
     if existing is not None:
-        if not force or existing.parent == folder.resolve():
-            raise ExistingProjectError(existing)
+        raise ExistingProjectError(existing)
+    below = project_configs_below(folder)
+    if below:
+        raise ExistingProjectError(below[0], inside=True, more=len(below) - 1)
     path = folder / project_config_name(folder, name)
     header = PROJECT_HEADER.format(name=folder.name or str(folder))
     files: list[tuple[pathlib.Path, pathlib.Path]] = []

@@ -84,20 +84,18 @@ def choose_folder(console: Console, start: pathlib.Path, question: str) -> pathl
 
 
 def create_project(
-    console: Console, folder: pathlib.Path, name: Optional[str], force: bool, template: Optional[pathlib.Path] = None
+    console: Console, folder: pathlib.Path, name: Optional[str], template: Optional[pathlib.Path] = None
 ) -> pathlib.Path:
     """Writes the project config in 'folder' (from 'template', if given), then offers to ignore the build folder in git."""
     if is_home(folder):
         console.print(
             "[yellow]That is your home folder: the project would contain everything under it, "
-            "and every other project there would be nested inside it.[/yellow]"
+            "and no other project could be started anywhere in it.[/yellow]"
         )
         if not typer.confirm("Start a project in your home folder anyway?", default=False):
             raise typer.Exit(code=1)
     try:
-        started = start_project(folder, name, force=force, template=template)
-    except ExistingProjectError as exc:
-        _fail(console, f"{exc} Use --force to start a project nested inside it.")
+        started = start_project(folder, name, template=template)
     except (ScaffoldError, OSError) as exc:
         _fail(console, str(exc))
     config = started.config
@@ -250,9 +248,6 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         name: Annotated[Optional[str], typer.Option(
             "--name", help="The project config's name: NAME.ymprint.yml. Default: the folder's name."
         )] = None,
-        force: Annotated[bool, typer.Option(
-            "--force", help="Start a project even inside an existing one (a nested project)."
-        )] = False,
         template: Annotated[Optional[str], typer.Option(
             "--template", metavar="FOLDER",
             help="Start from this project template: its config.yml starts the project config and its other files are copied in.",
@@ -264,17 +259,19 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
 
         With no FOLDER, choose between the current folder and its parents, up
         to the git root or your home folder; the git root is the default.
+        A project holds one project config: init refuses a folder inside a
+        project, and one with a project inside it.
         """
         console = _console()
         if folder is None:
             here = pathlib.Path.cwd()
             existing = find_project_config(here)
-            if existing is not None and not force:
-                _fail(console, f"This folder is already in a project: {existing}. Use --force to nest one.")
+            if existing is not None:
+                _fail(console, str(ExistingProjectError(existing)))
             target = choose_folder(console, here, "Where should the project config go?")
         else:
             target = absolute(pathlib.Path(folder))
-        create_project(console, target, name, force, template=absolute(pathlib.Path(template)) if template else ym_app.project_template)
+        create_project(console, target, name, template=absolute(pathlib.Path(template)) if template else ym_app.project_template)
 
     @cli.command(name="add")
     def add(
@@ -320,7 +317,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         if config is None:
             console.print(f"[yellow]{escape(str(target.name))} is not in a project yet.[/yellow]")
             folder = choose_folder(console, target.parent, "Where should the project config go?")
-            config = create_project(console, folder, None, False, template=ym_app.project_template)
+            config = create_project(console, folder, None, template=ym_app.project_template)
         role = "data" if data else "from" if from_ else None
 
         def summary(result) -> None:

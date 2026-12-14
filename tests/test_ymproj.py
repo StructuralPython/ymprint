@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 from ymprint import Ymprint
 from ymprint.build import Build
 from ymprint.scaffold import (
+    ExistingProjectError,
     ProjectConfig,
     ScaffoldError,
     add_file,
@@ -17,6 +18,7 @@ from ymprint.scaffold import (
     guess_indent,
     init_project,
     list_project,
+    project_configs_below,
     remove_file,
     rename_file,
 )
@@ -122,13 +124,54 @@ def test_init_stops_at_an_existing_project(project, repo):
     assert result.exit_code == 1
     assert "already in a project" in result.output
     assert not nested.exists()
-    assert run(["init", str(nested), "--force"], input="n\n").exit_code == 0
-    assert (nested / "sub.ymprint.yml").exists()
+    # There is no way to nest one: a project holds one project config.
+    assert run(["init", str(nested), "--force"], input="n\n").exit_code != 0
+    assert not nested.exists()
 
 
 def test_init_never_writes_a_second_config_in_one_folder(project, repo):
     with pytest.raises(ScaffoldError):
-        init_project(repo, "other", force=True)
+        init_project(repo, "other")
+
+
+def test_init_stops_above_an_existing_project(tmp_path):
+    inner = tmp_path / "jobs" / "1701"
+    init_project(inner)
+    with pytest.raises(ExistingProjectError) as caught:
+        init_project(tmp_path / "jobs")
+    assert caught.value.inside and caught.value.config == inner / "1701.ymprint.yml"
+    assert "inside this folder" in str(caught.value)
+    assert not (tmp_path / "jobs" / "jobs.ymprint.yml").exists()
+    result = run(["init", str(tmp_path)], input="n\n")
+    assert result.exit_code == 1
+    assert "can't contain another" in result.output
+    assert list(tmp_path.glob("*.ymprint.yml")) == []
+
+
+def test_init_ignores_project_configs_in_skipped_folders(tmp_path):
+    # Hidden folders, environments and build output are no part of a project.
+    for folder in (".cache", ".venv", "node_modules", "build"):
+        write(tmp_path / "here" / folder / "x" / "copy.ymprint.yml", "")
+    # A virtual environment by any name: an installed package may ship a fixture.
+    write(tmp_path / "here" / "env" / "pyvenv.cfg", "home = /usr/bin\n")
+    write(tmp_path / "here" / "env" / "Lib" / "site-packages" / "pkg" / "fixture.ymprint.yml", "")
+    assert project_configs_below(tmp_path / "here") == []
+    assert init_project(tmp_path / "here").exists()
+
+
+def test_project_configs_below_lists_them_all(tmp_path):
+    write(tmp_path / "a" / "a.ymprint.yml", "")
+    write(tmp_path / "b" / "deep" / "b.ymprint.yml", "")
+    assert project_configs_below(tmp_path) == [tmp_path / "a" / "a.ymprint.yml", tmp_path / "b" / "deep" / "b.ymprint.yml"]
+    with pytest.raises(ExistingProjectError) as caught:
+        init_project(tmp_path)
+    assert "(and 1 more)" in str(caught.value)
+
+
+def test_a_config_in_the_folder_itself_is_not_below_it(tmp_path):
+    write(tmp_path / "top.ymprint.yml", "")
+    assert project_configs_below(tmp_path) == []
+
 
 
 # --- add -----------------------------------------------------------------------------
