@@ -1,6 +1,6 @@
 """Desktop publishing in YAML with Python."""
 
-__version__ = "0.25.1"
+__version__ = "0.25.2"
 
 from ymprint import config
 from ymprint import blocks
