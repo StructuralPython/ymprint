@@ -154,6 +154,8 @@ so it never outlives the editor that started it.
 {"id": 6, "cmd": "add", "path": "6-docs/check.yml", "notes": true}
 {"id": 7, "cmd": "build", "path": ".", "targets": ["6-docs/check.yml"], "all": false}
 {"id": 8, "cmd": "ping"}
+{"id": 9, "cmd": "remove", "path": "6-docs/old.yml", "delete": false}
+{"id": 10, "cmd": "rename", "path": "6-docs/check.yml", "to": "check-2.yml"}
 {"cmd": "quit"}
 ```
 
@@ -165,6 +167,13 @@ so it never outlives the editor that started it.
   `reasons` a dry-run build gives) and `sources`. Outside any project, `root` is `null`.
 - `add` creates and registers a document or script, as `ymproj add PATH` does (with the
   project's `_add` rules and the application's add hooks), and replies with its `path`.
+- `remove` takes a file out of the project config, as `ymproj remove PATH` does, and
+  replies with the `changes`, `still_built_by` (a glob that still builds it, or `null`),
+  `readers` and `notes`. With `"delete": true` it deletes the file too (`"deleted": true`);
+  an editor may rather move it to the trash itself.
+- `rename` renames or moves a file and updates the project config, as `ymproj rename` does.
+  `to` is a path, relative to the file's folder unless absolute. The reply has `old` and
+  `new` (relative to the project), `path` and `changes`.
 - `build` runs `ym build` on the project, sending a `step` event as each step finishes, then
   `built` with `ok`, `seconds`, `counts` and every step. The daemon renders nothing else
   until the build ends.
@@ -176,7 +185,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.23.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.23.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -186,6 +195,8 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 {"event": "step", "id": 7, "step": "6-docs/check.yml", "status": "built", "seconds": 0.4, "...": "..."}
 {"event": "built", "id": 7, "ok": true, "seconds": 0.5, "counts": {"built": 1, "up-to-date": 0, "failed": 0}, "steps": ["..."]}
 {"event": "pong", "id": 8}
+{"event": "removed", "id": 9, "relative": "6-docs/old.yml", "changes": ["removed `6-docs/old.yml` from `_build.documents`"], "still_built_by": null, "readers": [], "notes": [], "deleted": false}
+{"event": "renamed", "id": 10, "old": "6-docs/check.yml", "new": "6-docs/check-2.yml", "path": "/work/6-docs/check-2.yml", "changes": ["`_build.documents`: `6-docs/check.yml` is now `6-docs/check-2.yml`"], "notes": []}
 {"event": "forgotten", "id": 4}
 {"event": "bye"}
 ```
@@ -272,6 +283,7 @@ ymproj init [FOLDER] [--name NAME] [--force] [--template FOLDER]
 ymproj add PATH [--data NAME | --from NAME | --no-build] [--notes] [--no-schema] [--edit] [--no-live]
 ymproj list [--project DIR]
 ymproj remove PATH [--delete]
+ymproj rename PATH NEW
 ymproj edit [FOLDER] [--no-live]
 ```
 
@@ -281,6 +293,7 @@ ymproj edit [FOLDER] [--no-live]
 | `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. A new document's first line points editors at the project's `ym.schema.json` (written or refreshed at the root); `--no-schema` leaves it out. See [Editor support](../guide/editor-support.md). |
 | `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
 | `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
+| `rename` | Renames or moves `PATH` to `NEW` and updates its entries in `_build.documents`, `_data`, `from:` lists and `_render`. A bare `NEW` stays in the file's folder; without an extension, it keeps its own. See [`ymproj rename`](../guide/starting-a-project.md#ymproj-rename). |
 | `edit` | A numbered browser of the project's documents. The chosen one opens in `$VISUAL`/`$EDITOR` (or the system opener) with `ym live` running on it; `--no-live` opens the editor only. |
 
 ## Config discovery

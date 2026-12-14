@@ -256,6 +256,27 @@ def test_project_outside_any_project(tmp_path):
     assert messages(out)[-1]["event"] == "error"
 
 
+def test_remove_and_rename_update_the_project_config(tmp_path):
+    from ymprint.scaffold import ProjectConfig
+
+    root, config = make_project(tmp_path)
+    daemon, out = daemon_for()
+    daemon.handle(json.dumps({"cmd": "add", "path": str(root / "a.yml")}))
+    daemon.handle(json.dumps({"cmd": "add", "path": str(root / "b.yml")}))
+    daemon.handle(json.dumps({"id": 3, "cmd": "rename", "path": str(root / "a.yml"), "to": "c.yml"}))
+    renamed = messages(out)[-1]
+    assert renamed["event"] == "renamed" and renamed["id"] == 3
+    assert (renamed["old"], renamed["new"], renamed["path"]) == ("a.yml", "c.yml", str(root / "c.yml"))
+    assert (root / "c.yml").exists() and not (root / "a.yml").exists()
+    daemon.handle(json.dumps({"id": 4, "cmd": "remove", "path": str(root / "b.yml")}))
+    removed = messages(out)[-1]
+    assert removed["event"] == "removed" and removed["changes"] == ["removed `b.yml` from `_build.documents`"]
+    assert removed["deleted"] is False and (root / "b.yml").exists()
+    daemon.handle(json.dumps({"id": 5, "cmd": "remove", "path": str(root / "c.yml"), "delete": True}))
+    assert messages(out)[-1]["deleted"] is True and not (root / "c.yml").exists()
+    assert list(ProjectConfig(config).data["_build"]["documents"]) == []
+
+
 def test_build_reports_each_step(tmp_path):
     root, _ = make_project(tmp_path)
     daemon, out = daemon_for()

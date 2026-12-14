@@ -715,6 +715,67 @@ class ProjectConfig:
             self.changed = True
         return changes, still
 
+    def reregister(self, old: str, new: str) -> list[str]:
+        """
+        Points the config's entries for 'old' at 'new' (both relative to the
+        config's folder): exact `_build.documents` entries, `_data` paths and
+        `from:` lists, and `_render` keys. A file a glob built that the glob
+        doesn't match under its new name gets an entry of its own, so it is
+        still built. Returns what changed.
+        """
+        changes: list[str] = []
+        target = self.resolve(old)
+
+        def written(entry: str) -> str:
+            # Keep the entry's own style: "./a.yml" stays "./b.yml".
+            return f"./{new}" if str(entry).startswith("./") else new
+
+        documents = self.build_documents(create=False)
+        globbed = self.pattern_matching(old)
+        if documents is not None:
+            for i, entry in enumerate(list(documents)):
+                entry = str(entry)
+                if not any(c in entry for c in "*?[") and self.resolve(entry) == target:
+                    self._writing(documents, "`_build.documents`")[i] = written(entry)
+                    changes.append(f"`_build.documents`: `{entry}` is now `{written(entry)}`")
+        if globbed and any(c in globbed for c in "*?[") and not self.pattern_matching(new):
+            self._writing(self.build_documents(), "`_build.documents`").append(new)
+            changes.append(f"added `{new}` to `_build.documents`: `{globbed}` built it, but doesn't match its new name")
+        section = self.data_section(create=False)
+        for name in list(section or {}):
+            entry = section[name]
+            if isinstance(entry, str) and self.resolve(entry) == target:
+                self._writing(section, "`_data`")[name] = written(entry)
+                changes.append(f"`_data` entry {name!r} now reads `{written(entry)}`")
+                continue
+            if not isinstance(entry, dict):
+                continue
+            path = entry.get("path")
+            if path is not None and not self.producers(entry) and self.resolve(str(path)) == target:
+                entry["path"] = written(str(path))
+                changes.append(f"`_data` entry {name!r} now reads `{written(str(path))}`")
+            found = entry.get("from")
+            if isinstance(found, str) and self.resolve(found) == target:
+                entry["from"] = written(found)
+                changes.append(f"`_data` entry {name!r} now comes from `{written(found)}`")
+            elif isinstance(found, list):
+                for i, producer in enumerate(list(found)):
+                    if self.resolve(str(producer)) == target:
+                        found[i] = written(str(producer))
+                        changes.append(f"`_data` entry {name!r} now comes from `{written(str(producer))}`")
+        render = self.render_entries()
+        if render is not None:
+            for position, document in enumerate(list(render)):
+                if self.resolve(str(document)) == target:
+                    writing = self._writing(render, "`_render`")
+                    value = writing[document]
+                    writing.insert(position, written(str(document)), value)
+                    del writing[document]
+                    changes.append(f"`_render` entry `{document}` is now `{written(str(document))}`")
+        if changes:
+            self.changed = True
+        return changes
+
     def dump(self) -> str:
         import io
 
@@ -1297,6 +1358,48 @@ def remove_file(app: "Ymprint", config_path: pathlib.Path, path: pathlib.Path) -
     changes, still = config.unregister(relative)
     config.save()
     return RemoveResult(relative, changes, still, readers_of(project, names, exclude=relative), config.notes)
+
+
+# --- renaming a file -------------------------------------------------------------
+
+
+@dataclass
+class RenameResult:
+    old: str
+    new: str
+    changes: list[str]
+    notes: list[str]
+
+
+def rename_file(app: "Ymprint", config_path: pathlib.Path, path: pathlib.Path, to: pathlib.Path) -> RenameResult:
+    """
+    Moves 'path' to 'to' (which must not exist) and points the project config's
+    entries for it at the new name: `_build.documents`, `_data` and `from:`
+    lists, and `_render`. The config is only saved once the file has moved.
+    """
+    config = ProjectConfig(pathlib.Path(config_path))
+    source = absolute(pathlib.Path(path))
+    target = absolute(pathlib.Path(to))
+    if not source.is_file():
+        raise ScaffoldError(f"{source} is not a file")
+    if target.exists() and not _same_file(source, target):
+        raise ScaffoldError(f"{target.name} already exists in {target.parent}")
+    old, new = config.relative(source), config.relative(target)
+    if new.startswith("../"):
+        raise ScaffoldError(f"{new} is outside the project")
+    changes = config.reregister(old, new)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source.rename(target)
+    config.save()
+    return RenameResult(old, new, changes, config.notes)
+
+
+def _same_file(a: pathlib.Path, b: pathlib.Path) -> bool:
+    """The same file under another case of its name, on a disk that ignores case."""
+    try:
+        return a.samefile(b)
+    except OSError:
+        return False
 
 
 def readers_of(project: Project, names: set[str], exclude: str = "") -> list[str]:

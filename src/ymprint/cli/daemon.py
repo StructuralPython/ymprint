@@ -16,6 +16,8 @@ Requests (``id`` is optional and echoed back in the reply)::
     {"id": 4, "cmd": "project", "path": "note.yml"}    # the project around a file or folder
     {"id": 5, "cmd": "add", "path": "6-docs/check.yml"} # optional: "notes": true
     {"id": 6, "cmd": "build", "path": "."}             # optional: "targets": [...], "all": true
+    {"id": 7, "cmd": "remove", "path": "calcs/b.yml"}  # out of the config; optional: "delete": true
+    {"id": 8, "cmd": "rename", "path": "calcs/b.yml", "to": "calcs/b2.yml"}
     {"cmd": "quit"}
 
 Events::
@@ -29,6 +31,9 @@ Events::
      "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
     {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...]}
     {"event": "added", "id": 5, "path": "...", "existing": false, "registered": [...], "notes": [...]}
+    {"event": "removed", "id": 7, "relative": "...", "changes": [...], "still_built_by": null,
+     "readers": [...], "notes": [...], "deleted": false}
+    {"event": "renamed", "id": 8, "old": "...", "new": "...", "path": "...", "changes": [...], "notes": [...]}
     {"event": "step", "id": 6, "step": "...", "path": "...", "status": "built", "seconds": 0.4, ...}
     {"event": "built", "id": 6, "ok": true, "seconds": 1.2, "counts": {...}, "steps": [...]}
     {"event": "forgotten" | "pong" | "bye", "id": ...}
@@ -62,7 +67,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -199,6 +204,10 @@ class Daemon:
                 self.send({"event": "project", "id": request_id, **project_info(self.app, request)})
             elif cmd == "add":
                 self.send({"event": "added", "id": request_id, **add_document(self.app, request)})
+            elif cmd == "remove":
+                self.send({"event": "removed", "id": request_id, **remove_document(self.app, request)})
+            elif cmd == "rename":
+                self.send({"event": "renamed", "id": request_id, **rename_document(self.app, request)})
             elif cmd == "build":
                 self.send({"event": "built", "id": request_id, **build_project(self.app, request, self.send, request_id)})
             elif cmd == "forget":
@@ -211,7 +220,7 @@ class Daemon:
             elif cmd == "quit":
                 return False
             else:
-                raise ValueError(f"unknown cmd {cmd!r}: use render, forget, project, add, build, ping or quit")
+                raise ValueError(f"unknown cmd {cmd!r}: use render, forget, project, add, remove, rename, build, ping or quit")
         except (ValueError, OSError, YmprintAuthoringError, ScaffoldError) as exc:
             self.send({"event": "error", "id": request_id, "message": str(exc)})
         return True
@@ -297,6 +306,49 @@ def add_document(app: "Ymprint", request: dict) -> dict:
         "already_built": result.already_built,
         "notes": list(result.notes),
     }
+
+
+def remove_document(app: "Ymprint", request: dict) -> dict:
+    """
+    Takes 'path' out of its project's config, as `ymproj remove` does; with
+    "delete": true, deletes the file too (an editor may rather use the trash).
+    """
+    from ..scaffold import remove_file
+
+    target = _start(request)
+    config = _project_config(target)
+    if config is None:
+        raise ValueError(f"{target} is not in a project")
+    result = remove_file(app, config, target)
+    deleted = False
+    if request.get("delete") and target.is_file():
+        target.unlink()
+        deleted = True
+    return {
+        "relative": result.relative,
+        "changes": list(result.changes),
+        "still_built_by": result.still_built_by if not deleted else None,
+        "readers": list(result.readers),
+        "notes": list(result.notes),
+        "deleted": deleted,
+    }
+
+
+def rename_document(app: "Ymprint", request: dict) -> dict:
+    """Renames or moves 'path' to 'to' in its project, as `ymproj rename` does."""
+    from ..scaffold import rename_file
+
+    source = _start(request)
+    to = request.get("to")
+    if not isinstance(to, str) or not to:
+        raise ValueError("a rename needs 'to': the file's new path")
+    config = _project_config(source)
+    if config is None:
+        raise ValueError(f"{source} is not in a project")
+    target = Path(to).expanduser()
+    target = (target if target.is_absolute() else source.parent / target).absolute()
+    result = rename_file(app, config, source, target)
+    return {"old": result.old, "new": result.new, "path": str(target), "changes": list(result.changes), "notes": list(result.notes)}
 
 
 def build_project(app: "Ymprint", request: dict, send, request_id: Any) -> dict:

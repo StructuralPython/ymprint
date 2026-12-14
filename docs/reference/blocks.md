@@ -565,7 +565,7 @@ a value with no JSON form (and no registered serializer) is an error.
 (block-table)=
 ## `_table` — Tables from data
 
-Render tabular data (a list of mappings) with presentation options. For a plain table of
+Render tabular data (a list of mappings, or a pandas or polars DataFrame) with presentation options. For a plain table of
 computed data, `- $rows` is enough; see [Tables from data](#tables-from-data).
 
 <!-- snippet: wrap vars=rows -->
@@ -588,7 +588,7 @@ computed data, `- $rows` is enough; see [Tables from data](#tables-from-data).
 
 | Parameter | Required | Meaning |
 | --- | --- | --- |
-| `data` | ✅ | The rows: a `$var`, a variable or data source name, or a literal list of mappings. |
+| `data` | ✅ | The rows: a `$var`, a variable or data source name, or a literal list of mappings. A variable may hold a pandas or polars DataFrame: its columns are the table's, and a pandas index that carries information (named, or not 0, 1, 2…) comes first. |
 | `columns` | | The columns to show, in order. Default: every key, in order of first appearance. |
 | `headers` | | Header text per column. Default: the column name. |
 | `format` | | A Python format string per column, e.g. `"{:.2f}"`. Default: `str(value)`. |
