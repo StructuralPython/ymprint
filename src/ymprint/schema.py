@@ -278,14 +278,17 @@ FRONT_MATTER = ("_vars", "_doc", "_style", "_tablestyle", "_data", "_export")
 
 
 def document_schema(
-    app: "Ymprint", sources: dict[str, str] | None = None, partials: dict[str, "PartialInfo"] | None = None
+    app: "Ymprint", sources: dict[str, str] | None = None, partials: dict[str, "PartialInfo"] | None = None,
+    fonts: list[str] | None = None,
 ) -> dict:
     """
     Returns a JSON Schema (draft 2020-12) for 'app's documents. If 'sources' is
     given, it is filled with {block code: where its value schema came from}.
     'partials' ({`_data` name: what ymprint.partials.describe read}) are a
     project's partials: `_include` then suggests their names, and each one's
-    `with:` parameters, with their notes and defaults.
+    `with:` parameters, with their notes and defaults. 'fonts' are the font names
+    suggested wherever a font is named (default: the bundled and standard PDF
+    fonts; see ymprint.fonts.schema_font_names); any other name is still valid.
 
     The grammar: a key that is not a block is a heading, whose content is any
     node (text, a list of nodes, a mapping). A key that starts with an underscore
@@ -376,7 +379,40 @@ def document_schema(
     ])
     all_defs["mapping"] = mapping(root=False)
 
+    if fonts is None:
+        from .fonts import schema_font_names
+
+        fonts = schema_font_names()
+    for name, sub in all_defs.items():
+        if name.split(".")[0] in ("style", "tablestyle"):
+            _suggest_fonts(sub, fonts)
+    _suggest_fonts(front["_style"]["properties"]["fonts"], fonts)
+
     return {"$schema": DIALECT, "title": f"{app.name} document", **mapping(root=True), "$defs": all_defs}
+
+
+FONT_FIELDS = ("font", "fallback")
+
+
+def _font_choice(field: dict, fonts: list[str]) -> dict:
+    """A font field: one of 'fonts' suggested, any other name allowed."""
+    out = {k: v for k, v in field.items() if k != "type"}
+    out.setdefault("description", (
+        "A font: a family (Ubuntu), a family and face (Ubuntu-Bold), or one face's full name. "
+        "Run `ym fonts` to list them."
+    ))
+    out["anyOf"] = [{"enum": list(fonts)}, {"type": "string"}]
+    return out
+
+
+def _suggest_fonts(schema: dict, fonts: list[str]) -> None:
+    """Gives the font fields of a style model's schema ('font', 'fallback', 'substitute') the font names."""
+    props = schema.get("properties") or {}
+    for key, field in list(props.items()):
+        if key in FONT_FIELDS and field.get("type") == "string":
+            props[key] = _font_choice(field, fonts)
+        elif key == "substitute" and isinstance(field.get("additionalProperties"), dict):
+            field["additionalProperties"] = _font_choice(field["additionalProperties"], fonts)
 
 
 def _partial_path(partials: dict[str, "PartialInfo"]) -> dict:
@@ -454,11 +490,16 @@ def schema_file(app: "Ymprint", project_root: pathlib.Path) -> pathlib.Path:
 def write_schema_file(app: "Ymprint", path: pathlib.Path) -> bool:
     """
     Writes the schema for the documents of the project at 'path''s folder, if it
-    differs from what is there: the app's blocks, and the project's partials.
+    differs from what is there: the app's blocks, the project's partials and fonts.
     True if written.
     """
+    from .fonts import project_font_dirs, schema_font_names
+
     path = pathlib.Path(path)
-    text = json.dumps(document_schema(app, partials=project_partials(path.parent)), indent=2, ensure_ascii=False) + "\n"
+    fonts = schema_font_names(project_font_dirs(app, path.parent))
+    text = json.dumps(
+        document_schema(app, partials=project_partials(path.parent), fonts=fonts), indent=2, ensure_ascii=False
+    ) + "\n"
     if path.is_file() and path.read_text(encoding="utf-8") == text:
         return False
     path.write_text(text, encoding="utf-8")

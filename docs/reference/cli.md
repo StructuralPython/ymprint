@@ -273,7 +273,7 @@ ym schema [--output FILE] [--sources] [--project DIR]
 | --- | --- |
 | `--output`, `-o` | Write the schema to FILE instead of printing it. |
 | `--sources` | List each block and where its schema came from: `declared`, `help_texts`, `docstring` or `load_failed`. |
-| `--project` | A directory inside a project: add its partials, so `_include` suggests their names and `with:` parameters. The project's schema file (written by `add` and `ym build`) has them already. |
+| `--project` | A directory inside a project: add its partials, so `_include` suggests their names and `with:` parameters, and its own fonts, so font fields suggest them. The project's schema file (written by `add` and `ym build`) has them already. |
 
 ## `ym partial`
 

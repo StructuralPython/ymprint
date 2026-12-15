@@ -308,7 +308,7 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             help="List each block and where its schema came from (on stderr)."
         )] = False,
         project: Annotated[Optional[str], typer.Option(
-            help="A directory inside a project: add its partials, so `_include` suggests their `with:` parameters."
+            help="A directory inside a project: add its partials, so `_include` suggests their `with:` parameters, and its own fonts."
         )] = None,
     ):
         """
@@ -319,11 +319,13 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         installing or updating a plugin.
         """
         import json
+        from ..fonts import project_font_dirs, schema_font_names
         from ..schema import document_schema, project_partials
 
         found: dict[str, str] = {}
         partials = project_partials(Path(project)) if project else None
-        text = json.dumps(document_schema(ym_app, found, partials), indent=2, ensure_ascii=False)
+        fonts = schema_font_names(project_font_dirs(ym_app, Path(project))) if project else None
+        text = json.dumps(document_schema(ym_app, found, partials, fonts=fonts), indent=2, ensure_ascii=False)
         if output:
             Path(output).write_text(text + "\n", encoding="utf-8")
             Console(stderr=True).print(f"Schema written: {Path(output).resolve()}")
@@ -373,18 +375,10 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         (TrueType, or OpenType with PostScript outlines, which ymprint converts).
         """
         import json
-        from ..config.config_loaders import load_report_config
-        from ..fonts import list_fonts
+        from ..fonts import list_fonts, project_font_dirs
 
         console = Console()
-        root = ym_app.project_root(Path.cwd())
-        dirs = [root / "fonts"]
-        try:
-            layers = ym_app.config_layers(Path.cwd())
-            style, _, _ = load_report_config({}, list(layers))
-            dirs += [root / d for d in (style.get("_style", {}).get("fonts") or {}).get("dirs") or []]
-        except Exception:
-            pass  # a broken config still lists the fonts there are
+        dirs = project_font_dirs(ym_app, Path.cwd())
         entries, suggestions = list_fonts(query, dirs, include_unusable=show_all)
         if as_json:
             print(json.dumps({"fonts": entries, "suggestions": suggestions}, indent=2, ensure_ascii=False))
