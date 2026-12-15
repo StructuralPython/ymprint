@@ -37,6 +37,7 @@ from .blocks import retrieve_block_variables
 from .blocks.registry import parse_block_key
 from .data_sources import YM_VAR, DataCatalog, DocumentVars, parse_data_declarations
 from .errors import IncludeError, YmprintAuthoringError
+from .fonts import font_names_in_text
 from .yaml_loader import load_yaml
 
 INCLUDE_CODE = "_include"
@@ -186,6 +187,10 @@ def load_partial(key: str, path: pathlib.Path, context: dict) -> tuple[Any, Any,
     cache: dict = context.setdefault(CACHE_KEY, {})
     if path not in cache:
         cache[path] = _parse_partial(key, path)
+        # Fonts the partial names in `<font name="…">` tags.
+        resolver = context.get("fonts")
+        if resolver is not None:
+            resolver.ensure_all(font_names_in_text(cache[path][0], f"<font> in {path.name}"))
     content, local_data, defaults = copy.deepcopy(cache[path])
     return content, local_data, defaults
 

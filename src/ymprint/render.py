@@ -20,6 +20,7 @@ from .context_builder import build_context, rebuild_styles
 from .data_sources import YM_VAR, DataCatalog, DocumentVars, YmContext, build_document_vars
 from .errors import YmprintAuthoringError
 from .exports import evaluate_exports
+from .fonts import ensure_document_fonts
 from .exceptions import YMPrintSyntaxException
 from .slides import FIRST_TEMPLATE_KEY
 from .story_builder import build_story
@@ -222,6 +223,7 @@ def _run_render(
         data=catalog,
         project_root=project_root,
     )
+    ensure_document_fonts(context, event)
 
     try:
         _build_pdf(event, context, doctemplate, hooks, export_declarations)
@@ -244,6 +246,7 @@ def _build_pdf(
         run_hooks("on_context", hooks.on_context, event, context)
         # Hooks may have changed the style models; rebuild what is derived from them.
         rebuild_styles(context)
+        ensure_document_fonts(context, event)
 
     # Backgrounds are recorded before the story is built, so a missing or
     # half-written background is still watched when the render fails.

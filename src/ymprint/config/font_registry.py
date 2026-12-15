@@ -45,6 +45,8 @@ def register_fonts() -> None:
     # versions of the same filename.
 
 
+    from ..fonts import _SOURCES
+
     for fontpath in _FONTS_DIR.glob("*"):
         if not fontpath.is_dir():
             warnings.warn(
@@ -85,6 +87,9 @@ def register_fonts() -> None:
             elif font_name not in pdfmetrics.getRegisteredFontNames():
                 # The full path, so ReportLab doesn't search its font directories.
                 pdfmetrics.registerFont(TTFont(font_name, str(fontpath / font_filename)))
+                # Recorded, so a project font of the same name can replace it and a
+                # later render (in the same process) can put it back.
+                _SOURCES[font_name] = ("file", str(fontpath / font_filename), 0)
 
         # Map <b>/<i> markup (and so **bold** / *italic*) onto the family's faces.
         # Italic faces are named either -Italic or -Oblique; a missing face falls

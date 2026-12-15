@@ -9,7 +9,7 @@ above it.
 | Key | Category | Controls |
 | --- | --- | --- |
 | `_doc` | Document template | Page size, orientation, and one or more named page templates (margins + PDF background). |
-| `_style` | Text styles | Body and heading fonts, colours, size, line spacing, bullet styling. |
+| `_style` | Text styles | Body and heading fonts, colours, size, line spacing, bullet styling; where the project's own fonts are, and the fallback for a missing one (`fonts`, see [Fonts](../reference/fonts.md)). |
 | `_tablestyle` | Table styles | Cell padding, header text, row colours and rule lines. |
 
 ## The priority levels

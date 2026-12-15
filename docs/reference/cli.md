@@ -15,6 +15,7 @@ ym --help
 | [`ym graph`](#ym-graph) | Print the project's dependency graph. |
 | [`ym schema`](#ym-schema) | Print a JSON Schema for documents, for editors. |
 | [`ym partial`](#ym-partial) | Show what a partial takes and gives, or list the project's partials. |
+| [`ym fonts`](#ym-fonts) | List the fonts documents can name, or find one. |
 
 ## `ym convert`
 
@@ -23,7 +24,7 @@ rendered as it says: once per parameter set, to its `output`. See
 [Parameterized documents](../guide/parameterized-documents.md).
 
 ```bash
-ym convert SRC [--dest DEST] [--config-dir DIR] [--var NAME=VALUE ...] [--only NAME=VALUE ...]
+ym convert SRC [--dest DEST] [--config-dir DIR] [--var NAME=VALUE ...] [--only NAME=VALUE ...] [--strict-fonts]
 ```
 
 | Argument | Required | Meaning |
@@ -33,6 +34,7 @@ ym convert SRC [--dest DEST] [--config-dir DIR] [--var NAME=VALUE ...] [--only N
 | `--config-dir` | | Directory holding a config file. It is layered over any project config found by searching the source file's parent directories, which in turn is layered over the internal defaults. |
 | `--var` | | Set a variable, `NAME=VALUE` (repeatable), over the document's `_vars`. Renders once, ignoring the document's parameter sets. Values are read as YAML scalars. |
 | `--only` | | Render only the parameter sets with `NAME=VALUE` (repeatable). |
+| `--strict-fonts` | | Stop with an error when a font can't be found, rather than drawing it in DejaVuSans. See [When a font can't be found](fonts.md#when-a-font-cant-be-found). |
 
 If any parameter set fails, the others still render, the failures are listed, and the
 exit code is 1. `--dest` cannot be used with a document that has parameter sets.
@@ -235,7 +237,7 @@ its root), `build` refreshes it to match the installed blocks; see
 [Editor support](../guide/editor-support.md).
 
 ```bash
-ym build [TARGET ...] [--all] [--dry-run] [--project DIR]
+ym build [TARGET ...] [--all] [--dry-run] [--project DIR] [--strict-fonts]
 ```
 
 | Argument | Meaning |
@@ -244,6 +246,7 @@ ym build [TARGET ...] [--all] [--dry-run] [--project DIR]
 | `--all` | Rebuild every step, stale or not. |
 | `--dry-run` | Print what would be built and why, without building. |
 | `--project` | A directory inside the project. Default: the current directory. |
+| `--strict-fonts` | Fail a document when a font can't be found, rather than drawing it in DejaVuSans. |
 
 The exit code is 1 if any step failed. A document with a [`_help`](blocks.md#block-help)
 block fails: `_help` is for writing, not for builds.
@@ -287,6 +290,27 @@ ym partial [NAME] [--doc DOC] [--json]
 | `NAME` | A partial's `_data` name, or its file. Leave out to list the partials. |
 | `--doc` | Find names as this document's `_include` would: its own `_data`, then its project's. Default: the project of the current directory. |
 | `--json` | Print JSON: `path`, `about`, `params` (`name`, `default`, `note`), `needs` and `creates` (`name`, `where`), `data`, `includes` and `headings`. Listing, an object by name. |
+
+## `ym fonts`
+
+List the font families a document can name in `_style`, `_tablestyle` or
+`<font name="…">`, in the order ymprint looks for them: the project's fonts, the fonts
+bundled with ymprint, the standard PDF fonts, then the fonts installed on the computer. See
+the [Fonts reference](fonts.md).
+
+```bash
+ym fonts [QUERY] [--all] [--json]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `QUERY` | Part of a family's name; case, spaces, hyphens and underscores are ignored. With no match, similar names are suggested and the exit code is 1. Leave out to list every family. |
+| `--all` | Also list fonts ymprint can't use, with the reason (a licence that forbids embedding, or variable PostScript outlines). |
+| `--json` | Print JSON: `fonts`, a list of `family`, `faces`, `source` (`project`, `bundled`, `PDF standard` or `system`), `format`, `truetype`, `usable`, `problem`, `notes` and `files`; and `suggestions`. |
+
+The **Format** column says whether a family is TrueType (`.ttf`, `.ttc`) or OpenType with
+PostScript outlines, which ymprint converts to TrueType when it is used; **Use** says
+whether ymprint can embed it.
 
 ## `ymproj`
 

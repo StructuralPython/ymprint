@@ -115,6 +115,24 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return result
 
 
+class FontSettings(BaseModel):
+    """
+    `_style: fonts:` — where a project's own fonts are, and what draws a font
+    that can't be found. See the Fonts reference.
+    """
+    # Unknown keys are ignored when rendering, as elsewhere in `_style`; the editor
+    # schema still flags them.
+    model_config = ConfigDict(populate_by_name=True, json_schema_extra={"additionalProperties": False})
+    dirs: list[str] = Field(default_factory=list, description=(
+        "Font folders, relative to the project root, besides its `fonts/` folder."))
+    fallback: str = Field(default="DejaVuSans", description=(
+        "The font that draws one that isn't in the project, ymprint or this computer."))
+    substitute: dict[str, str] = Field(default_factory=dict, description=(
+        "Fonts always drawn with another: {named font: font that draws it}."))
+    strict: bool = Field(default=False, description=(
+        "Stop the render, rather than warn, when a font can't be found."))
+
+
 class StyleFamily(BaseModel):
     """A complete text family: a body paragraph style plus a derived heading family."""
     model_config = ConfigDict(populate_by_name=True)
@@ -168,6 +186,8 @@ class ReportStyles(StyleFamily):
     # Named text families. Each value is a *sparse* override of the default family
     # (this instance's body, headings and code); unspecified fields are inherited.
     styles: dict[str, dict] = Field(default_factory=dict)
+    # Where the project's own fonts are, and the fallback for a missing one.
+    fonts: FontSettings = Field(default_factory=FontSettings)
 
     @property
     def default_family(self) -> StyleFamily:
