@@ -296,8 +296,6 @@ def document_schema(
     as a typo, as a heading (with a warning), so the schema flags it.
     """
     from .config import DocConfig, TableStyle
-    from .config.docstyles import FontSettings, StyleFamily
-
     registry = app.render_blocks()
     codes = sorted(registry.codes())
     defs: dict[str, Any] = {}
@@ -312,11 +310,7 @@ def document_schema(
     front = {
         "_doc": _partial(_to_schema(DocConfig, "doc", defs)),
         "_tablestyle": _partial(_to_schema(TableStyle, "tablestyle", defs)),
-        "_style": {
-            "type": "object",
-            "properties": {"fonts": _partial(_to_schema(FontSettings, "fonts", defs))},
-            "additionalProperties": _partial(_to_schema(StyleFamily, "style", defs)),
-        },
+        "_style": style_schema(defs),
         "_vars": {"type": "object", "description": "Document variables, used as {{name}} and $name."},
         "_data": {"type": "object", "description": "Named data sources."},
         "_export": {"type": "object", "description": "Values exported from the document."},
@@ -368,6 +362,11 @@ def document_schema(
             "additionalProperties": node_ref,
         }
 
+    # Text and table styles overlay the layered config: no field is required.
+    for name in list(defs):
+        if name.split(".")[0] in ("style", "tablestyle", "fonts"):
+            defs[name] = _partial(defs[name])
+
     # Block values may hold $vars; front matter (doc., style., tablestyle.) may not.
     block_defs = {name for name in defs if name.split(".")[0] in codes}
     all_defs = {name: for_editors(sub) for name, sub in blocks.items()}
@@ -389,6 +388,32 @@ def document_schema(
     _suggest_fonts(front["_style"]["properties"]["fonts"], fonts)
 
     return {"$schema": DIALECT, "title": f"{app.name} document", **mapping(root=True), "$defs": all_defs}
+
+
+def style_schema(defs: dict) -> dict:
+    """
+    `_style`: the document's text family (body, headings, code), its named
+    `styles:` (each a partial family, used with `_textstyle: name`), and `fonts:`.
+    """
+    from .config.docstyles import FontSettings, StyleFamily
+
+    family = _partial(_to_schema(StyleFamily, "style", defs))
+    return {
+        "type": "object",
+        "description": "Text styles: body, headings and code, named styles, and fonts.",
+        "properties": {
+            **family.get("properties", {}),
+            "styles": {
+                "type": "object",
+                "description": (
+                    "Named text styles, used with `_textstyle: name`. Each sets only what "
+                    "differs from the document's own body, headings and code."
+                ),
+                "additionalProperties": family,
+            },
+            "fonts": _partial(_to_schema(FontSettings, "fonts", defs)),
+        },
+    }
 
 
 FONT_FIELDS = ("font", "fallback")
