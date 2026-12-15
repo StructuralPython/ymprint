@@ -583,3 +583,47 @@ def list_fonts(query: Optional[str] = None, project_dirs: Iterable[pathlib.Path]
     by_key = {normalize(e["family"]): e["family"] for e in entries}
     close = difflib.get_close_matches(key, list(by_key), n=5, cutoff=0.6)
     return [], [by_key[c] for c in close]
+
+
+# --- Font names for editors (the schema) -------------------------------------------
+
+def project_font_dirs(app: Any, start: pathlib.Path) -> list[pathlib.Path]:
+    """
+    The font folders of the project at or above 'start': its `fonts/` folder and
+    those its config's `_style: fonts: dirs:` lists (relative to the project root).
+    """
+    from ..config.config_loaders import load_report_config
+
+    root = app.project_root(pathlib.Path(start))
+    dirs = [root / "fonts"]
+    try:
+        style, _, _ = load_report_config({}, list(app.config_layers(pathlib.Path(start))))
+        dirs += [root / d for d in (style.get("_style", {}).get("fonts") or {}).get("dirs") or []]
+    except Exception:
+        pass  # a broken config still has its fonts/ folder
+    return dirs
+
+
+def schema_font_names(project_dirs: Iterable[pathlib.Path] = ()) -> list[str]:
+    """
+    The font names an editor can suggest that are the same on every computer: the
+    project's font families, ymprint's bundled families and their faces, and the
+    standard PDF fonts. Fonts installed on one computer are left out, so a schema
+    file kept with a project doesn't depend on who wrote it.
+    """
+    names: dict[str, None] = {}
+    dirs = [pathlib.Path(d) for d in project_dirs if pathlib.Path(d).is_dir()]
+    if dirs:
+        for family in sorted(project_catalog(dirs).families()):
+            names.setdefault(family, None)
+    bundled = bundled_families()
+    for family in bundled:
+        names.setdefault(family, None)
+    for family, files in bundled.items():
+        for face in FACES[1:]:
+            if face in files:
+                names.setdefault(pathlib.Path(files[face][0]).stem, None)
+    names.setdefault("Times", None)
+    for name in pdfmetrics.standardFonts:
+        names.setdefault(name, None)
+    return list(names)

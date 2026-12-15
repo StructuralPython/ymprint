@@ -346,6 +346,51 @@ def test_the_schema_knows_the_font_settings():
     assert fonts["additionalProperties"] is False
 
 
+def font_choices(field: dict) -> list:
+    return field["anyOf"][0]["enum"]
+
+
+def test_the_schema_suggests_fonts_wherever_one_is_named():
+    from ymprint.schema import document_schema
+
+    schema = document_schema(Ymprint())
+    defs = schema["$defs"]
+    fields = [defs[k]["properties"]["font"] for k in defs if "font" in defs[k].get("properties", {})]
+    settings = schema["properties"]["_style"]["properties"]["fonts"]["properties"]
+    fields += [settings["fallback"], settings["substitute"]["additionalProperties"]]
+    # body, headings, bullets; table header and body text; fallback; substitute.
+    assert len(fields) == 7
+    for field in fields:
+        names = font_choices(field)
+        assert {"Inter", "Inter-Bold", "DejaVuSans", "Helvetica", "Times", "Courier-Bold"} <= set(names)
+        assert {"type": "string"} in field["anyOf"]  # any other name is still allowed
+
+
+def test_a_document_naming_any_font_is_still_valid():
+    from jsonschema import Draft202012Validator
+
+    from ymprint.schema import document_schema
+
+    doc = {"_style": {"body": {"font": "Segoe UI"}, "fonts": {"substitute": {"Calibri": "Carlito"}}},
+           "Report": ["Text."]}
+    assert list(Draft202012Validator(document_schema(Ymprint())).iter_errors(doc)) == []
+
+
+def test_a_projects_schema_file_suggests_its_own_fonts(tmp_path, system):
+    from ymprint.schema import schema_file, write_schema_file
+
+    write(tmp_path / "p.ymprint.yml", "_style:\n  fonts:\n    dirs: [brand]\n")
+    make_font(tmp_path / "fonts" / "house.ttf", "House Serif")
+    make_font(tmp_path / "brand" / "corp.ttf", "Corporate Sans")
+    make_family(system, "Only On This Computer")
+    app = Ymprint()
+    write_schema_file(app, schema_file(app, tmp_path))
+    schema = json.loads(schema_file(app, tmp_path).read_text())
+    names = font_choices(schema["$defs"]["style.BodyTextStyle"]["properties"]["font"])
+    assert names[:2] == ["Corporate Sans", "House Serif"]
+    assert "Only On This Computer" not in names  # installed fonts differ from computer to computer
+
+
 # --- The catalog ------------------------------------------------------------------
 
 

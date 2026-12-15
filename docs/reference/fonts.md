@@ -208,3 +208,11 @@ Ubuntu  Light, Regular, Medium, Bold, Light Italic, Italic, +2 more  system  Tru
 
 See [`ym fonts`](cli.md#ym-fonts) for its options.
 
+### Font names in editors
+
+The [document schema](../guide/editor-support.md) suggests font names wherever a font is
+named (`font`, `fallback` and the values of `substitute`): the project's own fonts, the
+bundled families and their faces, and the standard PDF fonts. Any other name is still
+valid. Installed fonts are left out of the schema, because a project's schema file is shared
+and they differ from computer to computer; YmStudio adds this computer's fonts itself.
+
