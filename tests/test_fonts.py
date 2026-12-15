@@ -470,3 +470,19 @@ def test_ym_fonts_suggests_when_nothing_matches(tmp_path, system):
     result = run_fonts("garamondi", cwd=tmp_path)
     assert result.exit_code == 1
     assert "Similar: Garamondo" in result.output
+
+
+def test_the_style_schema_has_its_real_shape():
+    from jsonschema import Draft202012Validator
+
+    from ymprint.schema import document_schema
+
+    schema = document_schema(Ymprint())
+    style = schema["properties"]["_style"]
+    assert {"body", "headings", "code", "styles", "fonts"} <= set(style["properties"])
+    good = {"_style": {"body": {"font": "Inter", "size": 9}, "headings": {"font": "Inter-Bold"},
+                       "styles": {"small": {"body": {"size": 7}}}, "fonts": {"fallback": "Times"}},
+            "Report": ["Text."]}
+    assert list(Draft202012Validator(schema).iter_errors(good)) == []
+    bad = {"_style": {"body": {"size": "big"}}, "Report": ["Text."]}
+    assert list(Draft202012Validator(schema).iter_errors(bad))
