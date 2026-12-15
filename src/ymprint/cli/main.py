@@ -70,6 +70,9 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             "--only",
             help="Render only the parameter sets with NAME=VALUE (repeatable).",
         )] = None,
+        strict_fonts: Annotated[bool, typer.Option(
+            "--strict-fonts", help="Stop with an error when a font can't be found, rather than drawing it in DejaVuSans.",
+        )] = False,
     ):
         """
         Render a YAML source file to PDF.
@@ -86,6 +89,7 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         except ValueError as exc:
             console.print(f"[red]{exc}[/red]")
             raise typer.Exit(code=2)
+        _strict_fonts(strict_fonts)
 
         try:
             if variables:
@@ -233,6 +237,9 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         project: Annotated[Optional[str], typer.Option(
             help="A directory inside the project. Default: the current directory."
         )] = None,
+        strict_fonts: Annotated[bool, typer.Option(
+            "--strict-fonts", help="Stop with an error when a font can't be found, rather than drawing it in DejaVuSans.",
+        )] = False,
     ):
         """
         Build the project in the nearest *.ymprint.yml above the current directory.
@@ -247,6 +254,7 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         from ..build import Build
 
         console = Console()
+        _strict_fonts(strict_fonts)
         try:
             runner = Build(
                 ym_app, Path(project) if project else None,
@@ -347,6 +355,48 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             raise typer.Exit(code=1)
         print(text)
 
+    @cli.command(name='fonts', short_help="List the fonts documents can name, or find one.")
+    def fonts(
+        query: Annotated[Optional[str], typer.Argument(
+            help="Part of a font family's name (case, spaces and hyphens ignored). Leave out to list them all.",
+            show_default=False,
+        )] = None,
+        show_all: Annotated[bool, typer.Option("--all", help="Also list fonts ymprint can't use, and why.")] = False,
+        as_json: Annotated[bool, typer.Option("--json", help="Print JSON, for editors and scripts.")] = False,
+    ):
+        """
+        List the font families a document can name in `_style`, `_tablestyle`
+        or `<font name="…">`, in the order ymprint looks for them: this
+        project's fonts (its `fonts/` folder and `_style: fonts: dirs:`), the
+        fonts bundled with ymprint, the standard PDF fonts, then the fonts
+        installed on this computer. Shows each family's faces and file format
+        (TrueType, or OpenType with PostScript outlines, which ymprint converts).
+        """
+        import json
+        from ..config.config_loaders import load_report_config
+        from ..fonts import list_fonts
+
+        console = Console()
+        root = ym_app.project_root(Path.cwd())
+        dirs = [root / "fonts"]
+        try:
+            layers = ym_app.config_layers(Path.cwd())
+            style, _, _ = load_report_config({}, list(layers))
+            dirs += [root / d for d in (style.get("_style", {}).get("fonts") or {}).get("dirs") or []]
+        except Exception:
+            pass  # a broken config still lists the fonts there are
+        entries, suggestions = list_fonts(query, dirs, include_unusable=show_all)
+        if as_json:
+            print(json.dumps({"fonts": entries, "suggestions": suggestions}, indent=2, ensure_ascii=False))
+            return
+        if not entries:
+            message = f"No font family matches {query!r}." if query else "No fonts found."
+            if suggestions:
+                message += " Similar: " + ", ".join(suggestions) + "."
+            console.print(f"[yellow]{escape(message)}[/yellow]")
+            raise typer.Exit(code=1)
+        _print_fonts(console, entries)
+
     @cli.command(name='partial', short_help="Show what a partial takes and gives, or list the project's partials.")
     def partial(
         name: Annotated[Optional[str], typer.Argument(
@@ -402,6 +452,32 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             _print_partial(console, name, info)
 
     return cli
+
+
+def _strict_fonts(strict: bool) -> None:
+    """--strict-fonts: a font that can't be found stops the render (for this process)."""
+    if strict:
+        import os
+
+        os.environ["YMPRINT_STRICT_FONTS"] = "1"
+
+
+def _print_fonts(console: Console, entries: list[dict]) -> None:
+    """Font families as a table: faces, where they are, their format, and whether ymprint can use them."""
+    from rich.table import Table
+
+    table = Table(box=None, pad_edge=False, header_style="bold")
+    for column in ("Family", "Faces", "Source", "Format", "Use"):
+        table.add_column(column)
+    for e in entries:
+        faces = e["faces"]
+        shown = ", ".join(faces[:6]) + (f", +{len(faces) - 6} more" if len(faces) > 6 else "")
+        if e["usable"]:
+            use = "[green]✓[/green]" + (f" [dim]{escape('; '.join(e['notes']))}[/dim]" if e["notes"] else "")
+        else:
+            use = f"[red]✗[/red] [dim]{escape(e['problem'] or '')}[/dim]"
+        table.add_row(escape(e["family"]), escape(shown), e["source"], escape(e["format"]), use)
+    console.print(table)
 
 
 def _print_partials(console: Console, infos: dict, as_json: bool) -> None:

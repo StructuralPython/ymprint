@@ -7,6 +7,7 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "fonttools>=4.50.0",
     "jinja2>=3.1.6",
     "platformdirs>=4.13.5",
     "pydantic>=2.13.4",

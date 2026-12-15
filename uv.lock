@@ -789,6 +789,7 @@ wheels = [
 name = "ymprint"
 source = { editable = "." }
 dependencies = [
+    { name = "fonttools" },
     { name = "jinja2" },
     { name = "platformdirs" },
     { name = "pydantic" },
@@ -822,6 +823,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fonttools", specifier = ">=4.50.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "openpyxl", marker = "extra == 'xlsx'", specifier = ">=3.1.0" },
     { name = "platformdirs", specifier = ">=4.13.5" },

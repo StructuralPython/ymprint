@@ -293,7 +293,7 @@ def document_schema(
     as a typo, as a heading (with a warning), so the schema flags it.
     """
     from .config import DocConfig, TableStyle
-    from .config.docstyles import StyleFamily
+    from .config.docstyles import FontSettings, StyleFamily
 
     registry = app.render_blocks()
     codes = sorted(registry.codes())
@@ -309,7 +309,11 @@ def document_schema(
     front = {
         "_doc": _partial(_to_schema(DocConfig, "doc", defs)),
         "_tablestyle": _partial(_to_schema(TableStyle, "tablestyle", defs)),
-        "_style": {"type": "object", "additionalProperties": _partial(_to_schema(StyleFamily, "style", defs))},
+        "_style": {
+            "type": "object",
+            "properties": {"fonts": _partial(_to_schema(FontSettings, "fonts", defs))},
+            "additionalProperties": _partial(_to_schema(StyleFamily, "style", defs)),
+        },
         "_vars": {"type": "object", "description": "Document variables, used as {{name}} and $name."},
         "_data": {"type": "object", "description": "Named data sources."},
         "_export": {"type": "object", "description": "Values exported from the document."},
