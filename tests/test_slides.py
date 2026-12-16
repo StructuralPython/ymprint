@@ -399,3 +399,77 @@ def test_template_switch_inside_slide_is_an_authoring_error():
     }
     with pytest.raises(YMPrintSyntaxException, match="template"):
         slide_story({"A": ["a", {"_pagebreak": "other"}]}, doc=doc)
+
+
+SLIDE_MAP_DECK = """
+    _doc:
+      page-size: [960, 540]
+      slides: true
+      templates:
+        plain:
+          margins: {top: 40, left: 60, right: 60, bottom: 40}
+      layouts:
+        split:
+          title: [0, 0, 1, 0.2]
+          left: [0, 0.25, 0.5, 0.75]
+          right: {box: [480, 0.25, 360, 0.75], valign: middle}
+    Cover:
+      - Alpha
+    Two sides:
+      - _slide: split
+      - Left text
+      - _frame: right
+      - Right text
+"""
+
+
+def test_a_render_maps_each_slide_and_its_frames(tmp_path):
+    from ymprint import Ymprint
+
+    src = tmp_path / "deck.yml"
+    src.write_text(textwrap.dedent(SLIDE_MAP_DECK))
+    event = Ymprint().render(src, output=tmp_path / "deck.pdf")
+    slides = event.slides
+    # Every layout the deck can use: the built-ins and its own.
+    assert {"default", "title", "two-column", "split"} <= set(slides["layouts"])
+    split = {f["name"]: f for f in slides["layouts"]["split"]["frames"]}
+    assert list(split) == ["title", "left", "right"]
+    assert split["right"]["box"] == [480.0, 0.25, 360.0, 0.75]
+    # The content box is 840 x 460: 480 pt is 4/7 of its width.
+    assert split["right"]["fraction"] == [round(480 / 840, 4), 0.25, round(360 / 840, 4), 0.75]
+    assert split["right"]["valign"] == "middle"
+
+    first, second = slides["pages"]
+    assert (first["slide"], first["page"], first["title"], first["layout"]) == (1, 1, "Cover", "default")
+    assert (second["page"], second["layout"], second["template"]) == (2, "split", "plain")
+    assert second["size"] == [960.0, 540.0]
+    frames = {f["name"]: f for f in second["frames"]}
+    # Points from the page's top-left: the margins, then the frame's place in the box.
+    assert frames["title"]["box"] == [60.0, 40.0, 840.0, 92.0]
+    assert frames["left"]["box"] == [60.0, 40.0 + 115.0, 420.0, 345.0]
+    assert frames["right"]["box"] == [60.0 + 480.0, 155.0, 360.0, 345.0]
+    assert all(f["filled"] and f["scale"] == 1.0 for f in frames.values())
+
+
+def test_the_slide_map_tells_a_shrunk_frame(tmp_path):
+    from ymprint import Ymprint
+
+    src = tmp_path / "deck.yml"
+    many = "\n".join(f"      - Line {i} of a slide with far too much on it" for i in range(60))
+    src.write_text(textwrap.dedent("""
+        _doc:
+          page-size: [960, 540]
+          slides: true
+        Too much:
+    """) + many + "\n")
+    event = Ymprint().render(src, output=tmp_path / "deck.pdf")
+    (body,) = event.slides["pages"][0]["frames"]
+    assert body["name"] == "body" and 0 < body["scale"] < 1
+
+
+def test_a_report_has_no_slide_map(tmp_path):
+    from ymprint import Ymprint
+
+    src = tmp_path / "note.yml"
+    src.write_text("Notes:\n  - Text\n")
+    assert Ymprint().render(src, output=tmp_path / "note.pdf").slides is None

@@ -4,6 +4,7 @@ the named frames of a slide layout (see design/slides.md).
 """
 import re
 from dataclasses import dataclass, field
+from typing import Optional
 
 from reportlab.platypus import Flowable, KeepInFrame, NextPageTemplate, PageBreak
 from reportlab.platypus.doctemplate import LayoutError
@@ -71,6 +72,46 @@ class SlideFrame:
     flowables: list = field(default_factory=list)
 
 
+def slide_map(context: dict) -> dict:
+    """
+    The render's account of its slides, kept on the render event (`event.slides`)
+    so an editor can show them: the layouts the deck can use, and for each slide
+    drawn so far its page and frames.
+
+        {"layouts": {name: {"frames": [{"name", "box", "fraction", "valign", "overflow"}]}},
+         "pages": [{"slide", "page", "title", "layout", "template", "size",
+                    "frames": [{"name", "box", "scale", "filled"}]}]}
+
+    A layout frame's "box" is as written ([left, top, width, height]: fractions of
+    the content box, or points above 1); "fraction" is the same box as fractions of
+    the first template's content box. A drawn frame's "box" is in points from the
+    page's top-left corner; "scale" is below 1 when its content was shrunk to fit.
+    """
+    event = context.get("render_event")
+    if event is None:
+        return {"layouts": {}, "pages": []}
+    if event.slides is None:
+        doctemplate = context["doctemplate"]["ymprint"]
+        first = context["frames"][doctemplate.template_names[0]]
+        width, height = first["width"], first["height"]
+        layouts = {}
+        for name, frames in doctemplate.all_layouts.items():
+            out = []
+            for frame_name, frame in frames.items():
+                x, y, w, h = frame.resolve(width, height)
+                out.append({
+                    "name": frame_name,
+                    "box": [float(v) for v in frame.box],
+                    "fraction": [round(x / width, 4), round((height - y - h) / height, 4),
+                                 round(w / width, 4), round(h / height, 4)],
+                    "valign": frame.valign,
+                    "overflow": frame.overflow,
+                })
+            layouts[name] = {"frames": out}
+        event.slides = {"layouts": layouts, "pages": []}
+    return event.slides
+
+
 class SlideFlowable(Flowable):
     """
     Fills a page's content box and draws each frame's flowables at the frame's
@@ -78,13 +119,16 @@ class SlideFlowable(Flowable):
     overflow mode.
     """
 
-    def __init__(self, title: str, width: float, height: float, frames: list[SlideFrame]):
+    def __init__(self, title: str, width: float, height: float, frames: list[SlideFrame],
+                 record: Optional[dict] = None):
         super().__init__()
         self.title = title
         self.width = width
         self.height = height
         self.frames = frames
         self._placed = []
+        # This slide's entry in the render's slide map, completed when it is drawn.
+        self.record = record
 
     def wrap(self, availWidth, availHeight):
         self._placed = []
@@ -111,6 +155,32 @@ class SlideFlowable(Flowable):
             slack = frame.height - fitted_height
             offset = {"top": slack, "middle": slack / 2, "bottom": 0}[frame.valign]
             fitted.drawOn(self.canv, frame.x, frame.y + offset)
+        if self.record is not None:
+            self._record_page()
+
+    def _record_page(self):
+        """Where this slide and its frames landed, in points from the page's top-left."""
+        canv = self.canv
+        _, _, _, _, origin_x, origin_y = canv._currentMatrix
+        page_width, page_height = canv._pagesize
+        # KeepInFrame keeps how much it shrank as a divisor (2 draws at half size).
+        scales = {frame.name: 1 / max(float(getattr(fitted, "_scale", 1.0) or 1.0), 1.0)
+                  for frame, fitted, _ in self._placed}
+        self.record.update(
+            page=canv.getPageNumber(),
+            size=[round(page_width, 2), round(page_height, 2)],
+            frames=[
+                {
+                    "name": frame.name,
+                    "box": [round(origin_x + frame.x, 2),
+                            round(page_height - (origin_y + frame.y + frame.height), 2),
+                            round(frame.width, 2), round(frame.height, 2)],
+                    "scale": round(float(scales.get(frame.name, 1.0)), 4),
+                    "filled": frame.name in scales,
+                }
+                for frame in self.frames
+            ],
+        )
 
 
 def _items_of(value) -> tuple[list[tuple], bool]:
@@ -279,7 +349,11 @@ def build_slide(title, value, context: dict, current_style: str, first: bool = F
                 flowables=_frame_flowables(flowables, title),
             )
         )
-    slide = SlideFlowable(str(title), box_width, box_height, frames)
+    pages = slide_map(context)["pages"]
+    record = {"slide": len(pages) + 1, "page": None, "title": outline_title,
+              "layout": layout_name, "template": template_name, "size": None, "frames": []}
+    pages.append(record)
+    slide = SlideFlowable(str(title), box_width, box_height, frames, record=record)
     # Each slide is one bookmark, named by its title. Headings inside the slide's
     # frames are drawn by the slide, so they are not bookmarked.
     mark_outline(slide, 1, title=outline_title)

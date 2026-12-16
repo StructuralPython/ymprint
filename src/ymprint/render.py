@@ -70,6 +70,10 @@ class RenderEvent:
     # Set by the render: things the author should know that don't stop the render,
     # e.g. a `_help` block left in the document. `ym convert` prints them.
     warnings: list[str] = field(default_factory=list)
+    # Set by a render in slide mode: the layouts the deck can use and, for each
+    # slide, its page and where its frames landed (see slides.slide_map). None
+    # for a document that isn't a slide deck.
+    slides: Optional[dict] = None
 
     @property
     def pdf(self) -> pathlib.Path:
