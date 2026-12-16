@@ -20,7 +20,7 @@ from .includes import build_include, extract_include
 from .blocks import convert_blocks, get_variable_name, warn_author
 from .variables import VariableError, resolve
 from .blocks.registry import RESERVED_CODES, parse_block_key
-from .slides import build_slide, _extract_slide_directive, _misplaced_directive_message
+from .slides import build_slide, _extract_slide_directive, route_directive
 
 TEXTSTYLE_BLOCK = "_textstyle"
 # The number of slides built so far in this render (slide mode).
@@ -152,11 +152,12 @@ def build_story(
             current_style = _resolve_style(style_name, context)
             continue
 
-        # `_slide` / `_frame` are consumed by the slide builder at the top of a slide's
-        # content. Reaching here means one was used somewhere else.
+        # A `_frame` line in a slide's content, at any depth, switches the slide's
+        # frame here (`_slide`, read by the slide builder first, is an error here).
         directive = _extract_slide_directive(k, v)
         if directive is not None:
-            raise YMPrintSyntaxException(_misplaced_directive_message(directive[0], context))
+            story.append(route_directive(*directive, context))
+            continue
 
         # A partial document, built here as if it were written in place.
         include = extract_include(k, v)

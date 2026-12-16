@@ -60,16 +60,22 @@ What people were doing in 1966:
 - **`_slide`** must be the first item of a slide. It takes a layout name, or a mapping
   `{layout:, template:}`. Settings apply to that slide only; a slide that names no
   template uses the deck's first template.
-- **`_frame: name`** routes the content that follows into that frame. Content before
-  any `_frame` goes to the layout's first non-title frame.
+- **`_frame: name`** routes the content that follows into that frame, until the next
+  `_frame`, at any depth of the slide's content (unlike `_textstyle`, it isn't scoped
+  to the sub-section it is written in). Content before any `_frame` goes to the
+  layout's first non-title frame.
 - `_slide` / `_frame` are structural directives (like `_textstyle`), not registered
   blocks. Unknown layouts/frames, or use outside slide mode, are authoring errors.
 
 ## Rendering
 
-1. The slide converter splits a slide's items by `_frame` and runs `build_story` on
-   each group with a context whose current content box is that frame. Blocks size
-   themselves via a `content_box(context)` helper (current frame, else `all_pages`).
+1. The slide converter builds the slide's content once, in order, with a context whose
+   current content box starts as the first content frame. A `_frame` line met at any
+   depth (`build_story` hands it to `route_directive`) switches that box and leaves a
+   `FrameSwitch` marker; the built flowables are then cut into frames at the markers
+   (opening `KeepTogether` groups that hold one, so a heading can be in one frame and
+   its content in another). Blocks size themselves via a `content_box(context)`
+   helper (current frame, else `all_pages`).
 2. Each frame's flowables are wrapped in `KeepInFrame` with the frame's overflow mode.
 3. A `SlideFlowable` fills the page's content box and draws each frame at its
    position with `Frame.addFromList`.

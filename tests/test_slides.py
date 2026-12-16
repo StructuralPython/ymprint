@@ -215,9 +215,78 @@ def test_slide_directive_must_come_first():
         slide_story({"S": ["x", {"_slide": "two-column"}]})
 
 
-def test_frame_inside_subsection_is_rejected():
-    with pytest.raises(YMPrintSyntaxException, match="_frame"):
-        slide_story({"S": [{"Sub": [{"_frame": "right"}, "x"]}]})
+def test_frame_inside_a_subsection_switches_the_frame():
+    (slide,) = slide_story({
+        "S": [{"_slide": "two-column"}, "intro", {"Sub": ["in left", {"_frame": "right"}, "in right"]}],
+    })
+    assert frame_texts(slide) == {"title": ["S"], "left": ["intro", "Sub", "in left"], "right": ["in right"]}
+
+
+def test_a_heading_can_sit_in_one_frame_and_its_content_in_another():
+    (slide,) = slide_story({
+        "S": [{"_slide": "two-column"}, {"Sub": [{"_frame": "right"}, "under Sub"]}],
+    })
+    assert frame_texts(slide) == {"title": ["S"], "left": ["Sub"], "right": ["under Sub"]}
+
+
+def test_a_nested_frame_holds_after_its_subsection_ends():
+    # `_frame` is not scoped like `_textstyle`: what follows stays in the frame.
+    (slide,) = slide_story({
+        "S": [{"_slide": "two-column"}, {"Sub": ["a", {"_frame": "right"}, "b"]}, "after Sub"],
+    })
+    assert frame_texts(slide)["right"] == ["b", "after Sub"]
+
+
+def test_frame_lines_after_a_one_sentence_subsection():
+    # `- Name: text` is a sub-section in YAML; the `_frame` lines after it still route.
+    (slide,) = slide_story({
+        "S": [{"_slide": "two-column"}, {"YMPrint": "The tour."}, {"_frame": "right"}, "Connor"],
+    })
+    assert frame_texts(slide) == {"title": ["S"], "left": ["YMPrint", "The tour."], "right": ["Connor"]}
+
+
+def test_a_block_after_a_nested_frame_is_sized_to_that_frame():
+    (slide,) = slide_story({
+        "Picture": [{"_slide": "two-column"}, {"Sub": [{"_frame": "right"}, {"_img": {"source": "test_image.png", "width_ratio": 1}}]}],
+    })
+    right = next(f for f in slide.frames if f.name == "right")
+    (table,) = right.flowables
+    assert isinstance(table, Table)
+    assert table._colWidths[0] == pytest.approx(right.width, rel=0.02)
+
+
+def test_an_unknown_nested_frame_is_an_authoring_error():
+    with pytest.raises(YMPrintSyntaxException, match="Frame 'middle' not found in layout 'two-column' on slide 'S'"):
+        slide_story({"S": [{"_slide": "two-column"}, {"Sub": [{"_frame": "middle"}, "x"]}]})
+
+
+def test_a_nested_slide_directive_is_an_authoring_error():
+    with pytest.raises(YMPrintSyntaxException, match="first item of slide 'S'"):
+        slide_story({"S": [{"Sub": [{"_slide": "two-column"}]}]})
+
+
+def test_frame_outside_any_slide_is_an_authoring_error():
+    with pytest.raises(YMPrintSyntaxException, match="slide's content"):
+        slide_story({"_frame": "right", "S": ["x"]})
+
+
+def test_a_partial_included_in_a_slide_can_switch_frames(tmp_path):
+    import pymupdf
+
+    card = tmp_path / "card.yml"
+    card.write_text("- on the left\n- _frame: right\n- on the right\n")
+    render(tmp_path, f"""
+        _doc:
+          page-size: [960, 540]
+          slides: true
+        Card:
+          - _slide: two-column
+          - _include: {{path: {card}}}
+    """)
+    with pymupdf.open(tmp_path / "deck.pdf") as pdf:
+        page = pdf[0]
+        left, right = (page.search_for(t)[0].x0 for t in ("on the left", "on the right"))
+    assert left < 480 < right
 
 
 def test_directives_outside_slide_mode_are_rejected():

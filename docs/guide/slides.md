@@ -181,8 +181,11 @@ Fine print:
 
 ## Things to know
 
-- `_slide` and `_frame` only work in slide mode, and `_frame` only directly under a
-  slide's heading, not inside a sub-section.
+- `_slide` and `_frame` only work in slide mode. `_frame` works anywhere in a slide's
+  content: inside a sub-section, or in a partial [included](partials.md) in the slide.
+  It isn't scoped like `_textstyle`: what follows goes to the frame until the next
+  `_frame`, also after the sub-section it was written in ends. A sub-section's heading
+  can sit in one frame and its content in another.
 - You no longer need `_pagebreak` between slides. One inside a slide's content is
   ignored, but a leftover top-level `_pagebreak` adds a blank page. To change a slide's
   page template, use `_slide: {template: ...}`, not `_pagebreak: <template>`.
