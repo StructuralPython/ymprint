@@ -443,3 +443,14 @@ def test_a_program_the_document_starts_doesnt_read_the_requests(tmp_path):
     finally:
         daemon.stdin.close()
         daemon.wait(20)
+
+
+def test_a_rendered_deck_carries_its_slide_map(tmp_path):
+    src = write_doc(tmp_path, "deck.yml", "_doc:\n  page-size: [960, 540]\n  slides: true\nFirst:\n  - A\nSecond:\n  - _slide: two-column\n  - B\n  - _frame: right\n  - C\n")
+    note = write_doc(tmp_path)
+    _, events = converse(Ymprint(), {"id": 1, "cmd": "render", "source": str(src)}, {"id": 2, "cmd": "render", "source": str(note)})
+    assert "slides" in events[0]["features"]
+    deck, report = [e for e in events if e["event"] == "rendered"]
+    assert [p["layout"] for p in deck["slides"]["pages"]] == ["default", "two-column"]
+    assert [f["name"] for f in deck["slides"]["pages"][1]["frames"]] == ["title", "left", "right"]
+    assert "slides" not in report

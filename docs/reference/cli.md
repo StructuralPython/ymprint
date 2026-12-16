@@ -200,7 +200,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.26.2", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.26.2", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -223,11 +223,27 @@ A failed render is a `rendered` event with `"ok": false`. Its `error.kind` is `a
 YAML syntax error also gives `file`, `line` and `column`. An error in a block gives `block`
 (its key) and `occurrence`: the how-manyth block with that key it is in its document, 1 for
 the first, so an editor can mark it. An error in a partial adds `include_chain`, the files
-from the document to the partial. A
+from the document to the partial.
+
+A rendered [slide deck](#slides) also gives `slides`: the layouts it can use and where each
+slide landed, so an editor can show a deck's frames:
+
+```json
+{"layouts": {"two-column": {"frames": [{"name": "left", "box": [0, 0.25, 0.48, 0.75], "fraction": [0, 0.25, 0.48, 0.75], "valign": "top", "overflow": "shrink"}, "..."]}, "...": {}},
+ "pages": [{"slide": 2, "page": 2, "title": "Two sides", "layout": "two-column", "template": "content", "size": [960, 540],
+            "frames": [{"name": "left", "box": [60, 155, 403.2, 345], "scale": 1.0, "filled": true}, "..."]}]}
+```
+
+A layout frame's `box` is as written (fractions of the content box, or points above 1), and
+`fraction` is the same box as fractions of the first template's content box. A slide's frame
+`box` is `[left, top, width, height]` in points from the page's top-left corner; `scale` is
+below 1 when its content was shrunk to fit, and `filled` is false for a frame with nothing in it.
+
+A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
 `block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
-`any_folder` since 0.25.2), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`any_folder` since 0.25.2; `slides` since 0.27.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 
