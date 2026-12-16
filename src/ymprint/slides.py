@@ -24,6 +24,10 @@ FIRST_TEMPLATE_KEY = "first_page_template"
 
 SLIDE_DIRECTIVE_PATTERN = re.compile(r"^_(slide|frame)(?:_|$)")
 
+# context key: the slide being built, which `_frame` lines anywhere in its content
+# switch the frame of (see `route_directive`).
+SLIDE_ROUTER_KEY = "slide_router"
+
 SLIDE_SETTINGS = ("layout", "template")
 
 
@@ -54,9 +58,92 @@ def _misplaced_directive_message(kind: str, context: dict) -> str:
         )
     if kind == "slide":
         return "`_slide` must be the first item of a slide's content."
-    return (
-        "`_frame` must be used directly in a slide's content, not inside a "
-        "sub-section or block."
+    return "`_frame` only works in a slide's content, under its heading."
+
+
+class FrameSwitch(Flowable):
+    """
+    Where a `_frame` line was in a slide's content. Nothing to draw: the slide's
+    flowables are cut into frames here (see `_cut`).
+    """
+
+    def __init__(self, name: str):
+        super().__init__()
+        self.name = name
+
+    def wrap(self, availWidth, availHeight):
+        return 0, 0
+
+    def draw(self):
+        pass
+
+
+class _SlideRouter:
+    """
+    The frames of the slide being built. A `_frame` line, at any depth of the
+    slide's content, makes what follows size itself to that frame.
+    """
+
+    def __init__(self, title, layout_name: str, boxes: dict, context: dict):
+        self.title = title
+        self.layout_name = layout_name
+        self.boxes = boxes
+        self.context = context
+
+    def switch(self, name) -> FrameSwitch:
+        if name not in self.boxes:
+            raise YMPrintSyntaxException(
+                f"Frame {name!r} not found in layout {self.layout_name!r} on slide "
+                f"{self.title!r}. Available frames: {list(self.boxes)}"
+            )
+        x, y, width, height = self.boxes[name]
+        self.context["frames"]["current"] = {"anchor": [x, y], "width": width, "height": height}
+        return FrameSwitch(name)
+
+
+def route_directive(kind: str, value, context: dict) -> FrameSwitch:
+    """
+    Handles a `_slide`/`_frame` line met while building content: a `_frame` inside a
+    slide switches its frame there, however deeply it is nested (in a sub-section,
+    or a partial included in the slide). `_frame` is not scoped like `_textstyle`:
+    what follows goes to the frame until the next `_frame`, also after the
+    sub-section it was written in ends.
+    """
+    router = context.get(SLIDE_ROUTER_KEY)
+    if router is None:
+        raise YMPrintSyntaxException(_misplaced_directive_message(kind, context))
+    if kind == "slide":
+        raise YMPrintSyntaxException(f"`_slide` must be the first item of slide {router.title!r}.")
+    return router.switch(value)
+
+
+def _cut(flowables: list, first: str) -> dict[str, list]:
+    """
+    Returns the slide's flowables by frame, cut at its `_frame` lines: what comes
+    before any goes to 'first'. A heading kept with what follows (KeepTogether) can
+    be cut too, so a heading may sit in one frame and its content in another.
+    """
+    shares: dict[str, list] = {}
+    current = first
+
+    def walk(items):
+        nonlocal current
+        for flowable in items:
+            if isinstance(flowable, FrameSwitch):
+                current = flowable.name
+            elif isinstance(flowable, KeepTogether) and _has_switch(flowable._content):
+                walk(flowable._content)
+            else:
+                shares.setdefault(current, []).append(flowable)
+
+    walk(flowables)
+    return shares
+
+
+def _has_switch(items) -> bool:
+    return any(
+        isinstance(f, FrameSwitch) or (isinstance(f, KeepTogether) and _has_switch(f._content))
+        for f in items
     )
 
 
@@ -291,26 +378,6 @@ def build_slide(title, value, context: dict, current_style: str, first: bool = F
     content_frames = [name for name in frame_names if name != "title"] or frame_names
     title_frame = "title" if "title" in layout else content_frames[0]
 
-    # Route the content into frames, switching on each `_frame` directive.
-    shares = {name: [] for name in frame_names}
-    current_frame = content_frames[0]
-    for k, v in items[start:]:
-        directive = _extract_slide_directive(k, v)
-        if directive is None:
-            shares[current_frame].append((k, v))
-            continue
-        kind, frame_name = directive
-        if kind == "slide":
-            raise YMPrintSyntaxException(
-                f"`_slide` must be the first item of slide {title!r}."
-            )
-        if frame_name not in layout:
-            raise YMPrintSyntaxException(
-                f"Frame {frame_name!r} not found in layout {layout_name!r} on slide "
-                f"{title!r}. Available frames: {frame_names}"
-            )
-        current_frame = frame_name
-
     # A slide's template applies to that slide only; otherwise the deck's first
     # (starting) template is used.
     starting_template = doctemplate.template_names[0]
@@ -325,23 +392,33 @@ def build_slide(title, value, context: dict, current_style: str, first: bool = F
     box_width = context["frames"][template_name]["width"]
     box_height = context["frames"][template_name]["height"]
 
-    frames = []
+    boxes = {name: layout[name].resolve(box_width, box_height) for name in frame_names}
+
     outline_title = str(title)
+    title_flowables = []
+    if check_for_paragraph(title, context):
+        title_flowables = convert_paragraph(
+            title, _frame_context(context, *boxes[title_frame]), "h1", slide_style
+        )
+        if title_flowables:
+            # The rendered title: variables filled in, markup removed.
+            outline_title = title_flowables[0].getPlainText()
+
+    # The content is built once, in order, starting in the first content frame. A
+    # `_frame` line anywhere in it switches the frame that what follows sizes itself
+    # to, and leaves a marker the built flowables are cut at.
+    content_context = _frame_context(context, *boxes[content_frames[0]])
+    content_context[SLIDE_ROUTER_KEY] = _SlideRouter(title, layout_name, boxes, content_context)
+    content = items[start:]
+    built = build_content(_rebuild(content, is_mapping), content_context, 2, slide_style) if content else []
+    shares = _cut(built, content_frames[0])
+
+    frames = []
     for name in frame_names:
         frame_config = layout[name]
-        x, y, width, height = frame_config.resolve(box_width, box_height)
-        frame_context = _frame_context(context, x, y, width, height)
-        flowables = []
-        if name == title_frame and check_for_paragraph(title, context):
-            title_paragraphs = convert_paragraph(title, frame_context, "h1", slide_style)
-            if title_paragraphs:
-                # The rendered title: variables filled in, markup removed.
-                outline_title = title_paragraphs[0].getPlainText()
-            flowables.extend(title_paragraphs)
-        if shares[name]:
-            flowables.extend(
-                build_content(_rebuild(shares[name], is_mapping), frame_context, 2, slide_style)
-            )
+        x, y, width, height = boxes[name]
+        flowables = list(title_flowables) if name == title_frame else []
+        flowables.extend(shares.get(name, []))
         frames.append(
             SlideFrame(
                 name=name, x=x, y=y, width=width, height=height,

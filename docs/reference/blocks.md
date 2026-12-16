@@ -833,7 +833,8 @@ See [Switching text styles](#style-switching) for the full behaviour.
 
 Only in [slide mode](#slides) (`_doc: slides: true`). `_slide` must be the first item of a
 slide and takes a layout name or a mapping of `layout` and `template`. `_frame` sends the
-content that follows into the named frame of the slide's layout.
+content that follows into the named frame of the slide's layout, until the next `_frame`.
+It can be written anywhere in the slide's content, also inside a sub-section.
 
 <!-- snippet: before=slides-front.yml -->
 ```yaml
