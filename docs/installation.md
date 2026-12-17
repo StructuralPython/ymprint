@@ -90,7 +90,17 @@ them needs openpyxl, installed with the `xlsx` extra:
 pip install "ymprint[xlsx]"
 ```
 
-Extras combine: `pip install "ymprint[hc,xlsx]"`.
+## Drawing geometry (optional)
+
+An `_img` of a drawing can put its geometry in the document's variables as shapely objects
+(its [`namespace`](reference/blocks.md#img-namespace)). That needs shapely, installed with the
+`drawings` extra:
+
+```bash
+pip install "ymprint[drawings]"
+```
+
+Extras combine: `pip install "ymprint[hc,xlsx,drawings]"`.
 
 ## Live preview (optional)
 

@@ -13,7 +13,9 @@ HELP_TEXTS: dict[str, dict] = {
     "_img": {
         "kind": "block",
         "summary": "An image (PNG, JPEG, SVG, ...) with an optional caption.",
-        "example": "_img:\n  source: images/beam.png\n  caption: \"Figure 1: Beam B1\"\n  width_ratio: 0.6",
+        "example": "_img:\n  source: images/beam.png\n  caption: \"Figure 1: Beam B1\"\n  width_ratio: 0.6\n\n"
+                   "# A drawing's geometry as shapely objects, for the blocks after it:\n"
+                   "_img:\n  source: _drawings/plate.svg\n  namespace: plate",
     },
     "_matplotfig": {
         "kind": "block",
