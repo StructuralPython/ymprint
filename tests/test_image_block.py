@@ -94,3 +94,63 @@ def test_matplotfig_caption_renders_variables(ctx):
     ctx["vars"]["caption"] = "Moment diagram"
     flowables = convert_blocks("_matplotfig", {"fig": fig, "caption": "{{ caption }}"}, ctx)
     assert _rows(flowables)[1][0].text == "Moment diagram"
+
+
+# --- SVG images and drawings -----------------------------------------------------------
+
+MM = 72 / 25.4
+
+
+def _svg(tmp_path, name, width_mm, height_mm, scale=None, text=False):
+    attrs = f' data-ymdraw="1" data-ymdraw-scale="{scale}" data-ymdraw-unit="m"' if scale else ""
+    body = '<line x1="0" y1="0" x2="100" y2="50" stroke="black"/>'
+    if text:
+        body += '<text x="10" y="20" font-family="Liberation Sans, sans-serif" font-size="12">4.20 m</text>'
+    path = tmp_path / name
+    path.write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width_mm}mm" height="{height_mm}mm" '
+        f'viewBox="0 0 100 50"{attrs}>{body}</svg>', encoding="utf-8")
+    return path
+
+
+def test_a_drawing_with_a_scale_prints_at_its_true_size(ctx, tmp_path):
+    path = _svg(tmp_path, "plan.svg", 100, 50, scale="1:50")
+    for ratio in (0.2, 1.0):
+        table = convert_blocks("_img", {"source": str(path), "width_ratio": ratio}, ctx)[0]
+        drawing = table._cellvalues[0][0]
+        assert drawing.width == pytest.approx(100 * MM, abs=0.01)
+        assert drawing.height == pytest.approx(50 * MM, abs=0.01)
+
+
+def test_an_svg_without_a_scale_is_sized_like_an_image(ctx, tmp_path):
+    path = _svg(tmp_path, "sketch.svg", 100, 50)
+    small = convert_blocks("_img", {"source": str(path), "width_ratio": 0.5}, ctx)
+    whole = convert_blocks("_img", {"source": str(path), "width_ratio": 1.0}, ctx)
+    assert _table_width(small) == pytest.approx(50 * MM, abs=0.01)
+    assert _table_width(whole) == pytest.approx(100 * MM, abs=0.01)
+    huge = _svg(tmp_path, "huge.svg", 2000, 1000)
+    assert _table_width(convert_blocks("_img", {"source": str(huge)}, ctx)) <= ctx_width(ctx) + 0.01
+
+
+def ctx_width(ctx):
+    from ymprint.blocks import content_box
+    return content_box(ctx)["width"]
+
+
+def test_a_drawing_too_big_for_the_page_at_its_scale_is_an_error(ctx, tmp_path):
+    path = _svg(tmp_path, "site.svg", 2000, 1000, scale="1:20")
+    with pytest.raises(Exception, match="prints at its true size"):
+        convert_blocks("_img", {"source": str(path)}, ctx)
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_an_svg_has_its_caption_and_its_text_font(ctx, tmp_path):
+    from svglib import fonts as svg_fonts
+
+    path = _svg(tmp_path, "dims.svg", 100, 50, scale="1:50", text=True)
+    rows = _rows(convert_blocks("_img", {"source": str(path), "caption": "Figure 1"}, ctx))
+    assert len(rows) == 2
+    # svglib now draws "Liberation Sans" in the font ymprint registered under that name.
+    # (Where it isn't installed, that is the fallback font, with ymprint's usual warning.)
+    name, _ = svg_fonts.get_global_font_map().find_font("Liberation Sans")
+    assert name == "Liberation Sans"

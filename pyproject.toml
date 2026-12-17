@@ -17,6 +17,7 @@ dependencies = [
     "reportlab>=4.5.1",
     "ruamel-yaml>=0.19.1",
     "safer>=6.1.0",
+    "svglib>=2.6.0",
     "typer>=0.26.7",
     "wenmode>=0.8.0",
 ]

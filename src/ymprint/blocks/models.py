@@ -198,7 +198,7 @@ class PythonParams(CodeParams):
 
 
 class ImageParams(BlockModel):
-    """An image (PNG, JPEG, ...) with an optional caption."""
+    """An image (PNG, JPEG, SVG, ...) with an optional caption."""
     source: str = Field(
         validation_alias=AliasChoices("source", "src"),
         description="Path to the image, relative to the .yml file, or absolute.",
@@ -207,7 +207,8 @@ class ImageParams(BlockModel):
     width_ratio: Ratio = Field(
         1.0,
         validation_alias=AliasChoices("width_ratio", "scale_ratio"),
-        description="Fraction of the content width; shrunk to fit.",
+        description="Fraction of the content width; shrunk to fit. "
+                    "A drawing with a scale prints at its true size instead.",
     )
     link: Optional[str] = Field(None, description="A URL or file path that opens when the image is clicked.")
 
