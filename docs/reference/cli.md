@@ -200,7 +200,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.28.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.29.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -225,6 +225,15 @@ YAML syntax error also gives `file`, `line` and `column`. An error in a block gi
 the first, so an editor can mark it. An error in a partial adds `include_chain`, the files
 from the document to the partial.
 
+Every `rendered` event (a failed one too, once the page setup was read) gives `page`: the
+page size, the first page template's margins and the content box a block may fill on any
+page, in points. YmStudio's drawing editor shows the page and keeps a drawing within the
+content box:
+
+```json
+{"size": [595.28, 841.89], "margins": {"top": 72.0, "right": 72.0, "bottom": 72.0, "left": 72.0}, "content": {"width": 451.28, "height": 697.89}}
+```
+
 A rendered [slide deck](#slides) also gives `slides`: the layouts it can use and where each
 slide landed, so an editor can show a deck's frames:
 
@@ -243,7 +252,7 @@ A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
 `block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
-`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 
