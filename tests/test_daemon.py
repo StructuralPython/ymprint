@@ -454,3 +454,19 @@ def test_a_rendered_deck_carries_its_slide_map(tmp_path):
     assert [p["layout"] for p in deck["slides"]["pages"]] == ["default", "two-column"]
     assert [f["name"] for f in deck["slides"]["pages"][1]["frames"]] == ["title", "left", "right"]
     assert "slides" not in report
+
+
+def test_reports_the_page_for_the_drawing_editor(tmp_path):
+    """The page, the first template's margins and the content box, in points: also when the render fails."""
+    good = write_doc(tmp_path)
+    bad = write_doc(tmp_path, name="bad.yml", text="Title:\n  - _p: {}\n")
+    _, events = converse(Ymprint(), {"cmd": "render", "source": str(good)}, {"cmd": "render", "source": str(bad)})
+    done = [e for e in events if e["event"] == "rendered"]
+    assert [d["ok"] for d in done] == [True, False]
+    for d in done:
+        page = d["page"]
+        # The default: A4, 72 pt margins.
+        assert page["size"] == [595.2755905511812, 841.8897637795277]
+        assert page["margins"] == {"top": 72.0, "right": 72.0, "bottom": 72.0, "left": 72.0}
+        assert page["content"]["width"] == page["size"][0] - 144
+        assert page["content"]["height"] == page["size"][1] - 144

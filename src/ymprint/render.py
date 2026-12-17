@@ -74,6 +74,11 @@ class RenderEvent:
     # slide, its page and where its frames landed (see slides.slide_map). None
     # for a document that isn't a slide deck.
     slides: Optional[dict] = None
+    # Set by the render, once its page setup is known (so also when it fails
+    # later): the page, the first template's margins and the content box blocks
+    # size against (the smallest across templates), in points. The drawing
+    # editor shows it, and keeps a drawing within the content box.
+    page: Optional[dict] = None
 
     @property
     def pdf(self) -> pathlib.Path:
@@ -213,6 +218,7 @@ def _run_render(
     project_root = document_vars[YM_VAR].project_root
     textstyles, tablestyles, doc_data = load_report_config(source_data, list(event.config_paths))
     doctemplate = DocConfig.model_validate(doc_data['_doc'])
+    event.page = page_box(doctemplate)
     context = build_context(
         source_data,
         textstyles,
@@ -237,6 +243,22 @@ def _run_render(
         event.inputs |= catalog.inputs()
 
     run_hooks("after_render", hooks.after_render, event)
+
+
+def page_box(doctemplate: DocConfig) -> dict:
+    """
+    The page as the drawing editor needs it, in points: {"size": [w, h],
+    "margins": {"top", "right", "bottom", "left"} (the first template's), and
+    "content": {"width", "height"}}, the box a block may fill on any page (what
+    an image is checked against).
+    """
+    first = doctemplate.templates[doctemplate.template_names[0]].margins
+    width, height = doctemplate.page_dims
+    return {
+        "size": [float(width), float(height)],
+        "margins": {"top": first.top, "right": first.right, "bottom": first.bottom, "left": first.left},
+        "content": {"width": doctemplate.min_available_width(), "height": doctemplate.min_available_height()},
+    }
 
 
 def _build_pdf(
