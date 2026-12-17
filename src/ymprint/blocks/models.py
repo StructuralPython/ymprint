@@ -211,6 +211,12 @@ class ImageParams(BlockModel):
                     "A drawing with a scale prints at its true size instead.",
     )
     link: Optional[str] = Field(None, description="A URL or file path that opens when the image is clicked.")
+    namespace: Optional[str] = Field(
+        None,
+        description="For a drawing from the drawing editor: put its geometry under this name, "
+                    "as a shapely GeometryCollection (lines, shapes; not text or dimensions). "
+                    "Lengths in the drawing's unit, y up. Needs shapely (ymprint[drawings]).",
+    )
 
 
 class FigureParams(BlockModel):

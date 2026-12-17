@@ -118,6 +118,35 @@ _img:
 | `caption` | | — | Optional caption text shown below the image. Omit it for an image with no caption. |
 | `width_ratio` | | `1` | Scale factor relative to the available content width. The image is automatically shrunk to fit the frame if it would overflow. (`scale_ratio` is accepted as a deprecated alias.) |
 | `link` | | — | Makes the image clickable. A URL (`https:`, `mailto:`, `file:`, …) is used as it is; anything else is a file path, relative to the `.yml` file or absolute. The file doesn't have to exist when you render. |
+| `namespace` | | — | For a drawing from YmStudio's drawing editor: puts its geometry under this name as a shapely `GeometryCollection`, for the blocks after it. See [Drawing geometry](#img-namespace). Needs `ymprint[drawings]`. |
+
+(img-namespace)=
+### Drawing geometry
+
+A drawing saved by YmStudio's drawing editor carries its geometry. Give its `_img` a
+`namespace` and the blocks after it can use that geometry as [shapely](https://shapely.readthedocs.io)
+objects:
+
+```yaml
+- _img:
+    source: _drawings/base-plate.svg
+    namespace: plate
+- _py: |
+    from shapely.ops import unary_union
+    outline = unary_union([g for g in plate.geoms if g.geom_type == "Polygon"])
+    area = outline.area
+```
+
+- It is a `GeometryCollection` of what was drawn: lines and freehand become `LineString`s,
+  boxes, diamonds, ellipses and closed lines become `Polygon`s. Text, arrows, dimensions,
+  leaders and callouts are left out.
+- Lengths are the drawing's world lengths in its unit (a feet-and-inches drawing is in
+  inches), x across and y up, with the origin at the lower left of the geometry.
+- Curves are discretized: circles and ellipses as `Point.buffer(1, quad_segs=16)` scaled
+  and turned with `shapely.affinity`; rounded corners and curved lines as arcs sampled with
+  `numpy.linspace`, 16 segments a quarter turn.
+- A drawing saved before this feature has no geometry: open it in the drawing editor and
+  save it again.
 
 (img-link)=
 ### Linking an image to a video or web page

@@ -110,6 +110,8 @@ def convert_image_block(block_key: str, block_value: ImageParams, context: dict)
         caption = str(caption)
     available_width = content_box(context)['width']
     available_height = content_box(context)['height']
+    if block_value.namespace:
+        context['vars'][block_value.namespace] = _drawing_geometry(key, image_path)
     if image_path.suffix.lower() == ".svg":
         flowable, scaled_width = svg_flowable(
             key, image_path, available_width, available_height, scale_ratio, block_value, context)
@@ -153,6 +155,22 @@ def convert_image_block(block_key: str, block_value: ImageParams, context: dict)
 
 
 convert_image_block.ym_schema = ImageParams
+
+
+def _drawing_geometry(key: str, image_path: pathlib.Path):
+    """A drawing's geometry for its namespace, or an error that says what to do."""
+    from ..drawing_geometry import NoGeometry, drawing_geometry
+
+    if image_path.suffix.lower() != ".svg":
+        raise BlockError(key, f"'namespace' needs a drawing from the drawing editor (an .svg); {image_path.name} isn't one.")
+    try:
+        import shapely  # noqa: F401
+    except ImportError as exc:
+        raise BlockError(key, "'namespace' builds shapely geometry: install shapely (pip install \"ymprint[drawings]\").") from exc
+    try:
+        return drawing_geometry(image_path)
+    except NoGeometry as exc:
+        raise BlockError(key, f"No geometry for 'namespace' in {image_path.name}: {exc}.") from exc
 
 
 def svg_flowable(key, image_path, available_width, available_height, scale_ratio, block_value, context):
