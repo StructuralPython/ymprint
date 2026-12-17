@@ -12,6 +12,21 @@ from .models import ImageParams
 _URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 
 
+def _linked(flowable, link: str, kind: str):
+    """Wraps 'flowable' (an SVG drawing) so that clicking it opens 'link'."""
+    draw = flowable.drawOn
+
+    def drawOn(canv, x, y, _sW=0):
+        draw(canv, x, y, _sW)
+        rect = (x, y, x + flowable.width, y + flowable.height)
+        if kind == "URI":
+            canv.linkURL(link, rect, relative=0)
+        else:
+            _link_launch(canv, link, rect)
+    flowable.drawOn = drawOn
+    return flowable
+
+
 class LinkedImage(Image):
     """
     An image that is also a link. 'kind' is "URI" (open the URL 'link') or
@@ -74,7 +89,7 @@ def resolve_link(link: str, base_dir: pathlib.Path) -> tuple[str, str]:
 
 
 def convert_image_block(block_key: str, block_value: ImageParams, context: dict) -> list[Table]:
-    """An image (PNG, JPEG, ...) with an optional caption."""
+    """An image (PNG, JPEG, SVG, ...) with an optional caption."""
     key = block_key
     # `scale_ratio` (for width_ratio) and `src` (for source) are deprecated aliases,
     # accepted by the model so existing documents keep working.
@@ -93,10 +108,19 @@ def convert_image_block(block_key: str, block_value: ImageParams, context: dict)
     caption = block_value.caption
     if caption:
         caption = str(caption)
-    img_width, img_height = get_photo_size(image_path)
-    aspect = img_height / img_width
     available_width = content_box(context)['width']
     available_height = content_box(context)['height']
+    if block_value.namespace:
+        context['vars'][block_value.namespace] = _drawing_geometry(key, image_path)
+    if image_path.suffix.lower() == ".svg":
+        flowable, scaled_width = svg_flowable(
+            key, image_path, available_width, available_height, scale_ratio, block_value, context)
+        table_data = [[flowable]]
+        if caption:
+            table_data.append([Paragraph(caption, style=caption_textstyle)])
+        return [Table(table_data, colWidths=[scaled_width])]
+    img_width, img_height = get_photo_size(image_path)
+    aspect = img_height / img_width
 
     if img_width > available_width * scale_ratio:
         scaled_width = available_width * scale_ratio
@@ -131,6 +155,94 @@ def convert_image_block(block_key: str, block_value: ImageParams, context: dict)
 
 
 convert_image_block.ym_schema = ImageParams
+
+
+def _drawing_geometry(key: str, image_path: pathlib.Path):
+    """A drawing's geometry for its namespace, or an error that says what to do."""
+    from ..drawing_geometry import NoGeometry, drawing_geometry
+
+    if image_path.suffix.lower() != ".svg":
+        raise BlockError(key, f"'namespace' needs a drawing from the drawing editor (an .svg); {image_path.name} isn't one.")
+    try:
+        import shapely  # noqa: F401
+    except ImportError as exc:
+        raise BlockError(key, "'namespace' builds shapely geometry: install shapely (pip install \"ymprint[drawings]\").") from exc
+    try:
+        return drawing_geometry(image_path)
+    except NoGeometry as exc:
+        raise BlockError(key, f"No geometry for 'namespace' in {image_path.name}: {exc}.") from exc
+
+
+def svg_flowable(key, image_path, available_width, available_height, scale_ratio, block_value, context):
+    """
+    An SVG image as vector graphics, and its width. A drawing with a scale (made
+    in YmStudio's drawing editor: `data-ymdraw-scale` on the <svg>) prints at its
+    true size, so its dimensions measure right on paper: `width_ratio` doesn't
+    resize it, and one too big for the page is an error. Any other SVG is sized
+    like a raster image.
+    """
+    from reportlab.graphics.shapes import Drawing
+    from svglib.svglib import svg2rlg
+
+    text = image_path.read_text(encoding="utf-8", errors="replace")
+    scale = re.search(r'<svg\b[^>]*\bdata-ymdraw-scale="([^"]+)"', text)
+    _svg_fonts(text, context)
+    drawing = svg2rlg(str(image_path))
+    if drawing is None or not drawing.width or not drawing.height:
+        raise BlockError(key, f"Block {key!r}: the SVG file {str(image_path)!r} could not be read.")
+    width, height = drawing.width, drawing.height
+    if scale:
+        if width > available_width + 0.5 or height > available_height + 0.5:
+            raise BlockError(
+                key,
+                f"Block {key!r}: the drawing {image_path.name!r} is drawn at {scale.group(1)} and is "
+                f"{width / 72 * 25.4:.0f} × {height / 72 * 25.4:.0f} mm on paper, larger than the "
+                f"page's {available_width / 72 * 25.4:.0f} × {available_height / 72 * 25.4:.0f} mm. "
+                "A drawing with a scale prints at its true size: choose a smaller scale for it in the "
+                "drawing editor, or make the page larger.",
+            )
+        factor = 1.0
+    else:
+        factor = scale_ratio
+        if width * factor > available_width * scale_ratio:
+            factor = available_width * scale_ratio / width
+        if height * factor > available_height * scale_ratio:
+            factor = available_height * scale_ratio / height
+    if factor != 1.0:
+        drawing.scale(factor, factor)
+        drawing.width, drawing.height = width * factor, height * factor
+    link = block_value.link
+    if link is not None:
+        if not (isinstance(link, str) and link.strip()):
+            raise BlockError(
+                key,
+                f"Block {key!r} has 'link: {link!r}'. Give a URL or a file path, "
+                "e.g. 'link: https://example.com' or 'link: videos/demo.mp4'.",
+            )
+        kind, target = resolve_link(link.strip(), context['base_dir'])
+        drawing = _linked(drawing, target, kind)
+    return drawing, drawing.width
+
+
+_FONT_FAMILY = re.compile(r'font-family="([^"]+)"')
+
+
+def _svg_fonts(text: str, context: dict) -> None:
+    """
+    svglib draws text in fonts it knows by name: tell it, for each font family
+    the SVG names first (e.g. "Liberation Sans"), the font ymprint registered for
+    it, found the way a document's own fonts are found (falling back with a warning).
+    """
+    from svglib import fonts as svg_fonts
+    from ..fonts import ensure_font
+
+    font_map = svg_fonts.get_global_font_map()
+    for families in set(_FONT_FAMILY.findall(text)):
+        name = families.split(",")[0].strip().strip("'\"")
+        if not name or name.lower() in ("sans-serif", "serif", "monospace"):
+            continue
+        ensure_font(name, context, where="an SVG image's text")  # registered under 'name'
+        svg_fonts.register_font(name, rlgFontName=name)
 
 
 def get_photo_size(file_path: str | pathlib.Path) -> tuple[float, float]:

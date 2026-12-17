@@ -27,8 +27,9 @@ Events::
     {"event": "rendering", "id": 1, "source": "...", "trigger": null}
     {"event": "rendered", "id": 1, "ok": true, "source": "...", "pdf": "...",
      "destination": "...", "trigger": null, "ms": 31, "locked": false,
-     "inputs": [...], "warnings": [...], "slides": {...}}  # "slides": a deck's layouts and
+     "inputs": [...], "warnings": [...], "slides": {...},  # "slides": a deck's layouts and
                                                              # where each slide's frames landed
+     "page": {"size": [w, h], "margins": {...}, "content": {"width", "height"}}}  # points
     {"event": "rendered", "ok": false, ..., "error": {"kind": "authoring",
      "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
     {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...]}
@@ -77,7 +78,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -134,6 +135,10 @@ def result_message(result: LiveResult, request_id: Any = None) -> dict:
     slides = result.event.slides if result.event is not None else None
     if slides is not None:
         message["slides"] = slides
+    # The page (also when the render failed after reading the page setup).
+    page = result.event.page if result.event is not None else None
+    if page is not None:
+        message["page"] = page
     if request_id is not None:
         message["id"] = request_id
     if result.error is not None:

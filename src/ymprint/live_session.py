@@ -225,6 +225,8 @@ class LiveSession:
             failed_event = getattr(exc, "render_event", None)
             if failed_event is not None:
                 self._watch_inputs(failed_event, failed=True)
+                # Kept: what the render learnt before it failed (e.g. the page).
+                event = failed_event
         finally:
             # Ignore changes the hooks made to watched files so they do not
             # retrigger a render in an endless loop.
