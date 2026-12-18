@@ -210,23 +210,70 @@ def convert_ol(value: list | dict, context: dict, level: int = 0, current_style:
 
 def frame_rows(value):
     """
-    A pandas or polars DataFrame as rows (a list of mappings, column names as
-    text), so either can be a table; anything else is returned as it is. A
-    pandas index that carries information (named, or not the default 0, 1,
-    2...) becomes the first column. Neither library is needed otherwise.
+    A DataFrame as rows (a list of mappings, column names as text), so any can
+    be a table; anything else is returned as it is. No DataFrame library is
+    needed otherwise. Read, in order:
+
+    - narwhals frames: their native frame;
+    - lazy frames (polars LazyFrame, Dask): collected (computed) first;
+    - polars: to_dicts();
+    - pandas and frames like it (Modin...): to_dict("records"). An index that
+      carries information (named, or not the default 0, 1, 2...) becomes the
+      first column;
+    - pyarrow Tables and RecordBatches: to_pylist();
+    - cuDF and others with to_pandas() but none of the above: as pandas;
+    - query results with columns and fetchall() (DuckDB relations);
+    - anything with the Arrow PyCapsule stream (__arrow_c_stream__) or the
+      DataFrame interchange protocol (__dataframe__): through pyarrow (or pandas,
+      for the interchange protocol), if installed.
     """
-    if not hasattr(value, "columns"):
+    if value is None or isinstance(value, (str, bytes, list, tuple, Mapping)):
         return value
-    if callable(getattr(value, "to_dicts", None)):  # polars
+    module = type(value).__module__.split(".")[0]
+    if module == "narwhals" and callable(getattr(value, "to_native", None)):
+        return frame_rows(value.to_native())
+    if module == "polars" and type(value).__name__ == "LazyFrame":
+        return frame_rows(value.collect())
+    if module.startswith("dask") and callable(getattr(value, "compute", None)):
+        return frame_rows(value.compute())
+    if hasattr(value, "columns") and callable(getattr(value, "to_dicts", None)):  # polars
         return [{str(k): v for k, v in row.items()} for row in value.to_dicts()]
-    if callable(getattr(value, "to_dict", None)) and hasattr(value, "index"):  # pandas
+    if hasattr(value, "columns") and callable(getattr(value, "to_dict", None)) and hasattr(value, "index"):  # pandas
         index = value.index
         plain = type(index).__name__ == "RangeIndex" and getattr(index, "name", None) is None \
             and getattr(index, "start", 0) == 0 and getattr(index, "step", 1) == 1
         if not plain:
             value = value.reset_index()
         return [{str(k): v for k, v in row.items()} for row in value.to_dict(orient="records")]
+    if callable(getattr(value, "to_pylist", None)) and hasattr(value, "column_names"):  # pyarrow
+        return [{str(k): v for k, v in row.items()} for row in value.to_pylist()]
+    if callable(getattr(value, "to_pandas", None)) and hasattr(value, "columns"):  # cuDF and the like
+        return frame_rows(value.to_pandas())
+    columns = getattr(value, "columns", None)
+    if callable(getattr(value, "fetchall", None)) and isinstance(columns, (list, tuple)):  # DuckDB relations
+        names = [str(c) for c in columns]
+        return [dict(zip(names, row)) for row in value.fetchall()]
+    if hasattr(value, "__arrow_c_stream__"):
+        try:
+            import pyarrow
+        except ImportError:
+            return value
+        return frame_rows(pyarrow.table(value))
+    if hasattr(value, "__dataframe__"):
+        try:
+            from pyarrow.interchange import from_dataframe
+        except ImportError:
+            try:
+                from pandas.api.interchange import from_dataframe
+            except ImportError:
+                return value
+        return frame_rows(from_dataframe(value))
     return value
+
+
+def looks_like_a_frame(value) -> bool:
+    """Whether 'value' offers a DataFrame protocol that frame_rows needs pyarrow or pandas to read."""
+    return hasattr(value, "__arrow_c_stream__") or hasattr(value, "__dataframe__")
 
 
 def is_table_data(value) -> bool:

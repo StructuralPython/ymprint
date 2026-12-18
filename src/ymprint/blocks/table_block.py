@@ -4,7 +4,7 @@ from reportlab.platypus import Paragraph, Table, TableStyle
 
 from . import blockstyles
 from ..config.helpers import convert_color
-from ..content_converters import format_cell, frame_rows, is_table_data, render_template, table_columns
+from ..content_converters import format_cell, frame_rows, is_table_data, looks_like_a_frame, render_template, table_columns
 from ..errors import BlockError
 from ..variables import VariableError, is_reference, resolve
 from .models import TableParams
@@ -60,6 +60,12 @@ def table_rows(block_key: str, data, context: dict) -> list:
         except VariableError as exc:
             raise BlockError(block_key, f"Block {block_key!r}: {exc}") from None
     data = frame_rows(data)
+    if looks_like_a_frame(data):
+        raise BlockError(
+            block_key,
+            f"Block {block_key!r}: 'data' is a {type(data).__name__}, a DataFrame ymprint reads through pyarrow: "
+            "install pyarrow (pip install pyarrow) where ymprint runs.",
+        )
     if not is_table_data(data):
         raise BlockError(
             block_key,

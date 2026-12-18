@@ -652,7 +652,7 @@ a value with no JSON form (and no registered serializer) is an error.
 (block-table)=
 ## `_table` — Tables from data
 
-Render tabular data (a list of mappings, or a pandas or polars DataFrame) with presentation options. For a plain table of
+Render tabular data (a list of mappings, or a DataFrame from any library) with presentation options. For a plain table of
 computed data, `- $rows` is enough; see [Tables from data](#tables-from-data).
 
 <!-- snippet: wrap vars=rows -->
@@ -675,7 +675,7 @@ computed data, `- $rows` is enough; see [Tables from data](#tables-from-data).
 
 | Parameter | Required | Meaning |
 | --- | --- | --- |
-| `data` | ✅ | The rows: a `$var`, a variable or data source name, or a literal list of mappings. A variable may hold a pandas or polars DataFrame: its columns are the table's, and a pandas index that carries information (named, or not 0, 1, 2…) comes first. |
+| `data` | ✅ | The rows: a `$var`, a variable or data source name, or a literal list of mappings. A variable may hold a DataFrame: its columns are the table's, and a pandas index that carries information (named, or not 0, 1, 2…) comes first. See [DataFrames](#table-dataframes). |
 | `columns` | | The columns to show, in order. Default: every key, in order of first appearance. |
 | `headers` | | Header text per column. Default: the column name. |
 | `format` | | A Python format string per column, e.g. `"{:.2f}"`. Default: `str(value)`. |
@@ -685,6 +685,26 @@ computed data, `- $rows` is enough; see [Tables from data](#tables-from-data).
 
 Cells are values, not Jinja templates. Format strings work on anything that supports
 Python's format specs, including units-aware quantities.
+
+(table-dataframes)=
+### DataFrames
+
+`data` (or a `$var` used as content) can be a DataFrame from any of these, with none of
+them needed otherwise:
+
+| Library | Read as |
+| --- | --- |
+| pandas, Modin | rows from `to_dict("records")`; an index that carries information becomes the first column |
+| polars | `DataFrame` rows; a `LazyFrame` is collected first |
+| pyarrow | a `Table` or `RecordBatch` |
+| narwhals | the frame it wraps |
+| Dask | computed first |
+| cuDF, and others with `to_pandas()` | as pandas |
+| DuckDB | a relation (`duckdb.sql(...)`): its columns and rows |
+| any other | through the Arrow PyCapsule stream (`__arrow_c_stream__`) or the DataFrame interchange protocol (`__dataframe__`), with pyarrow installed |
+
+A frame that offers only those protocols, where pyarrow isn't installed, is an error that
+says to install it.
 
 ---
 
