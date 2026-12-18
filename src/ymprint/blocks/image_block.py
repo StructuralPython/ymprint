@@ -88,6 +88,30 @@ def resolve_link(link: str, base_dir: pathlib.Path) -> tuple[str, str]:
     return "Launch", path.resolve().as_posix()
 
 
+def _image_path(key: str, source, context: dict, what: str) -> pathlib.Path:
+    """
+    The file 'source' names, relative to the document. An empty source, or one
+    naming a folder, is an authoring error: joined to the document's folder it
+    would name that folder, which can't be read as a picture (a PermissionError
+    on Windows, IsADirectoryError elsewhere).
+    """
+    example = "_graphics/beam.png" if what == "image" else "_drawings/plan-01.svg"
+    if source is None or not str(source).strip():
+        raise BlockError(
+            key,
+            f"Block {key!r} has no `source`: give the {what} file's path, relative to the "
+            f"document, e.g. `source: {example}`.",
+        )
+    image_path = pathlib.Path(context['base_dir']) / pathlib.Path(str(source).strip())
+    if image_path.is_dir():
+        raise BlockError(
+            key,
+            f"Block {key!r} has `source: {source}`, which is a folder, not {"an" if what == "image" else "a"} {what} file: "
+            f"{image_path}. Give the file's path, e.g. `source: {example}`.",
+        )
+    return image_path
+
+
 def convert_image_block(block_key: str, block_value: ImageParams, context: dict) -> list[Table]:
     """An image (PNG, JPEG, ...) with an optional caption. (An .svg drawing still works,
     as before _drawing; its namespace too.)"""
@@ -96,7 +120,7 @@ def convert_image_block(block_key: str, block_value: ImageParams, context: dict)
     # accepted by the model so existing documents keep working.
     scale_ratio = block_value.width_ratio
     source = block_value.source
-    image_path = pathlib.Path(context['base_dir']) / pathlib.Path(source)
+    image_path = _image_path(key, source, context, "image")
     if 'data' in context:
         # Recorded even when missing, so live mode re-renders once it exists.
         context['data'].record_file(image_path)
@@ -161,7 +185,7 @@ convert_image_block.ym_schema = ImageParams
 def convert_drawing_block(block_key: str, block_value: DrawingParams, context: dict) -> list[Table]:
     """A drawing from YmStudio's drawing editor (an .svg), printed to scale."""
     key = block_key
-    image_path = pathlib.Path(context['base_dir']) / pathlib.Path(block_value.source)
+    image_path = _image_path(key, block_value.source, context, "drawing")
     if 'data' in context:
         context['data'].record_file(image_path)
     if image_path.suffix.lower() != ".svg":

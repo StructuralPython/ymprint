@@ -63,6 +63,23 @@ def test_missing_source_raises_block_error(ctx):
         convert_blocks("_img", {"caption": "no image"}, ctx)
 
 
+@pytest.mark.parametrize("key", ["_img", "_drawing"])
+@pytest.mark.parametrize("source", ["", "   "])
+def test_an_empty_source_says_so(ctx, key, source):
+    # `/img` in YmStudio starts with `source: ""`. Joined to the document's
+    # folder it named that folder, which Windows refused: PermissionError.
+    from ymprint.errors import BlockError
+    with pytest.raises(BlockError, match=r"has no `source`: give the (image|drawing) file's path"):
+        convert_blocks(key, {"source": source}, ctx)
+
+
+@pytest.mark.parametrize("key", ["_img", "_drawing"])
+def test_a_folder_source_says_so(ctx, key):
+    from ymprint.errors import BlockError
+    with pytest.raises(BlockError, match=r"which is a folder, not an? (image|drawing) file"):
+        convert_blocks(key, {"source": "src"}, ctx)
+
+
 def test_relative_image_resolves_against_base_dir(tmp_path):
     styles, tbl, doc = load_report_config()
     # The document lives elsewhere (or nowhere): base_dir decides resolution.
