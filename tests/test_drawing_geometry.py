@@ -12,7 +12,7 @@ from ymprint import report_reader  # noqa: F401,E402  (registers blocks)
 from ymprint.blocks import convert_blocks  # noqa: E402
 from ymprint.config.config_loaders import load_report_config  # noqa: E402
 from ymprint.context_builder import build_context  # noqa: E402
-from ymprint.drawing_geometry import Drawing, NoGeometry, QUAD_SEGS, read_geometry, shapes_to_drawings, shapes_to_geometry  # noqa: E402
+from ymprint.drawing_geometry import LINESTRING_TYPES, POLYGON_TYPES, Drawing, NoGeometry, QUAD_SEGS, read_geometry, shapes_to_drawings, shapes_to_geometry  # noqa: E402
 from ymprint.errors import BlockError  # noqa: E402
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -129,6 +129,7 @@ def test_each_shape_is_a_drawing_with_its_style():
     assert (col.local_id, col.element_id) == (0, "c1")
     assert isinstance(col.geometry, Polygon) and col.geometry.area == pytest.approx(1)
     assert isinstance(wall.geometry, LineString)
+    assert wall.object_type == "linestring"
     assert (wall.fill_color, wall.line_type, wall.line_weight, wall.local_id) == (None, None, 0.7, 1)
     assert bolt.object_type == "ellipse" and bolt.line_color == (0.0, 0.0, 0.0)
 
@@ -146,3 +147,35 @@ def test_a_drawing_saved_before_styles_has_none():
         {"type": "polygon", "points": [[0, 0], [1, 0], [1, 1], [0, 1]], "corner_radius": 0}]})
     assert old.object_type == "rectangle" and old.geometry.area == pytest.approx(1)
     assert (old.text, old.line_color, old.fill_color, old.line_type, old.line_weight, old.line_opacity) == ("", None, None, None, None, None)
+
+
+def test_the_object_type_says_polygon_or_linestring():
+    pts = [[0, 0], [2, 0], [2, 1]]
+    line = {"type": "line", "closed": False, "curved": False}
+    drawn = shapes_to_drawings({"version": 1, "shapes": [
+        {**line, "points": pts, "kind": "line"},
+        {**line, "points": pts, "kind": "line", "closed": True},
+        {**line, "points": pts, "kind": "freedraw"},
+        {**line, "points": pts, "kind": "freedraw", "closed": True},
+        {**line, "points": pts[:2], "kind": "line", "closed": True},  # two points: no polygon
+        {**line, "points": pts, "kind": "line", "closed": True, "curved": True},
+        {**line, "points": pts, "closed": True},  # saved before ymdraw 0.3
+        {**line, "points": pts},
+    ]})
+    assert [d.object_type for d in drawn] == [
+        "linestring", "polygon", "freedraw", "polygon", "linestring", "polygon", "polygon", "linestring"]
+    for d in drawn:
+        expected = Polygon if d.object_type in POLYGON_TYPES else LineString
+        assert d.object_type in POLYGON_TYPES | LINESTRING_TYPES and isinstance(d.geometry, expected)
+
+
+def test_properties_typed_for_a_shape_come_with_it():
+    box = {"type": "polygon", "points": [[0, 0], [1, 0], [1, 1], [0, 1]], "corner_radius": 0, "kind": "rectangle", **STYLE}
+    b1, b2, plain = shapes_to_drawings({"version": 1, "shapes": [
+        {**box, "properties": {"mark": "B1", "load": "12 kN/m", "rolled": ""}},
+        {**box, "properties": {"mark": "B2"}},
+        {k: v for k, v in box.items() if k not in STYLE},  # saved before properties
+    ]})
+    assert b1.properties == {"mark": "B1", "load": "12 kN/m", "rolled": ""}
+    assert plain.properties == {}
+    assert b1 == b2 and len({b1, b2}) == 1  # drawn alike: properties aren't compared

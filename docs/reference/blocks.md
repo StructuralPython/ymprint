@@ -197,6 +197,8 @@ in `.geometry` and says how it's drawn, so a shape's colour, linetype or label c
     outline = unary_union([d.geometry for d in plate if d.geometry.geom_type == "Polygon"])
     area = outline.area
     bolts = [d for d in plate if d.object_type == "ellipse"]
+    edges = [d.geometry for d in plate if d.object_type == "linestring"]
+    b1 = next(d for d in plate if d.properties.get("mark") == "B1")
     red = [d for d in plate if d.line_color == (0.8784, 0.1922, 0.1922)]
 ```
 
@@ -204,8 +206,8 @@ in `.geometry` and says how it's drawn, so a shape's colour, linetype or label c
 
 | Attribute | Meaning |
 | --- | --- |
-| `object_type` | What was drawn: `"rectangle"`, `"diamond"`, `"ellipse"`, `"line"` or `"freedraw"`. |
-| `geometry` | The shapely geometry: lines and freehand are `LineString`s; boxes, diamonds, ellipses and closed lines are `Polygon`s. |
+| `object_type` | What was drawn. It says which geometry it has: `"rectangle"`, `"diamond"`, `"ellipse"` and `"polygon"` (a closed line or freehand loop) are `Polygon`s; `"linestring"` (a line segment or polyline) and `"freedraw"` (open freehand) are `LineString`s. |
+| `geometry` | The shapely geometry. |
 | `text` | The shape's label (text placed in it), or `""`. |
 | `line_color` | RGB, each component from 0 to 1. |
 | `fill_color` | RGB, each component from 0 to 1, or `None` for no fill. |
@@ -213,11 +215,14 @@ in `.geometry` and says how it's drawn, so a shape's colour, linetype or label c
 | `line_type` | The linetype's name (`"hidden"`, `"center"`, `"dot"`…), or `None` for a continuous line. |
 | `line_weight` | Lineweight in millimetres on paper. |
 | `line_opacity`, `fill_opacity` | From 0 to 1. |
+| `properties` | Named values typed for the shape in the drawing editor's **Properties**, one a line as `key: value`: `mark: B1` gives `{"mark": "B1"}`. Values are text, as typed; a line without a colon is a tag with the value `""`. `{}` if none. |
 | `local_id` | The shape's index in the list. |
 | `element_id` | The shape's id in the drawing. |
 
-- Two `Drawing`s are equal when their geometry and style match; `local_id` and `element_id`
-  aren't compared.
+- `ymprint.drawing_geometry.POLYGON_TYPES` and `LINESTRING_TYPES` hold the two sets of
+  `object_type`s.
+- Two `Drawing`s are equal when their geometry and style match; `properties`, `local_id` and
+  `element_id` aren't compared.
 - Text, arrows, dimensions, leaders and callouts are left out.
 - Lengths are the drawing's world lengths in its unit (a feet-and-inches drawing is in
   inches), x across and y up, with the origin at the lower left of the geometry.
