@@ -78,7 +78,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25

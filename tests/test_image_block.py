@@ -154,3 +154,51 @@ def test_an_svg_has_its_caption_and_its_text_font(ctx, tmp_path):
     # (Where it isn't installed, that is the fallback font, with ymprint's usual warning.)
     name, _ = svg_fonts.get_global_font_map().find_font("Liberation Sans")
     assert name == "Liberation Sans"
+
+
+# ---- _drawing: a drawing from the drawing editor (what _img did for an .svg) ----
+
+def test_the_drawing_block_prints_a_drawing_at_its_true_size(ctx, tmp_path):
+    path = _svg(tmp_path, "plan.svg", 100, 50, scale="1:50")
+    for ratio in (0.2, 1.0):
+        table = convert_blocks("_drawing", {"source": str(path), "width_ratio": ratio}, ctx)[0]
+        drawing = table._cellvalues[0][0]
+        assert drawing.width == pytest.approx(100 * MM, abs=0.01)
+        assert drawing.height == pytest.approx(50 * MM, abs=0.01)
+
+
+def test_the_drawing_block_sizes_an_unscaled_svg_and_has_its_caption(ctx, tmp_path):
+    path = _svg(tmp_path, "sketch.svg", 100, 50, text=True)
+    assert _table_width(convert_blocks("_drawing", {"source": str(path), "width_ratio": 0.5}, ctx)) == pytest.approx(50 * MM, abs=0.01)
+    rows = _rows(convert_blocks("_drawing", {"source": str(path), "caption": "Figure 1"}, ctx))
+    assert len(rows) == 2
+
+
+def test_the_drawing_block_takes_only_an_svg(ctx, tmp_path):
+    from ymprint.errors import BlockError
+    with pytest.raises(BlockError, match="For a picture, use _img"):
+        convert_blocks("_drawing", {"source": str(REPO_ROOT / "ymprintlogosmall.png")}, ctx)
+    with pytest.raises(BlockError, match="drawing for block '_drawing' was not found"):
+        convert_blocks("_drawing", {"source": str(tmp_path / "missing.svg")}, ctx)
+
+
+def test_a_drawing_too_big_for_the_page_is_an_error_in_the_drawing_block(ctx, tmp_path):
+    from ymprint.errors import BlockError
+    path = _svg(tmp_path, "site.svg", 2000, 1000, scale="1:20")
+    with pytest.raises(BlockError, match="larger than the page"):
+        convert_blocks("_drawing", {"source": str(path)}, ctx)
+
+
+def test_liberation_sans_missing_is_drawn_in_helvetica_with_no_warning(ctx, tmp_path, monkeypatch):
+    """ymdraw's text font, where the computer hasn't got it: Helvetica has its widths."""
+    import warnings
+    from reportlab.pdfbase import pdfmetrics
+    from ymprint.fonts import FontResolver
+
+    real_find = FontResolver.find
+    monkeypatch.setattr(FontResolver, "find", lambda self, name: None if "liberation" in name.lower() else real_find(self, name))
+    path = _svg(tmp_path, "dims.svg", 100, 50, scale="1:50", text=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        convert_blocks("_drawing", {"source": str(path)}, ctx)
+    assert pdfmetrics.getFont("Liberation Sans").face.name == "Helvetica"

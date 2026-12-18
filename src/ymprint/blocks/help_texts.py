@@ -12,10 +12,15 @@ from __future__ import annotations
 HELP_TEXTS: dict[str, dict] = {
     "_img": {
         "kind": "block",
-        "summary": "An image (PNG, JPEG, SVG, ...) with an optional caption.",
-        "example": "_img:\n  source: images/beam.png\n  caption: \"Figure 1: Beam B1\"\n  width_ratio: 0.6\n\n"
-                   "# A drawing's geometry as shapely objects, for the blocks after it:\n"
-                   "_img:\n  source: _drawings/plate.svg\n  namespace: plate",
+        "summary": "An image (PNG, JPEG, ...) with an optional caption. For a drawing, use _drawing.",
+        "example": "_img:\n  source: images/beam.png\n  caption: \"Figure 1: Beam B1\"\n  width_ratio: 0.6",
+    },
+    "_drawing": {
+        "kind": "block",
+        "summary": "A drawing from YmStudio's drawing editor (an .svg), printed to scale.",
+        "example": "_drawing:\n  source: _drawings/plate.svg\n  caption: \"Figure 2: Base plate\"\n\n"
+                   "# Its geometry as shapely objects, for the blocks after it:\n"
+                   "_drawing:\n  source: _drawings/plate.svg\n  namespace: plate",
     },
     "_matplotfig": {
         "kind": "block",

@@ -5,7 +5,7 @@ from reportlab.platypus import Image, Table, Paragraph
 from . import content_box
 from . import blockstyles
 from ..errors import BlockError
-from .models import ImageParams
+from .models import DrawingParams, ImageParams
 
 
 # A URL scheme such as "https:" or "mailto:". One letter is a Windows drive ("C:").
@@ -89,7 +89,8 @@ def resolve_link(link: str, base_dir: pathlib.Path) -> tuple[str, str]:
 
 
 def convert_image_block(block_key: str, block_value: ImageParams, context: dict) -> list[Table]:
-    """An image (PNG, JPEG, SVG, ...) with an optional caption."""
+    """An image (PNG, JPEG, ...) with an optional caption. (An .svg drawing still works,
+    as before _drawing; its namespace too.)"""
     key = block_key
     # `scale_ratio` (for width_ratio) and `src` (for source) are deprecated aliases,
     # accepted by the model so existing documents keep working.
@@ -157,6 +158,35 @@ def convert_image_block(block_key: str, block_value: ImageParams, context: dict)
 convert_image_block.ym_schema = ImageParams
 
 
+def convert_drawing_block(block_key: str, block_value: DrawingParams, context: dict) -> list[Table]:
+    """A drawing from YmStudio's drawing editor (an .svg), printed to scale."""
+    key = block_key
+    image_path = pathlib.Path(context['base_dir']) / pathlib.Path(block_value.source)
+    if 'data' in context:
+        context['data'].record_file(image_path)
+    if image_path.suffix.lower() != ".svg":
+        raise BlockError(
+            key,
+            f"Block {key!r} is for a drawing from the drawing editor (an .svg); "
+            f"{image_path.name} isn't one. For a picture, use _img.",
+        )
+    if not image_path.exists():
+        raise FileNotFoundError(f"The drawing for block '{key}' was not found: {str(image_path)}")
+    if block_value.namespace:
+        context['vars'][block_value.namespace] = _drawing_geometry(key, image_path)
+    box = content_box(context)
+    flowable, scaled_width = svg_flowable(
+        key, image_path, box['width'], box['height'], block_value.width_ratio, block_value, context)
+    table_data = [[flowable]]
+    if block_value.caption:
+        caption_textstyle = blockstyles.get_text_styles(blockstyles.block_scale(context)).get('image_caption')
+        table_data.append([Paragraph(str(block_value.caption), style=caption_textstyle)])
+    return [Table(table_data, colWidths=[scaled_width])]
+
+
+convert_drawing_block.ym_schema = DrawingParams
+
+
 def _drawing_geometry(key: str, image_path: pathlib.Path):
     """A drawing's geometry for its namespace, or an error that says what to do."""
     from ..drawing_geometry import NoGeometry, drawing_geometry
@@ -211,7 +241,7 @@ def svg_flowable(key, image_path, available_width, available_height, scale_ratio
     if factor != 1.0:
         drawing.scale(factor, factor)
         drawing.width, drawing.height = width * factor, height * factor
-    link = block_value.link
+    link = getattr(block_value, "link", None)  # _img's; _drawing has none
     if link is not None:
         if not (isinstance(link, str) and link.strip()):
             raise BlockError(
@@ -234,15 +264,30 @@ def _svg_fonts(text: str, context: dict) -> None:
     it, found the way a document's own fonts are found (falling back with a warning).
     """
     from svglib import fonts as svg_fonts
-    from ..fonts import ensure_font
+    from ..fonts import FontResolver, ensure_font, register_standard_alias
 
-    font_map = svg_fonts.get_global_font_map()
+    resolver = (context or {}).get("fonts") or FontResolver()
     for families in set(_FONT_FAMILY.findall(text)):
         name = families.split(",")[0].strip().strip("'\"")
         if not name or name.lower() in ("sans-serif", "serif", "monospace"):
             continue
-        ensure_font(name, context, where="an SVG image's text")  # registered under 'name'
+        twin = METRIC_TWINS.get(name.lower())
+        if twin and resolver.find(name) is None:
+            # Not here, but a standard PDF font has its very widths: text fits as drawn.
+            register_standard_alias(name, twin)
+        else:
+            ensure_font(name, context, where="an SVG image's text")  # registered under 'name'
         svg_fonts.register_font(name, rlgFontName=name)
+
+
+# Fonts with the same character widths as a standard PDF font (the Liberation
+# fonts were made to match Arial, Times New Roman and Courier New). ymdraw writes
+# a drawing's text in Liberation Sans, which few computers have.
+METRIC_TWINS = {
+    "liberation sans": "helvetica", "arial": "helvetica", "arimo": "helvetica",
+    "liberation serif": "times-roman", "times new roman": "times-roman", "tinos": "times-roman",
+    "liberation mono": "courier", "courier new": "courier", "cousine": "courier",
+}
 
 
 def get_photo_size(file_path: str | pathlib.Path) -> tuple[float, float]:

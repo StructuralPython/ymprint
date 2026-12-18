@@ -103,3 +103,9 @@ def test_read_geometry_refuses_a_newer_version(tmp_path):
     path.write_text('<svg xmlns="http://www.w3.org/2000/svg"><metadata id="ymdraw-geometry">{"version": 2}</metadata></svg>', encoding="utf-8")
     with pytest.raises(NoGeometry, match="newer"):
         read_geometry(path)
+
+
+def test_the_drawing_block_puts_the_geometry_in_its_namespace(ctx, tmp_path):
+    path = _drawing(tmp_path, [{"type": "polygon", "points": [[0, 0.3], [0.2, 0.3], [0.2, 0], [0, 0]], "corner_radius": 0}])
+    convert_blocks("_drawing", {"source": str(path), "namespace": "plate", "caption": "Plate"}, ctx)
+    assert ctx["vars"]["plate"].geoms[0].area == pytest.approx(0.06)

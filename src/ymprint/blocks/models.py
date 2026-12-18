@@ -198,7 +198,7 @@ class PythonParams(CodeParams):
 
 
 class ImageParams(BlockModel):
-    """An image (PNG, JPEG, SVG, ...) with an optional caption."""
+    """An image (PNG, JPEG, ...) with an optional caption. For a drawing, use _drawing."""
     source: str = Field(
         validation_alias=AliasChoices("source", "src"),
         description="Path to the image, relative to the .yml file, or absolute.",
@@ -213,8 +213,26 @@ class ImageParams(BlockModel):
     link: Optional[str] = Field(None, description="A URL or file path that opens when the image is clicked.")
     namespace: Optional[str] = Field(
         None,
-        description="For a drawing from the drawing editor: put its geometry under this name, "
-                    "as a shapely GeometryCollection (lines, shapes; not text or dimensions). "
+        description="Deprecated: give the drawing a _drawing block, with its namespace there.",
+    )
+
+
+class DrawingParams(BlockModel):
+    """A drawing from YmStudio's drawing editor (an .svg), printed to scale."""
+    source: str = Field(
+        description="Path to the drawing (.svg), relative to the .yml file, or absolute. "
+                    "YmStudio keeps its drawings in _drawings/.",
+    )
+    caption: Optional[Text] = Field(None, description="Text below the drawing.")
+    width_ratio: Ratio = Field(
+        1.0,
+        description="For a drawing without a scale: fraction of the content width; shrunk to fit. "
+                    "A drawing with a scale prints at its true size.",
+    )
+    namespace: Optional[str] = Field(
+        None,
+        description="Put the drawing's geometry under this name, as a shapely GeometryCollection "
+                    "(lines, shapes; not text or dimensions), for the blocks after it. "
                     "Lengths in the drawing's unit, y up. Needs shapely (ymprint[drawings]).",
     )
 
