@@ -32,9 +32,11 @@ class Drawing:
     """
     One shape from a ymdraw drawing: its geometry and how it's drawn.
 
-    'object_type': What was drawn: "rectangle", "diamond", "ellipse", "line" or "freedraw".
-    'geometry': The shapely geometry: a Polygon (boxes, diamonds, ellipses, closed lines)
-        or a LineString, in the drawing's unit (feet and inches: inches), y up.
+    'object_type': What was drawn, which says which geometry it has before it's made:
+        "rectangle", "diamond", "ellipse" or "polygon" (a closed line or freehand loop)
+        are a Polygon; "linestring" (a line segment or polyline) or "freedraw" (open
+        freehand) a LineString. See POLYGON_TYPES and LINESTRING_TYPES.
+    'geometry': The shapely geometry, in the drawing's unit (feet and inches: inches), y up.
     'text': The shape's label (text placed in it), or "".
     'line_color': RGB line color, each component in [0, 1].
     'fill_color': RGB fill color, each component in [0, 1], or None for no fill.
@@ -43,12 +45,15 @@ class Drawing:
     'line_weight': Lineweight in millimetres on paper.
     'line_opacity': Line opacity in [0, 1].
     'fill_opacity': Fill opacity in [0, 1].
+    'properties': Named values typed for the shape in the drawing editor's
+        Properties ("mark: B1" gives {"mark": "B1"}); values are text, as typed.
+        A line without a colon is a tag, with the value "".
     'local_id': Index of the shape in the drawing's list.
     'element_id': The shape's id in the drawing.
 
     Two drawings compare equal when their geometry and all of their visual
-    properties match; 'local_id' and 'element_id' are not compared, so a legend's
-    shape can be matched to the shapes drawn like it.
+    properties match; 'properties', 'local_id' and 'element_id' are not compared,
+    so a legend's shape can be matched to the shapes drawn like it.
 
     A drawing saved before ymdraw 0.3 has no style: everything but
     'object_type', 'geometry' and 'local_id' is None ('text': "").
@@ -64,6 +69,7 @@ class Drawing:
     line_weight: Optional[float] = None
     line_opacity: Optional[float] = None
     fill_opacity: Optional[float] = None
+    properties: dict[str, str] = field(default_factory=dict, compare=False)
     local_id: int = field(default=0, compare=False)
     element_id: Optional[str] = field(default=None, compare=False)
 
@@ -195,15 +201,33 @@ def _shape_geometry(s: dict[str, Any]):
         pts = [tuple(p) for p in s["points"]]
         if s.get("curved"):
             pts = _catmull_rom(pts + [pts[0]] if s.get("closed") else pts)
-        if s.get("closed") and len(pts) >= 3:
+        if _is_closed(s):
             return Polygon(pts)
         if len(pts) >= 2:
             return LineString(pts)
     return None
 
 
+POLYGON_TYPES = frozenset({"rectangle", "diamond", "ellipse", "polygon"})
+LINESTRING_TYPES = frozenset({"linestring", "freedraw"})
+
 # Drawings saved before ymdraw 0.3 don't say what was drawn: the nearest guess.
-_KIND_OF_TYPE = {"ellipse": "ellipse", "polygon": "rectangle", "line": "line"}
+_KIND_OF_TYPE = {"ellipse": "ellipse", "polygon": "rectangle", "line": "linestring"}
+
+
+def _object_type(s: dict[str, Any]) -> str:
+    """The shape's object_type: a closed line or freehand loop is a "polygon"; a line, a "linestring"."""
+    kind = s.get("kind") or _KIND_OF_TYPE.get(s.get("type"), s.get("type", ""))
+    if s.get("type") == "line":
+        if _is_closed(s):
+            return "polygon"
+        return "freedraw" if kind == "freedraw" else "linestring"
+    return kind
+
+
+def _is_closed(s: dict[str, Any]) -> bool:
+    """Whether a line shape makes a Polygon: closed, with at least three points (a curve has enough)."""
+    return bool(s.get("closed")) and (len(s.get("points", [])) >= 3 or bool(s.get("curved")) and len(s.get("points", [])) >= 2)
 
 
 def shapes_to_drawings(data: dict[str, Any]) -> list[Drawing]:
@@ -217,7 +241,7 @@ def shapes_to_drawings(data: dict[str, Any]) -> list[Drawing]:
         opacity = s.get("opacity")
         line_type = s.get("line_type")
         out.append(Drawing(
-            object_type=s.get("kind") or _KIND_OF_TYPE.get(s.get("type"), s.get("type", "")),
+            object_type=_object_type(s),
             geometry=geom,
             text=s.get("text") or "",
             line_color=_rgb(s.get("line_color")),
@@ -227,6 +251,7 @@ def shapes_to_drawings(data: dict[str, Any]) -> list[Drawing]:
             line_weight=float(s["line_weight"]) if s.get("line_weight") is not None else None,
             line_opacity=float(opacity) if opacity is not None else None,
             fill_opacity=float(opacity) if opacity is not None else None,
+            properties={str(k): str(v) for k, v in (s.get("properties") or {}).items()},
             local_id=len(out),
             element_id=s.get("id"),
         ))
