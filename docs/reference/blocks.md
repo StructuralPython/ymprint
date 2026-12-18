@@ -67,6 +67,7 @@ You can add your own blocks by building a [custom application](../guide/custom-a
 | Block | Purpose |
 | --- | --- |
 | [`_img`](#block-img) | Embed an image with an optional caption. |
+| [`_drawing`](#block-drawing) | A drawing from YmStudio's drawing editor, printed to scale; its geometry as shapely objects. |
 | [`_matplotfig`](#block-matplotfig) | Embed a matplotlib figure object with an optional caption. |
 | [`_info` / `_warning` / `_danger` / `_tip` / `_note`](#block-admonitions) | Callout boxes. |
 | [`_blockquote`](#block-blockquote) | A quotation with attribution. |
@@ -118,35 +119,10 @@ _img:
 | `caption` | | — | Optional caption text shown below the image. Omit it for an image with no caption. |
 | `width_ratio` | | `1` | Scale factor relative to the available content width. The image is automatically shrunk to fit the frame if it would overflow. (`scale_ratio` is accepted as a deprecated alias.) |
 | `link` | | — | Makes the image clickable. A URL (`https:`, `mailto:`, `file:`, …) is used as it is; anything else is a file path, relative to the `.yml` file or absolute. The file doesn't have to exist when you render. |
-| `namespace` | | — | For a drawing from YmStudio's drawing editor: puts its geometry under this name as a shapely `GeometryCollection`, for the blocks after it. See [Drawing geometry](#img-namespace). Needs `ymprint[drawings]`. |
+| `namespace` | | — | Deprecated: a drawing goes in a [`_drawing`](#block-drawing) block, with its `namespace` there. |
 
-(img-namespace)=
-### Drawing geometry
-
-A drawing saved by YmStudio's drawing editor carries its geometry. Give its `_img` a
-`namespace` and the blocks after it can use that geometry as [shapely](https://shapely.readthedocs.io)
-objects:
-
-```yaml
-- _img:
-    source: _drawings/base-plate.svg
-    namespace: plate
-- _py: |
-    from shapely.ops import unary_union
-    outline = unary_union([g for g in plate.geoms if g.geom_type == "Polygon"])
-    area = outline.area
-```
-
-- It is a `GeometryCollection` of what was drawn: lines and freehand become `LineString`s,
-  boxes, diamonds, ellipses and closed lines become `Polygon`s. Text, arrows, dimensions,
-  leaders and callouts are left out.
-- Lengths are the drawing's world lengths in its unit (a feet-and-inches drawing is in
-  inches), x across and y up, with the origin at the lower left of the geometry.
-- Curves are discretized: circles and ellipses as `Point.buffer(1, quad_segs=16)` scaled
-  and turned with `shapely.affinity`; rounded corners and curved lines as arcs sampled with
-  `numpy.linspace`, 16 segments a quarter turn.
-- A drawing saved before this feature has no geometry: open it in the drawing editor and
-  save it again.
+For a drawing from YmStudio's drawing editor, use [`_drawing`](#block-drawing). (An `_img`
+of a drawing still prints, as it did in 0.29.)
 
 (img-link)=
 ### Linking an image to a video or web page
@@ -174,6 +150,63 @@ Whether a click opens a *local file* depends on the PDF viewer. Okular opens it;
 first, or blocks it under strict security settings; browser PDF viewers usually don't open
 local files. Web links work everywhere. Use an absolute path when the slides and the video
 won't move together.
+
+---
+
+(block-drawing)=
+## `_drawing` — Drawings to scale
+
+A drawing from YmStudio's drawing editor: an `.svg` in the document's `_drawings/` folder.
+YmStudio's `/drawing` command makes one and puts this block in.
+
+```yaml
+_drawing:
+  source: _drawings/base-plate.svg
+  caption: "Figure 2: Base plate"
+```
+
+- A drawing with a scale (set in the drawing editor) prints at its **true size**, so it
+  measures right on paper: `width_ratio` doesn't resize it. One bigger than the page's
+  content box at its scale is an error that says how big it is and what fits. (The drawing
+  editor shows the page, and saves a drawing that runs past it cut to the content box.)
+- It is drawn as vector graphics. Its text is in the drawing's font, Liberation Sans;
+  where that isn't installed, it is drawn in Helvetica, which has the same widths.
+
+| Parameter | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `source` | ✅ | — | Path to the drawing (`.svg`), relative to the `.yml` file or absolute. Anything else is an error: for a picture, use `_img`. |
+| `caption` | | — | Text below the drawing. |
+| `width_ratio` | | `1` | For a drawing without a scale: fraction of the content width, shrunk to fit. |
+| `namespace` | | — | Puts the drawing's geometry under this name as a shapely `GeometryCollection`, for the blocks after it. See [Drawing geometry](#drawing-namespace). Needs `ymprint[drawings]`. |
+
+(drawing-namespace)=
+(img-namespace)=
+### Drawing geometry
+
+A drawing saved by YmStudio's drawing editor carries its geometry. Give its `_drawing` a
+`namespace` and the blocks after it can use that geometry as [shapely](https://shapely.readthedocs.io)
+objects:
+
+```yaml
+- _drawing:
+    source: _drawings/base-plate.svg
+    namespace: plate
+- _py: |
+    from shapely.ops import unary_union
+    outline = unary_union([g for g in plate.geoms if g.geom_type == "Polygon"])
+    area = outline.area
+```
+
+- It is a `GeometryCollection` of what was drawn: lines and freehand become `LineString`s,
+  boxes, diamonds, ellipses and closed lines become `Polygon`s. Text, arrows, dimensions,
+  leaders and callouts are left out.
+- Lengths are the drawing's world lengths in its unit (a feet-and-inches drawing is in
+  inches), x across and y up, with the origin at the lower left of the geometry.
+- Curves are discretized: circles and ellipses as `Point.buffer(1, quad_segs=16)` scaled
+  and turned with `shapely.affinity`; rounded corners and curved lines as arcs sampled with
+  `numpy.linspace`, 16 segments a quarter turn.
+- A drawing saved before this feature has no geometry: open it in the drawing editor and
+  save it again.
 
 ---
 

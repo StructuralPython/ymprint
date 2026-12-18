@@ -11,7 +11,7 @@ from .admonition_block import generate_admonition_block
 from .code_block import convert_code_block
 from .help_block import convert_help_block
 from .hrule_block import convert_hrule
-from .image_block import convert_image_block
+from .image_block import convert_drawing_block, convert_image_block
 from .json_block import convert_dumpjson_block, convert_loadjson_block
 from .matplotfig_block import convert_matplotfig_block
 from .nextpagetemplate_block import convert_next_page_template
@@ -32,6 +32,7 @@ BUILTIN_BLOCKS = BlockRegistry({
     "_help": convert_help_block,
     "_hrule": convert_hrule,
     "_img": convert_image_block,
+    "_drawing": convert_drawing_block,
     "_dumpjson": convert_dumpjson_block,
     "_loadjson": convert_loadjson_block,
     "_matplotfig": convert_matplotfig_block,
