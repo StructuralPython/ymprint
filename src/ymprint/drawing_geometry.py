@@ -1,8 +1,10 @@
 """
-The geometry of a ymdraw drawing as shapely objects, for an `_img` block's
-`namespace`: a GeometryCollection of what was drawn (lines, boxes, diamonds,
-ellipses, freehand), without the annotation (text, arrows, dimensions,
-leaders, callouts).
+The geometry of a ymdraw drawing, for a `_drawing` block's `namespace`: a list
+of Drawing objects, one for each shape drawn (lines, boxes, diamonds, ellipses,
+freehand), without the annotation (text, arrows, dimensions, leaders,
+callouts). A Drawing is modelled on papermodels' Annotation: how the shape is
+drawn (colours, lineweight, linetype, opacity, its label), with its shapely
+geometry in `.geometry`.
 
 ymdraw writes the geometry into the SVG when it saves (a <metadata
 id="ymdraw-geometry"> holding JSON): world lengths in the drawing's unit (feet
@@ -18,10 +20,75 @@ import json
 import math
 import pathlib
 import xml.etree.ElementTree as ET
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, Optional
 
 GEOMETRY_ID = "ymdraw-geometry"
 QUAD_SEGS = 16  # segments per quarter turn, as beamz9000's buffer(quad_segs=16)
+
+
+@dataclass(frozen=True)
+class Drawing:
+    """
+    One shape from a ymdraw drawing: its geometry and how it's drawn.
+
+    'object_type': What was drawn: "rectangle", "diamond", "ellipse", "line" or "freedraw".
+    'geometry': The shapely geometry: a Polygon (boxes, diamonds, ellipses, closed lines)
+        or a LineString, in the drawing's unit (feet and inches: inches), y up.
+    'text': The shape's label (text placed in it), or "".
+    'line_color': RGB line color, each component in [0, 1].
+    'fill_color': RGB fill color, each component in [0, 1], or None for no fill.
+    'fill_style': How the fill is drawn: "solid", "hachure", "cross-hatch" or "zigzag".
+    'line_type': The linetype's name ("hidden", "center", "dot"...), or None for a continuous line.
+    'line_weight': Lineweight in millimetres on paper.
+    'line_opacity': Line opacity in [0, 1].
+    'fill_opacity': Fill opacity in [0, 1].
+    'local_id': Index of the shape in the drawing's list.
+    'element_id': The shape's id in the drawing.
+
+    Two drawings compare equal when their geometry and all of their visual
+    properties match; 'local_id' and 'element_id' are not compared, so a legend's
+    shape can be matched to the shapes drawn like it.
+
+    A drawing saved before ymdraw 0.3 has no style: everything but
+    'object_type', 'geometry' and 'local_id' is None ('text': "").
+    """
+
+    object_type: str
+    geometry: Any
+    text: str = ""
+    line_color: Optional[tuple[float, float, float]] = None
+    fill_color: Optional[tuple[float, float, float]] = None
+    fill_style: Optional[str] = None
+    line_type: Optional[str] = None
+    line_weight: Optional[float] = None
+    line_opacity: Optional[float] = None
+    fill_opacity: Optional[float] = None
+    local_id: int = field(default=0, compare=False)
+    element_id: Optional[str] = field(default=None, compare=False)
+
+
+def _rgb(color: Any) -> Optional[tuple[float, float, float]]:
+    """A CSS color ("#e03131", "#e03", "red") as RGB in [0, 1]; None for none or one that can't be read."""
+    if not isinstance(color, str) or not color or color == "transparent":
+        return None
+    text = color.strip()
+    if text.startswith("#") and len(text) in (4, 5):  # #rgb, #rgba
+        text = "#" + "".join(ch * 2 for ch in text[1:])
+    if text.startswith("#") and len(text) in (7, 9):
+        try:
+            if len(text) == 9 and int(text[7:9], 16) == 0:
+                return None
+            return tuple(round(int(text[i:i + 2], 16) / 255, 4) for i in (1, 3, 5))
+        except ValueError:
+            return None
+    try:
+        from reportlab.lib.colors import toColor
+
+        c = toColor(text)
+        return (round(c.red, 4), round(c.green, 4), round(c.blue, 4))
+    except Exception:
+        return None
 
 
 class NoGeometry(ValueError):
@@ -109,34 +176,70 @@ def _catmull_rom(points: list[tuple[float, float]]) -> list[tuple[float, float]]
     return out
 
 
-def shapes_to_geometry(data: dict[str, Any]):
-    """The drawing's shapes as a shapely GeometryCollection."""
+def _shape_geometry(s: dict[str, Any]):
+    """One shape's shapely geometry, or None if it has too few points."""
     from shapely import affinity
-    from shapely.geometry import GeometryCollection, LineString, Point, Polygon
+    from shapely.geometry import LineString, Point, Polygon
 
-    geoms = []
+    kind = s.get("type")
+    if kind == "ellipse":
+        (cx, cy), (rx, ry) = s["center"], s["radii"]
+        g = Point(0.0, 0.0).buffer(1.0, quad_segs=QUAD_SEGS)
+        g = affinity.scale(g, rx, ry, origin=(0, 0))
+        g = affinity.rotate(g, s.get("angle", 0.0), origin=(0, 0))
+        return affinity.translate(g, cx, cy)
+    if kind == "polygon":
+        pts = [tuple(p) for p in s["points"]]
+        return Polygon(_filleted(pts, s.get("corner_radius", 0.0)))
+    if kind == "line":
+        pts = [tuple(p) for p in s["points"]]
+        if s.get("curved"):
+            pts = _catmull_rom(pts + [pts[0]] if s.get("closed") else pts)
+        if s.get("closed") and len(pts) >= 3:
+            return Polygon(pts)
+        if len(pts) >= 2:
+            return LineString(pts)
+    return None
+
+
+# Drawings saved before ymdraw 0.3 don't say what was drawn: the nearest guess.
+_KIND_OF_TYPE = {"ellipse": "ellipse", "polygon": "rectangle", "line": "line"}
+
+
+def shapes_to_drawings(data: dict[str, Any]) -> list[Drawing]:
+    """The drawing's shapes as Drawing objects, in the order they were drawn."""
+    out: list[Drawing] = []
     for s in data.get("shapes", []):
-        kind = s.get("type")
-        if kind == "ellipse":
-            (cx, cy), (rx, ry) = s["center"], s["radii"]
-            g = Point(0.0, 0.0).buffer(1.0, quad_segs=QUAD_SEGS)
-            g = affinity.scale(g, rx, ry, origin=(0, 0))
-            g = affinity.rotate(g, s.get("angle", 0.0), origin=(0, 0))
-            geoms.append(affinity.translate(g, cx, cy))
-        elif kind == "polygon":
-            pts = [tuple(p) for p in s["points"]]
-            geoms.append(Polygon(_filleted(pts, s.get("corner_radius", 0.0))))
-        elif kind == "line":
-            pts = [tuple(p) for p in s["points"]]
-            if s.get("curved"):
-                pts = _catmull_rom(pts + [pts[0]] if s.get("closed") else pts)
-            if s.get("closed") and len(pts) >= 3:
-                geoms.append(Polygon(pts))
-            elif len(pts) >= 2:
-                geoms.append(LineString(pts))
-    return GeometryCollection(geoms)
+        geom = _shape_geometry(s)
+        if geom is None:
+            continue
+        styled = "line_color" in s
+        opacity = s.get("opacity")
+        line_type = s.get("line_type")
+        out.append(Drawing(
+            object_type=s.get("kind") or _KIND_OF_TYPE.get(s.get("type"), s.get("type", "")),
+            geometry=geom,
+            text=s.get("text") or "",
+            line_color=_rgb(s.get("line_color")),
+            fill_color=_rgb(s.get("fill_color")),
+            fill_style=s.get("fill_style") if styled else None,
+            line_type=None if line_type in (None, "continuous") else line_type,
+            line_weight=float(s["line_weight"]) if s.get("line_weight") is not None else None,
+            line_opacity=float(opacity) if opacity is not None else None,
+            fill_opacity=float(opacity) if opacity is not None else None,
+            local_id=len(out),
+            element_id=s.get("id"),
+        ))
+    return out
 
 
-def drawing_geometry(svg: str | pathlib.Path):
-    """A ymdraw drawing's geometry as a shapely GeometryCollection."""
-    return shapes_to_geometry(read_geometry(svg))
+def shapes_to_geometry(data: dict[str, Any]):
+    """The drawing's shapes as one shapely GeometryCollection, without their style."""
+    from shapely.geometry import GeometryCollection
+
+    return GeometryCollection([d.geometry for d in shapes_to_drawings(data)])
+
+
+def drawing_geometry(svg: str | pathlib.Path) -> list[Drawing]:
+    """A ymdraw drawing's shapes as Drawing objects."""
+    return shapes_to_drawings(read_geometry(svg))

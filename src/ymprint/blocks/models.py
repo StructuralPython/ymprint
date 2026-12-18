@@ -231,9 +231,10 @@ class DrawingParams(BlockModel):
     )
     namespace: Optional[str] = Field(
         None,
-        description="Put the drawing's geometry under this name, as a shapely GeometryCollection "
-                    "(lines, shapes; not text or dimensions), for the blocks after it. "
-                    "Lengths in the drawing's unit, y up. Needs shapely (ymprint[drawings]).",
+        description="Put the drawing's shapes under this name, as a list of Drawing objects "
+                    "(lines, shapes; not text or dimensions), for the blocks after it: each has "
+                    "its shapely .geometry and how it's drawn (line_color, fill_color, line_weight, "
+                    "line_type...). Lengths in the drawing's unit, y up. Needs shapely (ymprint[drawings]).",
     )
 
 

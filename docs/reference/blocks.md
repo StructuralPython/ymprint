@@ -177,15 +177,16 @@ _drawing:
 | `source` | ✅ | — | Path to the drawing (`.svg`), relative to the `.yml` file or absolute. Anything else is an error: for a picture, use `_img`. |
 | `caption` | | — | Text below the drawing. |
 | `width_ratio` | | `1` | For a drawing without a scale: fraction of the content width, shrunk to fit. |
-| `namespace` | | — | Puts the drawing's geometry under this name as a shapely `GeometryCollection`, for the blocks after it. See [Drawing geometry](#drawing-namespace). Needs `ymprint[drawings]`. |
+| `namespace` | | — | Puts the drawing's shapes under this name as a list of `Drawing` objects (shapely geometry and style), for the blocks after it. See [Drawing geometry](#drawing-namespace). Needs `ymprint[drawings]`. |
 
 (drawing-namespace)=
 (img-namespace)=
 ### Drawing geometry
 
 A drawing saved by YmStudio's drawing editor carries its geometry. Give its `_drawing` a
-`namespace` and the blocks after it can use that geometry as [shapely](https://shapely.readthedocs.io)
-objects:
+`namespace` and the blocks after it get a list of `Drawing` objects, one for each shape drawn,
+in the order they were drawn. Each has its [shapely](https://shapely.readthedocs.io) geometry
+in `.geometry` and says how it's drawn, so a shape's colour, linetype or label can say what it is:
 
 ```yaml
 - _drawing:
@@ -193,20 +194,39 @@ objects:
     namespace: plate
 - _py: |
     from shapely.ops import unary_union
-    outline = unary_union([g for g in plate.geoms if g.geom_type == "Polygon"])
+    outline = unary_union([d.geometry for d in plate if d.geometry.geom_type == "Polygon"])
     area = outline.area
+    bolts = [d for d in plate if d.object_type == "ellipse"]
+    red = [d for d in plate if d.line_color == (0.8784, 0.1922, 0.1922)]
 ```
 
-- It is a `GeometryCollection` of what was drawn: lines and freehand become `LineString`s,
-  boxes, diamonds, ellipses and closed lines become `Polygon`s. Text, arrows, dimensions,
-  leaders and callouts are left out.
+`Drawing` is modelled on papermodels' `Annotation`:
+
+| Attribute | Meaning |
+| --- | --- |
+| `object_type` | What was drawn: `"rectangle"`, `"diamond"`, `"ellipse"`, `"line"` or `"freedraw"`. |
+| `geometry` | The shapely geometry: lines and freehand are `LineString`s; boxes, diamonds, ellipses and closed lines are `Polygon`s. |
+| `text` | The shape's label (text placed in it), or `""`. |
+| `line_color` | RGB, each component from 0 to 1. |
+| `fill_color` | RGB, each component from 0 to 1, or `None` for no fill. |
+| `fill_style` | `"solid"`, `"hachure"`, `"cross-hatch"` or `"zigzag"`. |
+| `line_type` | The linetype's name (`"hidden"`, `"center"`, `"dot"`…), or `None` for a continuous line. |
+| `line_weight` | Lineweight in millimetres on paper. |
+| `line_opacity`, `fill_opacity` | From 0 to 1. |
+| `local_id` | The shape's index in the list. |
+| `element_id` | The shape's id in the drawing. |
+
+- Two `Drawing`s are equal when their geometry and style match; `local_id` and `element_id`
+  aren't compared.
+- Text, arrows, dimensions, leaders and callouts are left out.
 - Lengths are the drawing's world lengths in its unit (a feet-and-inches drawing is in
   inches), x across and y up, with the origin at the lower left of the geometry.
 - Curves are discretized: circles and ellipses as `Point.buffer(1, quad_segs=16)` scaled
   and turned with `shapely.affinity`; rounded corners and curved lines as arcs sampled with
   `numpy.linspace`, 16 segments a quarter turn.
 - A drawing saved before this feature has no geometry: open it in the drawing editor and
-  save it again.
+  save it again. One saved before ymdraw 0.3 has geometry but no style (`line_color` and
+  the rest are `None`) until it's saved again.
 
 ---
 
