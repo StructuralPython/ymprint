@@ -166,6 +166,18 @@ def resolve_partial(key: str, path: Any, context: dict) -> pathlib.Path:
                 f"{key}: no data source named {path!r} (declared: {declared}). Declare the "
                 "partial in `_data` (in the project config) and include it by name."
             )
+        producers = catalog.get_source(path).producers
+        if producers:
+            made_by = ", ".join(_relative(p, catalog.project_root) for p in producers)
+            suggestion = (
+                f" To include {made_by} as a partial, declare it in `_data` by its file: "
+                f"`{path}: {made_by}` (and take `_export` out of it)."
+                if len(producers) == 1 and producers[0].suffix.lower() in PARTIAL_SUFFIXES else ""
+            )
+            raise IncludeError(
+                f"{key}: {path!r} is the data that {made_by} exports (its `_data` entry has `from:`), "
+                f"not a partial.{suggestion}"
+            )
         file = catalog.path(path)
     else:
         raise IncludeError(
@@ -177,6 +189,14 @@ def resolve_partial(key: str, path: Any, context: dict) -> pathlib.Path:
     if not file.is_file():
         raise IncludeError(f"{key}: the partial for `path: {path}` does not exist: {file}")
     return file
+
+
+def _relative(path: pathlib.Path, root: Optional[pathlib.Path]) -> str:
+    """'path' relative to the project root, when it is inside it."""
+    try:
+        return pathlib.Path(path).relative_to(root).as_posix() if root else str(path)
+    except ValueError:
+        return str(path)
 
 
 def load_partial(key: str, path: pathlib.Path, context: dict) -> tuple[Any, Any, dict]:

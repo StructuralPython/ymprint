@@ -46,7 +46,7 @@ SCRIPT_SUFFIXES = {".py"}
 SKIPPED_FOLDERS = {"__pycache__", "node_modules"}
 
 FileKind = Literal["document", "script", "data"]
-Role = Optional[Literal["data", "from"]]
+Role = Optional[Literal["data", "from", "partial"]]
 
 PROJECT_HEADER = """\
 # The ymprint project config for {name}.
@@ -995,7 +995,8 @@ class AddEvent:
 
     'path': the new file; a before_add hook may change it.
     'kind': "document" (.yml), "script" (.py) or "data" (with --data).
-    'data_name', 'role': the --data / --from name, and "data", "from" or None.
+    'data_name', 'role': the --data / --from / --partial name, and "data",
+        "from", "partial" or None.
     'notes': whether to write the data-source notes at the top.
     'vars': the template variables: `title`, `data_name`, `date`, `author`
         (and `n`, `name` under `_add` rules), and any a hook adds.
@@ -1067,6 +1068,8 @@ def file_kind(path: pathlib.Path, role: Role) -> FileKind:
                 f"{', '.join(data_suffixes())}."
             ) from None
         return "data"
+    if role == "partial" and suffix.lower() not in DOCUMENT_SUFFIXES:
+        raise ScaffoldError(f"{path.name}: a partial is a document, so its file ends in .yml or .yaml.")
     if suffix in DOCUMENT_SUFFIXES:
         return "document"
     if suffix in SCRIPT_SUFFIXES:
@@ -1142,6 +1145,20 @@ def export_keys(producers: list[pathlib.Path]) -> list[str]:
     return keys
 
 
+PARTIAL_TEMPLATE = """\
+# {title}.
+# A partial: a document includes it with `_include: {data_name}`, and gives its
+# parameters with `_include: {{path: {data_name}, with: {{name: value}}}}`.
+
+# Its parameters, with their defaults. The comment on one describes it.
+_vars: {{}}
+
+# Its heading is a sub-heading of the one that holds the `_include`.
+{title}:
+  - >
+    What the partial adds, at the place it is included.
+"""
+
 EXPORT_STUB = """\
 # This document produces the data source `{data_name}` (its `from:` in {config_name}).
 # Each entry of _export is written to it when the document renders, for example:
@@ -1195,6 +1212,8 @@ def builtin_template(event: AddEvent) -> str:
     if event.kind == "script":
         template = PRODUCER_SCRIPT_TEMPLATE if event.role == "from" else SCRIPT_TEMPLATE
         return template.format(**values)
+    if event.role == "partial":
+        return PARTIAL_TEMPLATE.format(**values)
     starter = event.app.starter_document.format(title=values["title"])
     if event.role == "from":
         return EXPORT_STUB.format(**values) + starter
@@ -1221,8 +1240,10 @@ def add_file(
 ) -> AddResult:
     """
     Creates 'path' in the project of 'config_path' and registers it: as data
-    source 'data_name' (role "data"), as a producer of it (role "from"), or
-    in `_build.documents` (unless 'build' is False). Runs the app's add hooks.
+    source 'data_name' (role "data"), as a producer of it (role "from"), as
+    the partial 'data_name' (role "partial": a document that `_include:
+    data_name` builds in place; the `_add` rules don't apply), or in
+    `_build.documents` (unless 'build' is False). Runs the app's add hooks.
     Raises ScaffoldError, with nothing written, when the file exists or cannot
     be registered. 'on_written' is called with the result once the file and
     config are written, before the after_add hooks run.
@@ -1289,7 +1310,7 @@ def add_file(
 
     result = AddResult(event)
     # Register first, in memory, so a clash stops the add before anything is written.
-    if event.role == "data":
+    if event.role in ("data", "partial"):
         config.register_data(event.data_name, relative)
         result.registered.append(f"`_data`: {event.data_name}: {relative}")
     elif event.role == "from":
@@ -1321,7 +1342,14 @@ def add_file(
             result.notes.append(f"No data-source notes in {event.path.name}: its format has no comments.")
         else:
             notes_text = data_notes(app, config_path, event.kind)
-            text = _after_docstring(text, notes_text) if event.kind == "script" else notes_text + "\n" + text
+            if event.kind == "script":
+                text = _after_docstring(text, notes_text)
+            elif event.role == "partial":
+                # After its opening comment, which `ym partial` shows as what it is.
+                about, _, rest = text.partition("\n\n")
+                text = f"{about}\n\n{notes_text}\n{rest}"
+            else:
+                text = notes_text + "\n" + text
     if schema and event.kind == "document" and event.path.suffix.lower() in DOCUMENT_SUFFIXES:
         text = _point_at_schema(app, config_path.parent, event.path, text, result)
     event.text = text

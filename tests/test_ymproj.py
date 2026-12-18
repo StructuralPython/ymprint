@@ -904,6 +904,41 @@ def test_add_rules_leave_data_and_scripts_alone(ruled, repo):
     assert add_file(Ymprint(), ruled, repo / "out.yml", data_name="out", role="from").written == repo / "out.yml"
 
 
+def test_a_partial_is_declared_by_its_file_and_skips_the_add_rules(ruled, repo):
+    result = add_file(Ymprint(), ruled, repo / "lib" / "mr_calc.yml", data_name="mr_calc", role="partial")
+    assert result.written == repo / "lib" / "mr_calc.yml"  # not numbered DNnn
+    assert result.registered == ["`_data`: mr_calc: lib/mr_calc.yml"]
+    data = ProjectConfig(ruled).data
+    assert data["_data"]["mr_calc"] == "lib/mr_calc.yml"
+    assert "lib/mr_calc.yml" not in (data["_build"]["documents"] or [])
+    text = result.written.read_text()
+    assert "_export" not in text and "note_no" not in text  # not the note template
+    assert "`_include: mr_calc`" in text and "_vars: {}" in text and "\nMr calc:\n  - >" in text
+
+
+def test_a_new_partial_is_included_and_listed(project, repo):
+    from ymprint.partials import catalog_for, describe, partials_in
+
+    add_file(Ymprint(), project, repo / "lib" / "check.yml", data_name="check", role="partial", notes=True)
+    partial = repo / "lib" / "check.yml"
+    text = partial.read_text()
+    assert text.index("# Check.") < text.index("# Data sources")  # its description stays first
+    assert partials_in(catalog_for(repo)) == {"check": partial.resolve()}
+    assert describe(partial).about.startswith("Check.")
+    write(repo / "doc.yml", "Doc:\n  - _include: check\n")
+    Ymprint().render(repo / "doc.yml", repo / "doc.pdf")
+    assert (repo / "doc.pdf").exists()
+
+
+def test_add_partial_on_the_command_line(project, repo):
+    result = run(["add", str(repo / "lib" / "span.yml"), "--partial", "span"])
+    assert result.exit_code == 0, result.output
+    assert "`_data`: span: lib/span.yml" in result.output
+    assert run(["add", str(repo / "x.py"), "--partial", "x"]).exit_code != 0  # a partial is .yml
+    both = run(["add", str(repo / "y.yml"), "--partial", "y", "--data", "y"])
+    assert both.exit_code == 2 and "one of --data, --from and --partial" in both.output
+
+
 def test_an_app_template_hook_wins_over_the_rules_template(ruled, repo):
     app = Ymprint()
 

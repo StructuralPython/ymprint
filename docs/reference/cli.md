@@ -200,7 +200,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.33.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.34.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -252,7 +252,7 @@ A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
 `block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
-`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 
@@ -344,7 +344,7 @@ Start a project and keep its project config up to date. See
 
 ```bash
 ymproj init [FOLDER] [--name NAME] [--template FOLDER]
-ymproj add PATH [--data NAME | --from NAME | --no-build] [--notes] [--no-schema] [--edit] [--no-live]
+ymproj add PATH [--data NAME | --from NAME | --partial NAME | --no-build] [--notes] [--no-schema] [--edit] [--no-live]
 ymproj list [--project DIR]
 ymproj remove PATH [--delete]
 ymproj rename PATH NEW
@@ -355,7 +355,7 @@ ymproj edit [FOLDER] [--no-live]
 | Command | What it does |
 | --- | --- |
 | `init` | Writes `<folder>.ymprint.yml`. With no `FOLDER`, you choose the current folder or a parent, up to the git root or home; the git root is the default. `--name` names the file; `--template` starts it from a [project template](../guide/starting-a-project.md#project-templates). In a git repository, it asks whether to add `build/` to `.gitignore`. A project holds one project config: it refuses a folder inside a project, and a folder with a project inside it. |
-| `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. A new document's first line points editors at the project's `ym.schema.json` (written or refreshed at the root); `--no-schema` leaves it out. See [Editor support](../guide/editor-support.md). |
+| `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`), or as the [partial](../guide/partials.md) `NAME` (`--partial`: a `.yml` file, declared by its path, that documents `_include: NAME`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document (not a partial) follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. A new document's first line points editors at the project's `ym.schema.json` (written or refreshed at the root); `--no-schema` leaves it out. See [Editor support](../guide/editor-support.md). |
 | `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
 | `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
 | `rename` | Renames or moves `PATH` to `NEW` and updates its entries in `_build.documents`, `_data`, `from:` lists and `_render`. A bare `NEW` stays in the file's folder; without an extension, it keeps its own. See [`ymproj rename`](../guide/starting-a-project.md#ymproj-rename). |

@@ -333,6 +333,17 @@ def test_bad_include_options(project, value, message):
         Ymprint().render({"S": [{"_include": value}]}, project / "doc.pdf", base_dir=project)
 
 
+def test_including_a_produced_name_says_how_to_declare_the_partial(project):
+    write(project / "lib" / "mr_calc.yml", "_export:\n  title: Mr\nMr calc: text\n")
+    write(project / "project.ymprint.yml", "_data:\n  mr_calc:\n    from: ./lib/mr_calc.yml\n")
+    with pytest.raises(IncludeError) as info:
+        render(project, "S:\n  - _include: mr_calc\n")
+    message = str(info.value)
+    assert "'mr_calc' is the data that lib/mr_calc.yml exports" in message
+    assert "`mr_calc: lib/mr_calc.yml`" in message and "take `_export` out" in message
+    assert "exports/" not in message  # not the build folder's export file
+
+
 @pytest.mark.parametrize("key", ["_doc", "_export", "_style"])
 def test_document_only_keys_are_rejected(project, tmp_path, key):
     write(tmp_path / "library" / "bad.yml", f"{key}: {{}}\nContent: text\n")

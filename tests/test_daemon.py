@@ -246,6 +246,23 @@ def test_project_lists_documents_with_their_status(tmp_path):
     assert steps["docs/calc.yml"]["path"] == str((root / "docs" / "calc.yml").resolve())
 
 
+def test_add_a_partial(tmp_path):
+    from ymprint.scaffold import ProjectConfig
+
+    root, config = make_project(tmp_path)
+    daemon, out = daemon_for()
+    daemon.handle(json.dumps({"id": 1, "cmd": "add", "path": str(root / "lib" / "mr-calc.yml"), "partial": True}))
+    added = messages(out)[-1]
+    assert added["event"] == "added" and added["registered"] == ["`_data`: mr_calc: lib/mr-calc.yml"]
+    daemon.handle(json.dumps({"id": 2, "cmd": "add", "path": str(root / "lib" / "b.yml"), "partial": "beam"}))
+    assert messages(out)[-1]["registered"] == ["`_data`: beam: lib/b.yml"]
+    data = ProjectConfig(config).data
+    assert dict(data["_data"]) == {"mr_calc": "lib/mr-calc.yml", "beam": "lib/b.yml"}
+    assert list(data["_build"]["documents"]) == []
+    daemon.handle(json.dumps({"id": 3, "cmd": "add", "path": str(root / "c.yml"), "partial": 3}))
+    assert messages(out)[-1]["event"] == "error"
+
+
 def test_project_outside_any_project(tmp_path):
     daemon, out = daemon_for()
     lonely = tmp_path / "lonely"
