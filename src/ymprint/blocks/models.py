@@ -250,7 +250,7 @@ class TableParams(BlockModel):
     """A table from data (a list of mappings, or a DataFrame), with display options."""
     data: Annotated[Any, WithJsonSchema({
         "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "object"}}],
-    })] = Field(description="A $var, a variable or _data name (a list of mappings or a DataFrame), or a list of mappings.")
+    })] = Field(description="A $var, a variable or _data name (a list of mappings or a DataFrame from any library: pandas, polars, pyarrow, DuckDB...), or a list of mappings.")
     columns: Optional[list[str]] = Field(None, description="The columns to show, in order.")
     headers: dict[str, str] = Field(default_factory=dict, description="Header text per column.")
     format: dict[str, str] = Field(default_factory=dict, description='A format string per column, e.g. "{:.2f}".')

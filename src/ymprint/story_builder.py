@@ -11,6 +11,7 @@ from .content_converters import (
     convert_table,
     frame_rows,
     is_table_data,
+    looks_like_a_frame,
     convert_ul,
     convert_ol,
 )
@@ -260,6 +261,11 @@ def convert_variable(value: str, context: dict) -> list:
     data = frame_rows(data)
     if is_table_data(data):
         return convert_table(data, context, templated=False)
+    if looks_like_a_frame(data):
+        raise YMPrintSyntaxException(
+            f"{value} is a {type(data).__name__}, a DataFrame ymprint reads through pyarrow: "
+            "install pyarrow (pip install pyarrow) where ymprint runs."
+        )
     raise YMPrintSyntaxException(
         f"{value} is a {type(data).__name__}, but a $VAR used as content must be a table: "
         "a list of mappings (one per row) or a DataFrame. To show a value as text, use {{" + name + "}} instead."
