@@ -285,6 +285,10 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         from_: Annotated[Optional[str], typer.Option(
             "--from", metavar="NAME", help="The file produces the data source NAME (`from:`), so it is built."
         )] = None,
+        partial: Annotated[Optional[str], typer.Option(
+            "--partial", metavar="NAME",
+            help="The file is a partial: declare it as NAME, for documents to `_include: NAME` (not built).",
+        )] = None,
         notes: Annotated[bool, typer.Option(
             "--notes", help="Start the file with notes listing the project's data sources."
         )] = False,
@@ -301,18 +305,19 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         Create a document or script and register it in the project config.
 
         A plain file goes in `_build.documents` (unless a glob there already
-        matches it); --data NAME declares it as a data source and --from NAME
-        as a producer of one. With no project yet, choose where to start one.
+        matches it); --data NAME declares it as a data source, --from NAME
+        as a producer of one, and --partial NAME as a partial that documents
+        include with `_include: NAME` (the project's `_add` rules don't apply). With no project yet, choose where to start one.
         The file is never overwritten: an existing file given --data (a
         spreadsheet, say) is registered as it is. A new document's first line
         points editors at the project's schema (`<app>.schema.json`, written or
         refreshed at the project root), so they check it as you type.
         """
         console = _console()
-        if data and from_:
-            _fail(console, "Use --data or --from, not both.", code=2)
-        if no_build and (data or from_):
-            _fail(console, "--no-build is for plain documents and scripts; --data and --from files are never in `_build`.", code=2)
+        if sum(bool(x) for x in (data, from_, partial)) > 1:
+            _fail(console, "Use one of --data, --from and --partial.", code=2)
+        if no_build and (data or from_ or partial):
+            _fail(console, "--no-build is for plain documents and scripts; --data, --from and --partial files are never in `_build`.", code=2)
         target = absolute(pathlib.Path(path))
         config = find_project_config(target.parent)
         if config is not None:
@@ -321,7 +326,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
             console.print(f"[yellow]{escape(str(target.name))} is not in a project yet.[/yellow]")
             folder = choose_folder(console, target.parent, "Where should the project config go?")
             config = create_project(console, folder, None, template=ym_app.project_template)
-        role = "data" if data else "from" if from_ else None
+        role = "data" if data else "from" if from_ else "partial" if partial else None
 
         def summary(result) -> None:
             if result.existing:
@@ -341,7 +346,7 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
 
         try:
             result = add_file(
-                ym_app, config, target, data_name=data or from_, role=role, notes=notes,
+                ym_app, config, target, data_name=data or from_ or partial, role=role, notes=notes,
                 build=not no_build, schema=not no_schema, on_written=summary,
             )
         except (ScaffoldError, YmprintAuthoringError) as exc:

@@ -450,7 +450,7 @@ def announce(event):
 | `app`, `project_root`, `config_path` | The application and the project being added to. |
 | `path` | The new file. `before_add` may change it. |
 | `kind` | `"document"` (`.yml`), `"script"` (`.py`) or `"data"` (with `--data`). |
-| `data_name`, `role` | The `--data`/`--from` name, and `"data"`, `"from"` or `None`. |
+| `data_name`, `role` | The `--data`/`--from`/`--partial` name, and `"data"`, `"from"`, `"partial"` or `None`. |
 | `notes` | Whether `--notes` was given. |
 | `vars` | Template variables: `title` (from the file name), `data_name`, `date`, `author`, `n` and `name` under [`_add` rules](starting-a-project.md#add-rules-add), and any a hook adds. |
 | `text` | The file's text, once the template step has run. |

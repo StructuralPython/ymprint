@@ -94,6 +94,12 @@ _data:
   beam_check: ../eng-lib/partials/beam_check.yml
 ```
 
+The entry is the file itself, not `from:`. A `from:` entry names the data a document
+*exports* when it is built, so `_include` refuses one and says how to declare the file
+instead. To start a new partial and declare it in one step, run
+`ymproj add lib/beam_check.yml --partial beam_check` (in YmStudio: **+ New**, then
+**Partial**). See [Adding files](starting-a-project.md).
+
 Then include it by name. The short form is `_include: beam_check`. The long form takes
 these options:
 

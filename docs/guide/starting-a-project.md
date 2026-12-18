@@ -11,6 +11,7 @@ ymproj init                                     # start a project
 ymproj add 4-design/design.yml --data design    # a data file, read as `design`
 ymproj add 3-analysis/frame.py --from frame     # a script that produces `frame`
 ymproj add 6-documentation/report.yml --notes   # a document `ym build` renders
+ymproj add lib/beam_check.yml --partial beam_check  # a partial, for `_include: beam_check`
 ymproj list                                     # what's in the project, and what's stale
 ymproj edit                                     # pick a document; open it with `ym live`
 ymproj rename 6-documentation/report.yml summary  # rename it; the config follows
@@ -74,6 +75,7 @@ file that exists already (a spreadsheet from a colleague, say) is registered as 
 | `add design.yml --data design` | A data file: any extension ymprint has a loader for (`.yml`, `.yaml`, `.json`, `.csv`, `.xlsx`). An existing file is left as it is. `add` can't start an empty workbook: make it in Excel first. | `_data: {design: design.yml}`. Not built. |
 | `add frame.py --from frame` | A script ending in `publish("frame", ...)`. | `_data: {frame: {from: frame.py}}`. |
 | `add caps.yml --from caps` | A document with an `_export: {}` to fill in. | `_data: {caps: {from: caps.yml}}`. |
+| `add lib/check.yml --partial check` | A [partial](partials.md): an opening comment, `_vars: {}` for its parameters, and a heading with content. | `_data: {check: lib/check.yml}`. Not built; documents `_include: check`. |
 
 After these five commands, the project config reads:
 
@@ -274,8 +276,9 @@ is `DN02`. Every setting is optional.
   git's `user.name`. `edit` doesn't offer the template as a document.
 - **`notes`** starts each new document with the data-source notes, as `--notes` does.
 
-The rules apply to plain documents. Files added with `--data` or `--from`, and scripts,
-are added as before. Changing the rules never rebuilds anything.
+The rules apply to plain documents. Files added with `--data`, `--from` or `--partial`,
+and scripts, are added as before: a partial isn't numbered, and doesn't start from the
+template. Changing the rules never rebuilds anything.
 
 ## Project templates
 
