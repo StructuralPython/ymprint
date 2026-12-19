@@ -413,6 +413,32 @@ def test_inspect_reads_unsaved_text(tmp_path):
     assert {v["name"]: v["repr"] for v in report["vars"]}["d"] == "7"
 
 
+def test_inspect_reports_what_an_include_leaves(tmp_path):
+    # A later block (an include, say) can use what an earlier include set: YmStudio
+    # reads the names before each block from this report.
+    from ymprint import story_builder
+
+    build_include = story_builder.build_include
+    (tmp_path / "total.yml").write_text("_vars:\n  n: 1\n_content:\n  - _py:\n      source: total = n * 2\n")
+    src = write_doc(tmp_path, text=(
+        "Notes:\n"
+        f"  - _include: {{path: {tmp_path / 'total.yml'}, with: {{n: 4}}}}\n"
+        f"  - _include: {{path: {tmp_path / 'total.yml'}, namespace: t2}}\n"
+        "  - _py:\n      source: s = total + t2['total']\n"
+    ))
+    code, events = converse(Ymprint(), {"id": 1, "cmd": "inspect", "source": str(src)})
+    report = next(e for e in events if e["event"] == "inspected")
+    assert report["error"] is None
+    mine = [b for b in report["blocks"] if not b.get("include")]
+    assert [b["key"] for b in mine] == ["_include", "_include", "_py"]
+    assert {"n", "total"} <= set(mine[0]["defined"])
+    assert mine[1]["defined"] == ["t2"] and "total" in mine[1]["available"]
+    assert {"total", "t2"} <= set(mine[2]["available"])
+    # The partial's own block is still reported, and marked.
+    assert any(b["key"] == "_py" and b.get("include") for b in report["blocks"])
+    assert story_builder.build_include is build_include
+
+
 def test_inspect_reports_what_ran_before_an_error(tmp_path):
     src = write_doc(tmp_path, text="Notes:\n  - _py:\n      source: a = 1\n  - _py:\n      source: b = 1 / 0\n")
     code, events = converse(Ymprint(), {"id": 1, "cmd": "inspect", "source": str(src)})
