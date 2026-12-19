@@ -370,12 +370,16 @@ def _scan_text(text: str, scan: _Scan, where: str) -> None:
                 scan.use(name, where)
 
 
-def _walk(node: Any, scan: _Scan, base: pathlib.Path, data: dict, info: PartialInfo, where: str = "text") -> None:
+def _walk(node: Any, scan: _Scan, base: pathlib.Path, data: dict, info: PartialInfo, where: str = "text", in_block: bool = False) -> None:
+    """Scans 'node' for names; 'in_block' when it's (part of) a block's value, whose keys are its fields."""
     if isinstance(node, str):
         _scan_text(node, scan, where)
     elif isinstance(node, list):
         for item in node:
-            _walk(item, scan, base, data, info, where)
+            _walk(item, scan, base, data, info, where, in_block)
+    elif isinstance(node, dict) and in_block:
+        for value in node.values():  # a block's fields (caption, echo...): not headings
+            _walk(value, scan, base, data, info, where, True)
     elif isinstance(node, dict):
         for key, value in node.items():
             key = str(key)
@@ -390,11 +394,11 @@ def _walk(node: Any, scan: _Scan, base: pathlib.Path, data: dict, info: PartialI
                 if isinstance(value, dict):
                     parameters = value.get("with")
                     for given in (parameters.values() if isinstance(parameters, dict) else ()):
-                        _walk(given, scan, base, data, info, key)  # its keys are names, not headings
+                        _walk(given, scan, base, data, info, key, True)  # its keys are names, not headings
                     if value.get("namespace"):
                         scan.set(str(value["namespace"]), key)
             elif code:
-                _walk(value, scan, base, data, info, key)
+                _walk(value, scan, base, data, info, key, True)
             else:
                 info.headings.append(key)
                 _scan_text(key, scan, "heading")
@@ -416,7 +420,7 @@ def _code_block(key: str, value: Any, scan: _Scan, base: pathlib.Path, data: dic
         _scan_python(source, scan, where)
     if isinstance(value, dict):
         rest = {k: v for k, v in value.items() if k not in ("source", "path")}
-        _walk(rest, scan, base, data, info, key)
+        _walk(rest, scan, base, data, info, key, True)
 
 
 def _comments(text: str) -> tuple[dict[str, str], Optional[str]]:

@@ -122,6 +122,33 @@ def test_headings_includes_and_namespaces(tmp_path):
     assert [u.name for u in info.creates] == ["so"]
 
 
+def test_a_blocks_fields_are_not_headings(tmp_path):
+    # `echo`, `caption`, `metrics`: a block's keys are its fields, at any depth.
+    partial = write(tmp_path / "p.yml", """
+        _vars:
+          rows: []
+        _content:
+          - _py:
+              echo: false
+              source: |
+                total = len(rows)
+          - _table:
+              data: $rows
+              format: {Fee: "{:,.0f}"}
+              caption: "{{ total }} rows"
+          - _kpi:
+              metrics:
+                - {label: Rows, value: "{{ count }}"}
+          - Summary:
+              - Done.
+    """)
+    info = describe(partial)
+    assert info.headings == ["Summary"]
+    # Names in the fields are still found.
+    assert [u.name for u in info.needs] == ["count"]
+    assert [u.name for u in info.creates] == ["total"]
+
+
 @pytest.mark.parametrize("name, text, message", [
     ("p.json", "{}", "must be a .yml"),
     ("p.yml", "", "is empty"),

@@ -9,7 +9,9 @@ and reports what it defined::
   (``_vars``, ``_data``, the block that created it, an import...).
 - "blocks": for each block, the names that existed before it ran
   ("available") and those it created ("defined"): what a ``{{ }}`` at that
-  point can use. A partial's blocks are marked ``"include": true``.
+  point can use. A partial's blocks are marked ``"include": true``. Each
+  ``_include`` is reported too, with the names it left in the document
+  (a namespace's name, or what the partial set), so a block after it knows them.
 - "templates": each ``{{ }}`` expression, evaluated where the document uses
   it: what the PDF shows, and whether a name in it is undefined there.
 - "error": why the render stopped, if it did; what ran before is still reported.
@@ -195,6 +197,31 @@ def watched_blocks(registry, blocks: list, running: list):
     return registry
 
 
+@contextmanager
+def watching_includes(blocks: list):
+    """Records each `_include` as a block: the names before it, and those it left."""
+    from . import story_builder
+
+    original = story_builder.build_include
+
+    def build_include(key, value, context, *args, **kwargs):
+        before = set(context["vars"].keys())
+        entry = {"key": key, "available": sorted(before)}
+        if inside_include():
+            entry["include"] = True  # an _include inside a partial
+        blocks.append(entry)
+        try:
+            return original(key, value, context, *args, **kwargs)
+        finally:
+            entry["defined"] = sorted(n for n in set(context["vars"].keys()) - before if not n.startswith("__"))
+
+    story_builder.build_include = build_include
+    try:
+        yield
+    finally:
+        story_builder.build_include = original
+
+
 def inspect_document(app: "Ymprint", source: str | Path, text: Optional[str] = None) -> dict:
     """
     Renders the document at 'source' once with 'app' (its 'text' instead of the
@@ -219,7 +246,7 @@ def inspect_document(app: "Ymprint", source: str | Path, text: Optional[str] = N
     app.render_blocks = lambda: watched_blocks(original_blocks(), blocks, running)  # type: ignore[method-assign]
     error = None
     try:
-        with watching_templates(evaluations, running), tempfile.TemporaryDirectory() as tmp:
+        with watching_templates(evaluations, running), watching_includes(blocks), tempfile.TemporaryDirectory() as tmp:
             try:
                 app.render(source, text=text, output=Path(tmp) / "inspect.pdf")
             except Exception as exc:  # report what was defined before the failure
