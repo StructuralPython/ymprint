@@ -11,7 +11,10 @@ Requests (``id`` is optional and echoed back in the reply)::
 
     {"id": 1, "cmd": "render", "source": "note.yml"}
         optional: "dest", "config", "vars": {...}, "only": {...},
-        "text": the document's unsaved text, rendered as if it were the file
+        "text": the document's unsaved text, rendered as if it were the file,
+        "report": true — the reply also carries what "inspect" reports
+        (variables, blocks with their `_py` outputs, templates), from this
+        same render, as "report"
     {"id": 2, "cmd": "forget", "source": "note.yml"}   # end that document's session
     {"id": 3, "cmd": "ping"}
     {"id": 4, "cmd": "project", "path": "note.yml"}    # the project around a file or folder
@@ -31,7 +34,8 @@ Events::
      "destination": "...", "trigger": null, "ms": 31, "locked": false,
      "inputs": [...], "warnings": [...], "slides": {...},  # "slides": a deck's layouts and
                                                              # where each slide's frames landed
-     "page": {"size": [w, h], "margins": {...}, "content": {"width", "height"}}}  # points
+     "page": {"size": [w, h], "margins": {...}, "content": {"width", "height"}},  # points
+     "report": {"vars": [...], "blocks": [...], "templates": {...}, "error": null}}  # with "report": true
     {"event": "rendered", "ok": false, ..., "error": {"kind": "authoring",
      "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
     {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...]}
@@ -81,7 +85,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -214,6 +218,7 @@ class Daemon:
 
     def render(
         self, session: LiveSession, trigger: Optional[Path] = None, request_id: Any = None, text: Optional[str] = None,
+        report: bool = False,
     ) -> None:
         started: dict[str, Any] = {
             "event": "rendering",
@@ -224,8 +229,20 @@ class Daemon:
             started["id"] = request_id
         self.send(started)
         with in_folder(session.source.resolve().parent):
-            result = session.render(trigger, text=text)
-        self.send(result_message(result, request_id))
+            if not report:
+                result = session.render(trigger, text=text)
+                self.send(result_message(result, request_id))
+                return
+            from ..inspect_vars import reporting
+
+            with reporting(self.app, session.source, text) as recorder:
+                result = session.render(trigger, text=text)
+            error = None if result.error is None else f"{type(result.error).__name__}: {result.error}"
+            details = recorder.result(error)
+        message = result_message(result, request_id)
+        # Values are described as text already; default=str covers anything a hook left.
+        message["report"] = json.loads(json.dumps(details, default=str))
+        self.send(message)
 
     def inspect(self, request: dict, request_id: Any) -> None:
         from ..inspect_vars import inspect_document
@@ -257,7 +274,7 @@ class Daemon:
                 text = request.get("text")
                 if text is not None and not isinstance(text, str):
                     raise ValueError("'text' is the document's text, a string")
-                self.render(self.session_for(request), request_id=request_id, text=text)
+                self.render(self.session_for(request), request_id=request_id, text=text, report=request.get("report") is True)
             elif cmd == "inspect":
                 self.inspect(request, request_id)
             elif cmd == "project":
