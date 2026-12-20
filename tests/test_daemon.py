@@ -513,3 +513,30 @@ def test_reports_the_page_for_the_drawing_editor(tmp_path):
         assert page["margins"] == {"top": 72.0, "right": 72.0, "bottom": 72.0, "left": 72.0}
         assert page["content"]["width"] == page["size"][0] - 144
         assert page["content"]["height"] == page["size"][1] - 144
+
+
+def test_a_program_the_document_starts_doesnt_write_into_the_messages(tmp_path):
+    # A real daemon process, whose document starts programs that write to fd 1 (with no
+    # newline, so their text would run into the next message) and writes there itself.
+    import subprocess
+    import sys
+
+    code = (
+        "import os, subprocess, sys\n"
+        "subprocess.run([sys.executable, '-c', 'import sys; sys.stdout.write(\"from a program\")'])\n"
+        "os.write(1, b'straight to fd 1')\n"
+        "import matplotlib; backend = matplotlib.get_backend()\n"
+    )
+    src = write_doc(tmp_path, text=PY_DOC.format(source=json.dumps(code)))
+    daemon = subprocess.Popen(
+        [sys.executable, "-c", "from ymprint.cli.main import app; app()", "daemon", "--no-watch"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=tmp_path,
+    )
+    requests = [{"id": 1, "cmd": "render", "source": str(src)}, {"id": 2, "cmd": "inspect", "source": str(src)}]
+    out, err = daemon.communicate("".join(json.dumps(r) + "\n" for r in requests), timeout=120)
+    messages = [json.loads(line) for line in out.splitlines() if line.strip()]  # every line is JSON
+    rendered = next(m for m in messages if m.get("event") == "rendered")
+    assert rendered["ok"], rendered
+    assert "from a program" in err and "straight to fd 1" in err
+    inspected = next(m for m in messages if m.get("event") == "inspected")
+    assert {v["name"]: v["repr"] for v in inspected["vars"]}["backend"].lower() == "agg"
