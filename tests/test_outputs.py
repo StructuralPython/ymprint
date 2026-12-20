@@ -67,6 +67,18 @@ def test_a_program_the_block_starts_is_captured_too(ctx):
     assert any("from a program" in o.get("text", "") for o in r.outputs)
 
 
+def test_a_programs_output_keeps_its_place_among_the_blocks_outputs(ctx):
+    r = run(ctx, """
+        import subprocess, sys
+        print("before")
+        subprocess.run([sys.executable, "-c", "print('from a program')"])
+        ym.display("shown")
+        print("after")
+    """)
+    texts = [o.get("text") or o.get("data") for o in r.outputs]
+    assert texts == ["before\nfrom a program\n", "'shown'", "after\n"]
+
+
 def test_the_last_bare_expression_is_shown(ctx):
     r = run(ctx, """
         x = 2

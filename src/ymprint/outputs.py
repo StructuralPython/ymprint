@@ -67,8 +67,19 @@ class BlockRun:
         self._text_chars = 0
         self._text_lines = 0
         self._text_cut = False
+        self._drain = None  # reads output that reached fds 1 and 2 since last time (see _fd_capture)
+
+    def _catch_up(self) -> None:
+        """Take in what programs wrote to fds 1 and 2 so far, so outputs keep their order."""
+        drain, self._drain = self._drain, None
+        if drain is not None:
+            try:
+                drain()
+            finally:
+                self._drain = drain
 
     def write(self, name: str, text: str) -> None:
+        self._catch_up()
         if not text:
             return
         if self._text_cut:
@@ -95,6 +106,7 @@ class BlockRun:
                                          f"or {MAX_TEXT_CHARS:,} characters.\n"})
 
     def display(self, value: Any) -> None:
+        self._catch_up()
         item = display_item(value)
         size = len(item.get("data", ""))
         if size > MAX_ITEM_BYTES:
@@ -104,6 +116,7 @@ class BlockRun:
         self.outputs.append(item)
 
     def error(self, exc: BaseException) -> None:
+        self._catch_up()
         self.outputs.append({"type": "error", "text": error_text(exc)})
 
     def report(self) -> dict:
@@ -200,8 +213,8 @@ class _Stream(io.TextIOBase):
 def _fd_capture(run: BlockRun) -> Iterator[None]:
     """
     Output written straight to file descriptors 1 and 2 while the block runs (a
-    program it starts, a C extension's printf) goes to temporary files, then into
-    the run after the block's own prints. Where descriptors can't be redirected
+    program it starts, a C extension's printf) goes to temporary files, read into
+    the run before each of the block's own outputs, so the order holds. Where descriptors can't be redirected
     (no real fds, as under some test runners), this does nothing.
     """
     try:
@@ -210,6 +223,16 @@ def _fd_capture(run: BlockRun) -> Iterator[None]:
         yield
         return
     files = [tempfile.TemporaryFile(), tempfile.TemporaryFile()]
+    read = [0, 0]
+
+    def drain() -> None:
+        for i, (name, f) in enumerate(zip(("stdout", "stderr"), files)):
+            size = os.fstat(f.fileno()).st_size
+            if size > read[i]:
+                data = os.pread(f.fileno(), size - read[i], read[i]) if hasattr(os, "pread") else _read_at(f, read[i], size)
+                read[i] = size
+                run.write(name, data.decode("utf-8", errors="replace"))
+
     handles = _std_handles()
     try:
         for f in sys.__stdout__, sys.__stderr__:
@@ -220,6 +243,7 @@ def _fd_capture(run: BlockRun) -> Iterator[None]:
         os.dup2(files[0].fileno(), 1)
         os.dup2(files[1].fileno(), 2)
         _set_std_handles((1, 2))
+        run._drain = drain
         yield
     finally:
         for f in sys.__stdout__, sys.__stderr__:
@@ -232,10 +256,16 @@ def _fd_capture(run: BlockRun) -> Iterator[None]:
         _restore_std_handles(handles)
         for fd in saved:
             os.close(fd)
-        for name, f in zip(("stdout", "stderr"), files):
-            f.seek(0)
-            run.write(name, f.read().decode("utf-8", errors="replace"))
+        run._drain = None
+        drain()
+        for f in files:
             f.close()
+
+
+def _read_at(f, start: int, end: int) -> bytes:
+    """f's bytes from 'start' to 'end' (where os.pread is missing: Windows)."""
+    f.seek(start)
+    return f.read(end - start)
 
 
 def _std_handles():
