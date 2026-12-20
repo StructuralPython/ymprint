@@ -592,6 +592,16 @@ class YmContext:
         """The resolved path of data source 'name', for code that does its own I/O."""
         return self.catalog.path(name)
 
+    def display(self, value) -> None:
+        """
+        Show 'value' in YmStudio's output area under this `_py` block, as a value
+        on the block's last line is shown. Nothing happens in `ym build` or
+        `ym convert`: it never reaches the PDF.
+        """
+        from .outputs import display
+
+        display(value)
+
 
 def build_document_vars(
     document_vars: Mapping,

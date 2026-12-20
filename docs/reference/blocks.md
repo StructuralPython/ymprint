@@ -430,6 +430,14 @@ Both the `|` and `>` character are part of the YAML spec.
 | `theme` | | from the text style | `light` or `dark`, as for [`_code`](#block-code). |
 | `size` | | from the text style | Text size in points, as for `_code`. |
 
+**Output in YmStudio.** YmStudio shows what a `_py` block printed in an output area
+under the block, like a Jupyter cell's output, along with the value of a bare
+expression on its last line (end the line with `;` to hide it) and anything passed
+to `ym.display(value)`. Values use Jupyter's display methods (`_repr_html_`,
+`_repr_svg_`, `_repr_png_`, ...); a matplotlib `Figure` shows as the SVG that
+`_matplotfig` prints. Only static output is shown: no LaTeX, and no HTML that needs
+JavaScript. None of it reaches the PDF, and `ym build` and `ym convert` print as before.
+
 :::{warning}
 `_py` runs `exec()` in the **same** Python environment as YMPrint. External subprocess
 isolation is not currently implemented. Only run documents you trust.
