@@ -165,6 +165,15 @@ so it never outlives the editor that started it.
 - `render` with `text` renders that text as if it were the file at `source`, an editor's
   unsaved changes: relative paths, config discovery and error messages are the file's. The
   file isn't read or written.
+- `render` with `"report": true` also returns what `inspect` would, from the same run, in
+  the `rendered` event's `report`, so an editor needn't run the document twice. Each of its
+  `blocks` then has `outputs`: what a `_py` block printed (its own and any program it
+  started, in order), its last value and what it passed to `ym.display()`, and an error that
+  stopped it. An output is `{"type": "stream", "name": "stdout", "text": ...}`,
+  `{"type": "display", "mime": ..., "data": ..., "type_name": ...}` (the richest of
+  `text/html`, `image/svg+xml`, `image/png`, `image/jpeg`, `text/markdown` and
+  `text/plain`; HTML that needs scripts is passed over, with a `note`) or
+  `{"type": "error", "text": ...}`. The block's `ms` is how long it ran.
 - `project` describes the project around a file or folder: its `root`, `config`, `steps`
   (each document and script, with `id`, `path`, `kind`, `origin`, and the `status` and
   `reasons` a dry-run build gives) and `sources`. Outside any project, `root` is `null`.
@@ -191,7 +200,10 @@ so it never outlives the editor that started it.
 Each render and inspection runs in its document's folder, where its Python opens relative
 files, so one daemon serves documents anywhere (`any_folder` in `features`). The documents'
 Python, and any program it starts, read an empty stdin: the request pipe is the daemon's
-alone, so nothing can wait on it or read a request meant for the daemon.
+alone, so nothing can wait on it or read a request meant for the daemon. Their stdout goes
+to the daemon's stderr, since the daemon writes its messages to a stdout of its own, so a
+program's output can't break a message. matplotlib runs headless (`MPLBACKEND=Agg`, unless
+it is set).
 
 Each document gets a session that lasts until it's forgotten, so a locked destination is
 handled as in live mode: the daemon renders to a local preview copy (`"locked": true`, and
@@ -200,7 +212,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.34.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.35.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -252,7 +264,7 @@ A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
 `block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
-`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 
