@@ -246,8 +246,9 @@ Report:
   - _py:
       echo: false
       source: |
-        import matplotlib.pyplot as plt
-        fig, ax = plt.subplots()
+        from matplotlib.figure import Figure
+        fig = Figure()
+        ax = fig.subplots()
         ax.plot([0, 1, 2], [0, 1, 4])
   - _matplotfig:
       fig: $fig
@@ -265,7 +266,19 @@ Report:
 | --- | --- | --- | --- |
 | `fig` | ✅ | — | A matplotlib `Figure`, passed as `$var`. |
 | `caption` | | `""` | Caption text shown below the figure. |
-| `scale_ratio` | | `0.8` | Scale factor relative to the available content width. The figure image is automatically shrunk to fit the frame if it would overflow.|
+| `scale_ratio` | | `0.8` | Scale factor relative to the available content width. The figure is automatically shrunk to fit the frame if it would overflow.|
+| `raster` | | `false` | Print the figure as a PNG at the figure's dpi instead of as vector graphics. |
+
+The figure prints as **vector graphics**: it stays sharp at any zoom, and its text is
+drawn as outlines, so it looks the same whatever fonts are installed. Two kinds of
+figure print as an image instead, with a warning that says why:
+
+- one that uses **hatching** (`hatch="//"`), which can't be drawn as vector graphics here;
+- one with more than **50,000 markers** (a large scatter plot). Draw the heavy
+  artists with `rasterized=True` (`ax.scatter(x, y, rasterized=True)`) to keep the
+  axes and text vector, or set `raster: true`.
+
+`raster: true` prints any figure as an image, without the warning.
 
 :::{note}
 `matplotlib` is an optional dependency — install it in the same environment as YMPrint to
