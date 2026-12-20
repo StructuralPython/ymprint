@@ -16,6 +16,13 @@ and reports what it defined::
   it: what the PDF shows, and whether a name in it is undefined there.
 - "error": why the render stopped, if it did; what ran before is still reported.
 
+A `_py` block's entry in "blocks" also has its "outputs" (what it printed and
+showed, see :mod:`ymprint.outputs`) and "ms", its run time.
+
+:func:`reporting` records all this during any render of the document, so an
+editor can get the PDF and the report from one run (``ym daemon``'s ``render``
+with ``"report": true``); :func:`inspect_document` renders once just to report.
+
 It runs inside the application that renders the document, so a custom app's
 blocks, templates, fonts and hooks all apply. ``ym daemon`` answers an
 ``inspect`` request with it; YmStudio used to run its own copy of this code
@@ -32,7 +39,7 @@ import tempfile
 from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Iterator, Optional
 
 if TYPE_CHECKING:
     from .app import Ymprint
@@ -167,8 +174,8 @@ def watching_templates(evaluations: dict, running: list):
         table_block.render_template = original_table
 
 
-def watched_blocks(registry, blocks: list, running: list):
-    """A copy of 'registry' whose blocks record the names around each one."""
+def watched_blocks(registry, blocks: list, running: list, capture=None):
+    """A copy of 'registry' whose blocks record the names around each one (and, with 'capture', their outputs)."""
     registry = registry.copy()
     for code in registry.codes():
         convert = registry.get(code)
@@ -185,10 +192,15 @@ def watched_blocks(registry, blocks: list, running: list):
                 entry["include"] = True  # a partial's block: not one of the document's
             blocks.append(entry)
             running.append(block_key)
+            previous = capture.entry if capture is not None else None
+            if capture is not None:
+                capture.entry = entry  # a _py run attaches its outputs here
             try:
                 return _convert(block_key, block_value, context)
             finally:
                 running.pop()
+                if capture is not None:
+                    capture.entry = previous
                 entry["defined"] = sorted(n for n in set(context["vars"].keys()) - before if not n.startswith("__"))
 
         functools.update_wrapper(wrapped, convert)
@@ -222,84 +234,124 @@ def watching_includes(blocks: list):
         story_builder.build_include = original
 
 
+class Report:
+    """What :func:`reporting` records during a render; :meth:`result` gives the report."""
+
+    def __init__(self, source: Path, text: str, capture):
+        self.source = source
+        self.text = text
+        self.capture = capture
+        self.context: Optional[dict] = None
+        self.blocks: list[dict] = []
+        self.running: list[str] = []  # the block keys being converted, innermost last
+        self.evaluations: dict = {}
+
+    def restart(self, context: dict) -> None:
+        """A render began (again: a locked destination renders twice): start the record over."""
+        self.context = context
+        self.blocks.clear()
+        self.evaluations.clear()
+        self.capture.runs.clear()
+
+    def result(self, error: Optional[str] = None) -> dict:
+        """The report (see the module's docstring), with 'error' as why the render stopped."""
+        from .yaml_loader import load_yaml_text
+
+        blocks = self.blocks
+        for entry in blocks:
+            run = entry.pop("run", None)
+            if run is not None:
+                entry.update(run.report())
+        context = self.context
+        if context is None:
+            return {"vars": [], "blocks": blocks, "templates": self.evaluations, "error": error or "The document did not load."}
+        vars_ = context["vars"]
+
+        try:
+            data = load_yaml_text(self.text, self.source) or {}
+        except Exception:
+            data = {}
+        declared = set((data.get("_vars") or {}).keys()) if isinstance(data, dict) else set()
+
+        catalog = getattr(vars_, "catalog", None)
+        data_names = set(catalog.names()) if catalog is not None else set()
+        created_by: dict[str, str] = {}
+        for b in blocks:
+            for name in b.get("defined", []):
+                created_by.setdefault(name, b["key"])
+
+        names = list(vars_.keys()) + [n for n in sorted(data_names) if n not in vars_]
+        out = []
+        for name in names:
+            if name.startswith("__"):
+                continue
+            try:
+                value = vars_[name]  # loads a data source that wasn't used yet
+            except Exception as exc:
+                out.append({"name": name, "type": "error", "repr": short(str(exc)), "source": "_data"})
+                continue
+            if type(value).__name__ == "module" or callable(value) and not hasattr(value, "__dict__"):
+                kind = "import"
+            elif name in declared:
+                kind = "_vars"
+            elif name in data_names:
+                kind = "_data"
+            elif name == "ym":
+                kind = "ym"
+            elif name in created_by:
+                kind = created_by[name]
+            else:
+                kind = "runtime"
+            if type(value).__name__ == "module":
+                out.append({"name": name, "type": "module", "repr": value.__name__, "source": created_by.get(name, kind)})
+                continue
+            out.append(describe(name, value, source=kind))
+        return {"vars": out, "blocks": blocks, "templates": self.evaluations, "error": error}
+
+
+@contextmanager
+def reporting(app: "Ymprint", source: str | Path, text: Optional[str] = None) -> Iterator[Report]:
+    """
+    While active, renders by 'app' record what :func:`inspect_document`
+    reports, `_py` outputs included; :meth:`Report.result` gives it afterwards.
+    'text' is the document's text if it isn't the file's. The application is
+    left as it was.
+    """
+    from . import outputs
+
+    source = Path(source).resolve()
+    if text is None:
+        text = source.read_text(encoding="utf-8-sig")
+    original_blocks = app.render_blocks
+    with outputs.capturing() as capture:
+        report = Report(source, text, capture)
+
+        def keep_context(event, context):
+            report.restart(context)
+
+        app.hooks.on_context.append(keep_context)
+        app.render_blocks = lambda: watched_blocks(original_blocks(), report.blocks, report.running, capture)  # type: ignore[method-assign]
+        try:
+            with watching_templates(report.evaluations, report.running), watching_includes(report.blocks):
+                yield report
+        finally:
+            app.hooks.on_context.remove(keep_context)
+            if "render_blocks" in vars(app):
+                del app.render_blocks
+            else:  # an app that set it on the instance itself
+                app.render_blocks = original_blocks  # type: ignore[method-assign]
+
+
 def inspect_document(app: "Ymprint", source: str | Path, text: Optional[str] = None) -> dict:
     """
     Renders the document at 'source' once with 'app' (its 'text' instead of the
     file's, if given) and reports its variables; see the module's docstring.
     The application is left as it was.
     """
-    from .yaml_loader import load_yaml_text
-
-    source = Path(source).resolve()
-    if text is None:
-        text = source.read_text(encoding="utf-8-sig")
-    captured: dict = {}
-    blocks: list[dict] = []
-    running: list[str] = []  # the block keys being converted, innermost last
-    evaluations: dict = {}
-
-    def keep_context(event, context):
-        captured["context"] = context
-
-    original_blocks = app.render_blocks
-    app.hooks.on_context.append(keep_context)
-    app.render_blocks = lambda: watched_blocks(original_blocks(), blocks, running)  # type: ignore[method-assign]
     error = None
-    try:
-        with watching_templates(evaluations, running), watching_includes(blocks), tempfile.TemporaryDirectory() as tmp:
-            try:
-                app.render(source, text=text, output=Path(tmp) / "inspect.pdf")
-            except Exception as exc:  # report what was defined before the failure
-                error = f"{type(exc).__name__}: {exc}"
-    finally:
-        app.hooks.on_context.remove(keep_context)
-        if "render_blocks" in vars(app):
-            del app.render_blocks
-        else:  # an app that set it on the instance itself
-            app.render_blocks = original_blocks  # type: ignore[method-assign]
-
-    context = captured.get("context")
-    if context is None:
-        return {"vars": [], "blocks": blocks, "templates": evaluations, "error": error or "The document did not load."}
-    vars_ = context["vars"]
-
-    try:
-        data = load_yaml_text(text, source) or {}
-    except Exception:
-        data = {}
-    declared = set((data.get("_vars") or {}).keys()) if isinstance(data, dict) else set()
-
-    catalog = getattr(vars_, "catalog", None)
-    data_names = set(catalog.names()) if catalog is not None else set()
-    created_by: dict[str, str] = {}
-    for b in blocks:
-        for name in b.get("defined", []):
-            created_by.setdefault(name, b["key"])
-
-    names = list(vars_.keys()) + [n for n in sorted(data_names) if n not in vars_]
-    out = []
-    for name in names:
-        if name.startswith("__"):
-            continue
+    with reporting(app, source, text) as report, tempfile.TemporaryDirectory() as tmp:
         try:
-            value = vars_[name]  # loads a data source that wasn't used yet
-        except Exception as exc:
-            out.append({"name": name, "type": "error", "repr": short(str(exc)), "source": "_data"})
-            continue
-        if type(value).__name__ == "module" or callable(value) and not hasattr(value, "__dict__"):
-            kind = "import"
-        elif name in declared:
-            kind = "_vars"
-        elif name in data_names:
-            kind = "_data"
-        elif name == "ym":
-            kind = "ym"
-        elif name in created_by:
-            kind = created_by[name]
-        else:
-            kind = "runtime"
-        if type(value).__name__ == "module":
-            out.append({"name": name, "type": "module", "repr": value.__name__, "source": created_by.get(name, kind)})
-            continue
-        out.append(describe(name, value, source=kind))
-    return {"vars": out, "blocks": blocks, "templates": evaluations, "error": error}
+            app.render(report.source, text=report.text, output=Path(tmp) / "inspect.pdf")
+        except Exception as exc:  # report what was defined before the failure
+            error = f"{type(exc).__name__}: {exc}"
+    return report.result(error)

@@ -540,3 +540,65 @@ def test_a_program_the_document_starts_doesnt_write_into_the_messages(tmp_path):
     assert "from a program" in err and "straight to fd 1" in err
     inspected = next(m for m in messages if m.get("event") == "inspected")
     assert {v["name"]: v["repr"] for v in inspected["vars"]}["backend"].lower() == "agg"
+
+
+def test_a_render_with_report_returns_the_pdf_and_the_report_from_one_run(tmp_path):
+    runs = tmp_path / "runs.txt"
+    code = (
+        f"open({str(runs)!r}, 'a').write('run\\n')\n"
+        "d = 21 * 2\n"
+        "print('d is', d)\n"
+        "{'d': d}\n"
+    )
+    src = write_doc(tmp_path, text=PY_DOC.format(source=json.dumps(code)))
+    _, events = converse(Ymprint(), {"id": 1, "cmd": "render", "source": str(src), "report": True})
+    rendered = next(e for e in events if e["event"] == "rendered")
+    assert rendered["ok"], rendered
+    assert runs.read_text() == "run\n"  # one run for the PDF and the report
+    report = rendered["report"]
+    assert {v["name"]: v.get("json") for v in report["vars"]}["d"] == 42
+    [py] = [b for b in report["blocks"] if b["key"] == "_py"]
+    assert py["outputs"] == [
+        {"type": "stream", "name": "stdout", "text": "d is 42\n"},
+        {"type": "display", "mime": "text/plain", "data": "{'d': 42}", "type_name": "dict"},
+    ]
+    assert py["ms"] >= 0
+    assert report["templates"]["d"][0]["output"] == "42"
+
+
+def test_a_render_without_report_has_none(tmp_path):
+    src = write_doc(tmp_path, text=PY_DOC.format(source=json.dumps("d = 1")))
+    _, events = converse(Ymprint(), {"id": 1, "cmd": "render", "source": str(src)})
+    assert "report" not in next(e for e in events if e["event"] == "rendered")
+
+
+def test_a_failed_render_reports_what_ran_and_the_error_on_its_block(tmp_path):
+    text = """\
+Notes:
+  - _py:
+      source: "print('first')\\nok = 1"
+  - _py:
+      source: "print('second')\\n1 / 0"
+"""
+    src = write_doc(tmp_path, text=text)
+    _, events = converse(Ymprint(), {"id": 1, "cmd": "render", "source": str(src), "report": True})
+    rendered = next(e for e in events if e["event"] == "rendered")
+    assert not rendered["ok"]
+    report = rendered["report"]
+    assert "ZeroDivisionError" in report["error"]
+    first, second = [b for b in report["blocks"] if b["key"].startswith("_py")]
+    assert first["outputs"] == [{"type": "stream", "name": "stdout", "text": "first\n"}]
+    assert second["outputs"][0]["text"] == "second\n"
+    assert second["outputs"][-1]["type"] == "error" and "ZeroDivisionError" in second["outputs"][-1]["text"]
+
+
+def test_inspect_reports_outputs_too(tmp_path):
+    src = write_doc(tmp_path, text=PY_DOC.format(source=json.dumps("d = 1\nprint('hi')")))
+    _, events = converse(Ymprint(), {"id": 1, "cmd": "inspect", "source": str(src)})
+    [py] = [b for b in events[-2 if events[-1]["event"] == "bye" else -1]["blocks"] if b["key"] == "_py"]
+    assert py["outputs"] == [{"type": "stream", "name": "stdout", "text": "hi\n"}]
+
+
+def test_ready_lists_render_report_and_outputs():
+    _, events = converse(Ymprint())
+    assert {"render_report", "outputs"} <= set(events[0]["features"])
