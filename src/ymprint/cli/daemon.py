@@ -3,7 +3,8 @@
 The daemon keeps the application loaded and renders on request, so an editor
 pays for Python's imports once rather than on every preview. It reads one JSON
 object per line on stdin and writes one per line on stdout; anything else
-(prints from a document's Python, warnings) goes to stderr. It ends when stdin
+(prints from a document's Python, warnings, the output of programs it starts)
+goes to stderr. matplotlib draws off-screen (``MPLBACKEND=Agg`` unless set). It ends when stdin
 closes, so it never outlives the editor that started it.
 
 Requests (``id`` is optional and echoed back in the reply)::
@@ -497,6 +498,36 @@ def _private_stdin() -> Optional[IO[str]]:
     return open(requests, encoding="utf-8", errors="replace")
 
 
+def _private_stdout() -> Optional[IO[str]]:
+    """
+    The messages' pipe, kept for the daemon alone: a copy of stdout that programs
+    don't inherit, while stdout itself (fd 1, and on Windows the process's
+    standard output handle) becomes a copy of stderr. Output that bypasses
+    ``sys.stdout`` (a program the document starts, a C extension's printf) then
+    goes to stderr with the document's prints, instead of into the messages
+    where it would break a line of JSON. None when stdout isn't a real file
+    (as under a test runner).
+    """
+    try:
+        if sys.stdout is None or sys.stdout.fileno() != 1:
+            return None
+        sys.stdout.flush()
+        messages = os.dup(1)  # not inheritable (PEP 446)
+    except (AttributeError, OSError, ValueError, io.UnsupportedOperation):
+        return None
+    try:
+        os.dup2(2, 1)
+        if sys.platform == "win32":
+            # A child's stdout goes to the standard handle, not fd 1.
+            import ctypes
+            import msvcrt
+
+            ctypes.windll.kernel32.SetStdHandle(-11, msvcrt.get_osfhandle(1))  # STD_OUTPUT_HANDLE
+    except OSError as exc:
+        print(f"stdout is shared with the documents' programs: {exc}", file=sys.stderr)
+    return open(messages, "w", encoding="utf-8", newline="\n")
+
+
 def run_daemon(
     app: "Ymprint",
     source: Optional[str | Path] = None,
@@ -516,7 +547,10 @@ def run_daemon(
 
     # Requests are read as UTF-8 whatever the console's code page.
     stdin = stdin or _private_stdin() or io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
-    out = stdout or sys.stdout
+    out = stdout or _private_stdout() or sys.stdout
+    # pyplot in a document draws off-screen: a GUI backend's window (plt.show())
+    # would wait for someone to close it, and the daemon with it.
+    os.environ.setdefault("MPLBACKEND", "Agg")
     # Prints from the documents' Python must not mix with the messages.
     real_stdout, sys.stdout = sys.stdout, sys.stderr
     daemon = Daemon(app, out, watch=watch)
