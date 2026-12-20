@@ -24,7 +24,7 @@ HELP_TEXTS: dict[str, dict] = {
     },
     "_matplotfig": {
         "kind": "block",
-        "summary": "A matplotlib Figure built in a _py block, passed as $var.",
+        "summary": "A matplotlib Figure built in a _py block, passed as $var; printed as vector graphics (raster: true for a PNG).",
         "example": "_matplotfig:\n  fig: $fig\n  caption: \"Figure 2: Moment diagram\"",
     },
     "_info": {

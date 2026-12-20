@@ -244,6 +244,7 @@ class FigureParams(BlockModel):
         description="The Figure, as $var.")
     caption: Text = Field("", description="Text below the figure.")
     scale_ratio: Ratio = Field(0.8, description="Fraction of the content width.")
+    raster: bool = Field(False, description="Print the figure as a PNG at the figure's dpi instead of as vector graphics: for a figure too heavy, or one that doesn't draw right as vector.")
 
 
 class TableParams(BlockModel):

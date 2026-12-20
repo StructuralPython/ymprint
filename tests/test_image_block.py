@@ -96,6 +96,106 @@ def test_matplotfig_caption_renders_variables(ctx):
     assert _rows(flowables)[1][0].text == "Moment diagram"
 
 
+def _figure(**kw):
+    from matplotlib.figure import Figure
+
+    fig = Figure(figsize=(3, 2))
+    ax = fig.subplots()
+    return fig, ax
+
+
+def test_a_figure_prints_as_vector_graphics_at_its_scaled_size(ctx):
+    pytest.importorskip("matplotlib")
+    from reportlab.graphics.shapes import Drawing
+
+    fig, ax = _figure()
+    ax.plot([0, 1, 2], [0, 1, 4])
+    flowables = convert_blocks("_matplotfig", {"fig": fig, "scale_ratio": 0.5}, ctx)
+    figure = _rows(flowables)[0][0]
+    assert isinstance(figure, Drawing)
+    assert figure.width == pytest.approx(3 * 72 * 0.5)
+    assert figure.height == pytest.approx(2 * 72 * 0.5)
+
+
+def test_raster_prints_a_figure_as_an_image(ctx):
+    pytest.importorskip("matplotlib")
+    from reportlab.platypus import Image
+
+    fig, ax = _figure()
+    ax.plot([0, 1], [0, 1])
+    flowables = convert_blocks("_matplotfig", {"fig": fig, "raster": True}, ctx)
+    assert isinstance(_rows(flowables)[0][0], Image)
+
+
+def test_figure_svg_is_the_same_for_the_same_figure():
+    pytest.importorskip("matplotlib")
+    from ymprint.blocks.matplotfig_block import figure_svg
+
+    fig, ax = _figure()
+    ax.plot([0, 1], [0, 1])
+    ax.set_title("Title")
+    first = figure_svg(fig)
+    assert first == figure_svg(fig)
+    assert b"<text" not in first  # text is drawn as outlines
+
+
+def test_a_hatched_figure_prints_as_an_image_with_a_warning(ctx):
+    pytest.importorskip("matplotlib")
+    from reportlab.platypus import Image
+
+    fig, ax = _figure()
+    ax.bar(["A", "B"], [1, 2], hatch="//")
+    with pytest.warns(UserWarning, match="hatching.*raster: true"):
+        flowables = convert_blocks("_matplotfig", {"fig": fig}, ctx)
+    assert isinstance(_rows(flowables)[0][0], Image)
+
+
+def test_a_figure_with_many_markers_keeps_all_of_them(ctx):
+    # svglib stops expanding <use> after its limits and drops what follows (here the
+    # title); a figure's own SVG gets limits that fit its markers.
+    pytest.importorskip("matplotlib")
+    import warnings
+
+    import numpy as np
+    from reportlab.graphics.shapes import Drawing
+
+    fig, ax = _figure()
+    rng = np.random.default_rng(0)
+    ax.scatter(rng.normal(size=15000), rng.normal(size=15000), s=1)
+    ax.set_title("Title last")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        flowables = convert_blocks("_matplotfig", {"fig": fig}, ctx)
+    figure = _rows(flowables)[0][0]
+    assert isinstance(figure, Drawing)
+
+    def count(node):
+        return 1 + sum(count(c) for c in getattr(node, "contents", []))
+
+    assert count(figure) > 15000
+
+
+def test_too_many_markers_print_as_an_image_with_a_warning(ctx, monkeypatch):
+    pytest.importorskip("matplotlib")
+    from reportlab.platypus import Image
+
+    from ymprint.blocks import matplotfig_block
+
+    monkeypatch.setattr(matplotfig_block, "MAX_VECTOR_MARKERS", 50)
+    fig, ax = _figure()
+    ax.scatter(range(100), range(100))
+    with pytest.warns(UserWarning, match=r"\d+ markers.*rasterized=True"):
+        flowables = convert_blocks("_matplotfig", {"fig": fig}, ctx)
+    assert isinstance(_rows(flowables)[0][0], Image)
+
+
+def test_fig_must_be_a_figure(ctx):
+    from ymprint.errors import BlockError
+
+    with pytest.raises(BlockError, match="not a matplotlib Figure"):
+        convert_blocks("_matplotfig", {"fig": 3}, ctx)
+
+
 # --- SVG images and drawings -----------------------------------------------------------
 
 MM = 72 / 25.4
