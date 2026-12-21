@@ -2,6 +2,7 @@
 import html
 import json
 import pathlib
+import re
 from types import SimpleNamespace
 
 import pymupdf as mu
@@ -29,7 +30,7 @@ ITEMS = [
     {"type": "leader", "id": "n1", "frame": "box", "line": [[218, 30], [330, -30], [345, -30]], "arrow": [[210, 20], [218, 24], [214, 28]],
      "box": [345, -42, 96, 24], "note": {"text": "SEE DETAIL 4", "x": 349, "y": -40, "w": 88, "h": 20, "size": 14, "align": "center", "angle": 0, "color": "#1e1e1e", "opacity": 1},
      "color": "#1e1e1e", "fill": "#ffffff", "width": 0.265, "dash": None, "opacity": 1},
-    {"type": "dimension", "id": "d1", "ext": [[[10, 130], [10, 170]], [[210, 130], [210, 170]]], "line": [[10, 160], [210, 160]],
+    {"type": "dimension", "id": "d1", "measured": [[10, 126], [210, 126]], "ext": [[[10, 130], [10, 170]], [[210, 130], [210, 170]]], "line": [[10, 160], [210, 160]],
      "arrows": [[[10, 160], [19, 158], [19, 162]], [[210, 160], [201, 158], [201, 162]]],
      "note": {"text": "5.00", "x": 95, "y": 138, "w": 30, "h": 18, "size": 14, "align": "center", "angle": 0, "color": "#1e1e1e", "opacity": 1},
      "color": "#1e1e1e", "fill": None, "width": 0.265, "dash": None, "opacity": 1},
@@ -71,7 +72,7 @@ def test_everything_drawn_becomes_an_annotation(tmp_path):
     # A blank page the drawing's size.
     assert page.rect.width == pytest.approx(600 * 0.75, abs=0.1) and page.rect.height == pytest.approx(500 * 0.75, abs=0.1)
     assert [a.type[1] for a in annots] == [
-        "Square", "Polygon", "Circle", "Line", "PolyLine", "Polygon", "Ink", "FreeText", "FreeText", "Line", "Line", "Line", "FreeText",
+        "Square", "Polygon", "Circle", "Line", "PolyLine", "Polygon", "Ink", "FreeText", "FreeText", "Line",
     ]
     rect = annots[0]
     # Where the drawing put it: (10, 20) is the viewBox's corner + (0, 70) units.
@@ -96,9 +97,10 @@ def test_appearances_have_square_ends_linetypes_and_open_arrowheads(tmp_path):
     # The dimension's arrowheads are open: two barbs each, stroked through the tip, nothing filled.
     dim = by_subject["dimension"]
     ap = _ap(doc, dim)
-    assert ap.count("[] 0 d 2 j") == 2 and " rg" not in ap and " b\n" not in ap and " f\n" not in ap
+    assert ap.count("[] 0 d 2 j") == 2 and " b\n" not in ap and " f\n" not in ap and " B\n" not in ap
     pen_paths = [l for l in ap.splitlines() if l.endswith(" S")]
-    assert len(pen_paths) == 3 and all(l.count(" l") == 2 for l in pen_paths[1:])  # line, then barb-tip-barb twice
+    # Two extension lines, the dimension line, then barb-tip-barb twice.
+    assert len(pen_paths) == 5 and all(l.count(" l") == 2 for l in pen_paths[3:])
     assert doc.xref_get_key(dim.xref, "IT") == ("name", "/LineDimension")
     assert dim.info["content"] == "5.00"
     assert dim.line_ends == (mu.PDF_ANNOT_LE_OPEN_ARROW, mu.PDF_ANNOT_LE_OPEN_ARROW)
@@ -194,7 +196,7 @@ def test_ym_build_writes_the_export_to_the_build_folder(tmp_path, ctx):
     convert_blocks("_drawing", {"source": "plan.svg", "export": "plan-markup.pdf"}, ctx)
     out = tmp_path / "build" / "plan-markup.pdf"
     assert out.is_file() and event.written == [out.resolve()]
-    assert len(list(mu.open(out)[0].annots())) == 13
+    assert len(list(mu.open(out)[0].annots())) == 10
 
 
 @pytest.mark.parametrize("mode", ["convert", "live"])
@@ -222,3 +224,103 @@ def test_an_old_drawing_in_a_build_is_an_error_that_says_what_to_do(tmp_path, ct
     ctx["render_event"] = _event(tmp_path, "build")
     with pytest.raises(BlockError, match="drawing editor"):
         convert_blocks("_drawing", {"source": "plan.svg", "export": "plan-markup.pdf"}, ctx)
+
+
+# --- dimensions as PDF line dimensions ---------------------------------------------
+
+
+def _key(doc, xref, key):
+    return doc.xref_get_key(xref, key)
+
+
+def test_a_dimension_is_one_line_dimension_with_leader_lines_and_its_value_as_caption(tmp_path):
+    doc, by_subject, annots = _annots(export_markup(_svg(tmp_path), tmp_path / "m.pdf"))
+    dim = by_subject["dimension"]
+    x = dim.xref
+    assert dim.type[1] == "Line" and "dimension value" not in by_subject
+    assert _key(doc, x, "IT") == ("name", "/LineDimension")
+    assert _key(doc, x, "Cap") == ("bool", "true") and _key(doc, x, "CP") == ("name", "/Top")
+    assert _key(doc, x, "Contents") == ("string", "5.00")
+    assert dim.line_ends == (mu.PDF_ANNOT_LE_OPEN_ARROW, mu.PDF_ANNOT_LE_OPEN_ARROW)
+    # /L joins the points measured: (10, 126) and (210, 126) are (0, 132) and (150, 132) on the page,
+    # y 375 - 132 = 243 in PDF space, left to right (the value reads that way up).
+    L = [float(v) for v in _key(doc, x, "L")[1].strip("[] ").split()]
+    assert L == pytest.approx([0, 243, 150, 243], abs=0.01)
+    # The dimension line is 34 units (25.5 pt) below them, right of the line: /LL is negative, and
+    # the gap (/LLO) and /LL make up that distance.
+    assert float(_key(doc, x, "LL")[1]) == pytest.approx(-(25.5 - 72 / 25.4), abs=0.01)
+    # Gap: 1 mm of paper; past the line: as far as the extension lines run (10 units).
+    assert float(_key(doc, x, "LLO")[1]) == pytest.approx(72 / 25.4, abs=0.01)
+    assert float(_key(doc, x, "LLE")[1]) == pytest.approx(7.5, abs=0.01)
+    assert "(5.00) Tj" in _ap(doc, dim)
+
+
+def _segments(stream):
+    """Each straight segment (x0, y0, x1, y1) of 'm ... l' paths in an appearance stream."""
+    out = []
+    for path in re.findall(r"([-\d.\s]+\sm(?:\s[-\d.\s]+\sl)+)", stream):
+        nums = [float(v) for v in re.findall(r"-?[\d.]+", path)]
+        pts = list(zip(nums[0::2], nums[1::2]))
+        out += [(*a, *b) for a, b in zip(pts, pts[1:])]
+    return out
+
+
+def test_a_viewer_that_redraws_the_dimension_from_its_entries_draws_it_where_ymprint_did(tmp_path):
+    doc, by_subject, _ = _annots(export_markup(_svg(tmp_path), tmp_path / "m.pdf"))
+    dim = by_subject["dimension"]
+    ours = _segments(_ap(doc, dim))
+    dim.update()  # MuPDF draws it again from /L, /LL, /LLE, /LLO and /Cap alone
+    theirs = _segments(_ap(doc, dim))
+    assert theirs != ours
+
+    def parts(segs):
+        line = [s for s in segs if abs(s[1] - s[3]) < 0.01 and abs(abs(s[2] - s[0]) - 150) < 0.01]
+        ext = sorted((s for s in segs if abs(s[0] - s[2]) < 0.01 and abs(s[0]) < 0.01), key=lambda s: -abs(s[1] - s[3]))
+        return line[0][1], sorted(ext[0][1::2])
+
+    (y_ours, ext_ours), (y_theirs, ext_theirs) = parts(ours), parts(theirs)
+    # The dimension line: y 375 - (160 + 50) * 0.75 = 217.5; the extension line from the gap below the
+    # point measured (243 - 2.835) to past the dimension line (217.5 - 7.5).
+    assert y_ours == pytest.approx(217.5, abs=0.01) and y_theirs == pytest.approx(217.5, abs=0.01)
+    assert ext_ours == pytest.approx([210, 240], abs=0.01)
+    assert ext_theirs == pytest.approx([210, 243 - 72 / 25.4], abs=0.01)
+
+
+def test_measure_works_lengths_out_at_the_drawing_s_scale(tmp_path):
+    svg = _svg(tmp_path, attrs='data-ymdraw-scale="1:50" data-ymdraw-unit="m" data-ymdraw-precision="2"')
+    doc, by_subject, _ = _annots(export_markup(svg, tmp_path / "m.pdf"))
+    m = doc.xref_object(by_subject["dimension"].xref)
+    assert "/Subtype /RL" in m and "/R (1:50)" in m and "/U (m)" in m and "/D 100" in m
+    # A point is 1/0.75 scene px, each 25.4/96 paper mm, 50 times that in the world, in metres.
+    c = float(m.split("/C ")[1].split()[0])
+    assert c == pytest.approx(25.4 / 96 / 0.75 * 50 / 1000, rel=1e-6)
+
+
+def test_feet_and_inches_measure_in_feet_then_inches(tmp_path):
+    svg = _svg(tmp_path, attrs='data-ymdraw-scale="1:48" data-ymdraw-unit="ft-in" data-ymdraw-precision="4"')
+    doc, by_subject, _ = _annots(export_markup(svg, tmp_path / "m.pdf"))
+    m = doc.xref_object(by_subject["dimension"].xref)
+    assert "/U (')" in m and "/F /T" in m and '/U (")' in m and "/C 12" in m and "/D 16" in m
+
+
+def test_a_drawing_without_a_scale_has_no_measure(tmp_path):
+    doc, by_subject, _ = _annots(export_markup(_svg(tmp_path), tmp_path / "m.pdf"))
+    assert _key(doc, by_subject["dimension"].xref, "Measure")[0] == "null"
+
+
+def test_an_older_drawing_s_dimension_finds_its_points_back_along_the_extension_lines(tmp_path):
+    items = [dict(i) for i in ITEMS]
+    del items[-1]["measured"]
+    doc, by_subject, _ = _annots(export_markup(_svg(tmp_path, items=items), tmp_path / "m.pdf"))
+    L = [float(v) for v in _key(doc, by_subject["dimension"].xref, "L")[1].strip("[] ").split()]
+    # 1 mm of paper (2.835 pt) above where the extension lines start (y 130: 375 - 135 = 240).
+    assert L[1] == pytest.approx(240 + 72 / 25.4, abs=0.01)
+
+
+def test_open_arrowheads_are_30_degrees(tmp_path):
+    doc, by_subject, annots = _annots(export_markup(_svg(tmp_path), tmp_path / "m.pdf"))
+    head = [l for l in _ap(doc, annots[4]).splitlines() if l.endswith(" S")][-1].split()
+    (x0, y0), (x1, y1), (x2, y2) = (float(head[0]), float(head[1])), (float(head[3]), float(head[4])), (float(head[6]), float(head[7]))
+    import math
+    a = math.degrees(math.atan2(y0 - y1, x0 - x1) - math.atan2(y2 - y1, x2 - x1))
+    assert abs((a + 180) % 360 - 180) == pytest.approx(30, abs=0.1)
