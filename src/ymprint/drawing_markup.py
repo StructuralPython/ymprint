@@ -648,6 +648,11 @@ class Writer:
         to_shown = ~to_pdf
         S = lambda q: tuple(mu.Point(q) * to_shown)
         line_mid = (P(t0) + P(t1)) / 2
+        # Where the drawing put the value: in a break in the line (on it), or, on a line too short
+        # for that, beside it (the caption on top, /CP /Top).
+        c = P(self.pt((float(note["x"]) + float(note["w"]) / 2, float(note["y"]) + float(note["h"]) / 2)))
+        inline = abs(dot(c - line_mid, nl)) < 0.25 * size
+        value_at = line_mid if inline else c
         tick_half = DIM_TICK_MM / 2 * self.p.mm
         slash = (u + nl) * (math.sqrt(0.5) * tick_half)  # "/" to the line as the value reads
 
@@ -655,13 +660,15 @@ class Writer:
             pen.stroke_style(item.get("color"), w, dash)
             for e in exts:
                 pen.path(e, False, "S")
-            if L / 2 > half_break:
+            if inline and L / 2 > half_break:
                 pen.path([t0, S(line_mid - u * half_break)], False, "S")
                 pen.path([S(line_mid + u * half_break), t1], False, "S")
+            else:
+                pen.path([t0, t1], False, "S")
             pen.ops.append("[] 0 d")
             for t in (t0, t1):
                 pen.path([S(P(t) - slash), S(P(t) + slash)], False, "S")
-            pen.text(text, size, note.get("color") or item.get("color"), S(line_mid), angle)
+            pen.text(text, size, note.get("color") or item.get("color"), S(value_at), angle)
 
         self.stroked(item, "Dimension", annot, draw, contents=text)
         # Set last: the library's update and set_info drop /RC.
@@ -669,7 +676,7 @@ class Writer:
             ("IT", "/LineDimension"), ("LL", _n(ll)), ("LLE", _n(lle)), ("Cap", "true"),
             ("IC", f"[{_n(rgb[0])} {_n(rgb[1])} {_n(rgb[2])}]"),
             ("DS", mu.get_pdf_str(style)), ("RC", mu.get_pdf_str(rich)),
-        ]:
+        ] + ([] if inline else [("CP", "/Top"), ("CO", f"[{_n(dot(c - line_mid, u))} {_n(dot(c - line_mid, nl) - size / 2)}]")]):
             self.doc.xref_set_key(annot.xref, key, value)
 
     def _measured(self, item: dict, exts, t0: Point, t1: Point) -> tuple[Point, Point]:

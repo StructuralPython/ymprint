@@ -293,7 +293,8 @@ Plan:
   edit them: the line joins where the extension lines start (`/L`), the dimension line is
   drawn across from it (`/LL`), the extension lines run on past it (`/LLE`), each end has
   a tick (`/LE /Slash`), and the value is its caption, centred in a break in the line
-  (`/Cap`, with its font and colour in `/DS` and `/RC`). It has no scale (`/Measure`):
+  (`/Cap`, with its font and colour in `/DS` and `/RC`), as the drawing editor draws it;
+  beside a line too short for that, it stays where the drawing has it (`/CP /Top`, `/CO`). It has no scale (`/Measure`):
   the value is the drawing's, as written. A linear dimension between points at different
   heights has its line through the nearer one, so the other extension line starts short
   of what it measures if a tool redraws it.
