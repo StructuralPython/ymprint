@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="82mm" height="82mm" viewBox="-30 -30 410 410" data-ymdraw="1" data-ymdraw-scale="1:5" data-ymdraw-unit="mm">
+<g fill="none" stroke="#1e1e1e" stroke-width="1.75">
+<rect x="0" y="0" width="350" height="350"/>
+<polygon points="73,303.5 277,303.5 277,287.8 179.45,287.8 179.45,62.2 277,62.2 277,46.5 73,46.5 73,62.2 170.55,62.2 170.55,287.8 73,287.8" fill="#dbe4ee"/>
+<circle cx="50" cy="300" r="12"/>
+<circle cx="300" cy="300" r="12"/>
+<circle cx="300" cy="50" r="12"/>
+<circle cx="50" cy="50" r="12"/>
+</g>
+<g stroke="#e03131" stroke-width="0.9" stroke-dasharray="24 6 4 6">
+<polyline points="175,365 175,-15" fill="none"/>
+<polyline points="-15,175 365,175" fill="none"/>
+</g>
+<text x="68" y="286" font-family="Helvetica" font-size="18" fill="#1e1e1e">B1</text>
+<metadata id="ymdraw-geometry">{"version": 1, "units": "mm", "shapes": [{"type": "polygon", "line_color": "#1e1e1e", "fill_color": "transparent", "fill_style": "solid", "line_weight": 0.35, "opacity": 1.0, "kind": "rectangle", "points": [[0, 0], [350.0, 0], [350.0, 350.0], [0, 350.0]], "id": "plate"}, {"type": "line", "line_color": "#1e1e1e", "fill_color": "transparent", "fill_style": "solid", "line_weight": 0.35, "opacity": 1.0, "kind": "line", "points": [[73.0, 46.5], [277.0, 46.5], [277.0, 62.2], [179.45, 62.2], [179.45, 287.8], [277.0, 287.8], [277.0, 303.5], [73.0, 303.5], [73.0, 287.8], [170.55, 287.8], [170.55, 62.2], [73.0, 62.2]], "closed": true, "id": "column", "properties": {"mark": "C1"}}, {"type": "ellipse", "line_color": "#1e1e1e", "fill_color": "transparent", "fill_style": "solid", "line_weight": 0.35, "opacity": 1.0, "kind": "ellipse", "center": [50.0, 50.0], "radii": [12.0, 12.0], "id": "bolt1", "properties": {"mark": "B1", "size": "M24"}}, {"type": "ellipse", "line_color": "#1e1e1e", "fill_color": "transparent", "fill_style": "solid", "line_weight": 0.35, "opacity": 1.0, "kind": "ellipse", "center": [300.0, 50.0], "radii": [12.0, 12.0], "id": "bolt2", "properties": {"mark": "B2", "size": "M24"}}, {"type": "ellipse", "line_color": "#1e1e1e", "fill_color": "transparent", "fill_style": "solid", "line_weight": 0.35, "opacity": 1.0, "kind": "ellipse", "center": [300.0, 300.0], "radii": [12.0, 12.0], "id": "bolt3", "properties": {"mark": "B3", "size": "M24"}}, {"type": "ellipse", "line_color": "#1e1e1e", "fill_color": "transparent", "fill_style": "solid", "line_weight": 0.35, "opacity": 1.0, "kind": "ellipse", "center": [50.0, 300.0], "radii": [12.0, 12.0], "id": "bolt4", "properties": {"mark": "B4", "size": "M24"}}, {"type": "line", "line_color": "#e03131", "fill_color": "transparent", "fill_style": "solid", "line_weight": 0.18, "opacity": 1.0, "kind": "line", "points": [[175.0, -15.0], [175.0, 365.0]], "id": "cl1", "line_type": "center"}, {"type": "line", "line_color": "#e03131", "fill_color": "transparent", "fill_style": "solid", "line_weight": 0.18, "opacity": 1.0, "kind": "line", "points": [[-15.0, 175.0], [365.0, 175.0]], "id": "cl2", "line_type": "center"}]}</metadata>
+</svg>

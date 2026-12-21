@@ -22,7 +22,7 @@ _vars:
 ```{image} /_static/snippets/guide-variables-1.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 398px
+:width: 396px
 ```
 
 There are two distinct ways to use a variable: **Jinja interpolation** for display text,
@@ -69,7 +69,7 @@ Document Variables:
 ```{image} /_static/snippets/guide-variables-3.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 398px
+:width: 396px
 ```
 
 Use dotted access (`{{e.key2}}`) to reach into nested mappings.
@@ -107,7 +107,7 @@ Report:
 ```{image} /_static/snippets/guide-variables-5.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 154px
+:width: 153px
 ```
 
 :::{important}
@@ -166,7 +166,7 @@ Report:
 ```{image} /_static/snippets/guide-variables-6.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 560px
+:width: 559px
 ```
 
 This is how you construct objects that don't exist in YAML — such as a matplotlib figure —
@@ -188,7 +188,7 @@ Report:
 ```{image} /_static/snippets/guide-variables-7.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 532px
+:width: 530px
 ```
 
 See [Namespaces](#namespaces) for what `namespace: py1` does.
@@ -217,7 +217,7 @@ Report:
 ```{image} /_static/snippets/guide-variables-8.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 154px
+:width: 153px
 ```
 
 (vars-dumpjson)=

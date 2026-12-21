@@ -58,7 +58,7 @@ Customizing your document:
 ```{image} /_static/snippets/guide-configuration-1.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 368px
+:width: 366px
 ```
 
 ## Project configuration
@@ -140,7 +140,7 @@ _doc:
 ```{image} /_static/snippets/guide-configuration-3.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 901px
+:width: 900px
 ```
 
 Because sizes are in points, `[1920, 1080]` is a 26.7 × 15 in page. PDF viewers scale
@@ -350,7 +350,7 @@ Next section:
 ```{image} /_static/snippets/guide-configuration-8.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 409px
+:width: 408px
 ```
 
 :::{note}
@@ -399,7 +399,7 @@ _tablestyle:
 ```{image} /_static/snippets/guide-configuration-9.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 466px
+:width: 465px
 ```
 
 | Section | Meaning |

@@ -19,7 +19,7 @@ _style:
 ```{image} /_static/snippets/reference-fonts-1.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 629px
+:width: 628px
 ```
 
 The name is the family name (case-sensitive). Each bundled family ships with regular, bold,
@@ -82,6 +82,7 @@ any subfolder, and name them like any other font. The project's fonts come first
 project font replaces a bundled or installed font of the same name. More folders, relative
 to the project root, can be listed in `_style: fonts: dirs:`:
 
+<!-- snippet: skip a project config; it draws nothing -->
 ```yaml
 # report.ymprint.yml
 _style:
@@ -99,6 +100,7 @@ computer that builds them.
 
 A document can name any font installed on the computer it renders on:
 
+<!-- snippet: skip fonts installed on Windows and macOS; the picture would show this computer's fallback -->
 ```yaml
 _style:
   body:
@@ -177,6 +179,7 @@ the font is there.
 
 `_style: fonts:` changes what happens:
 
+<!-- snippet: skip font settings; they draw nothing on their own -->
 ```yaml
 _style:
   fonts:

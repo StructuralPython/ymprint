@@ -360,7 +360,7 @@ that needs project paths uses the reserved variable `ym`:
 ```{image} /_static/snippets/guide-data-sources-12.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 486px
+:width: 485px
 ```
 
 ## Calculations in `.py` files

@@ -83,7 +83,7 @@ Utilizations:
 ```{image} /_static/snippets/guide-document-exports-4.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 557px
+:width: 556px
 ```
 
 - A document rendered [once per parameter set](parameterized-documents.md) produces one

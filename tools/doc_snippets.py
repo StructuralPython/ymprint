@@ -6,7 +6,7 @@ Renders the YAML snippets in the docs and puts a picture of each under it.
     uv run python tools/doc_snippets.py list        # show every snippet and its status
 
 Each ```yaml block in docs/ is rendered as a document with ymprint (in live mode),
-captured with `snap`, cropped to its content and saved as
+drawn with PyMuPDF, cropped to its content and saved as
 docs/_static/snippets/<page>-<n>.png, where <n> counts the page's yaml blocks from 1.
 Several pages are stacked. Files a snippet refers to (images, backgrounds, data) come
 from tools/snippet_assets/, copied next to the snippet before it renders.
@@ -34,7 +34,6 @@ import os
 import pathlib
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import textwrap
@@ -188,10 +187,7 @@ def render_one(sid: str, text: str, directive: str, by_id: dict) -> dict:
             Ymprint().render(source, pdf, mode="live", vars=python_vars(opts["vars"]) or None)
     except Exception as exc:  # noqa: BLE001 - every failure is reported
         return {"status": "failed", "why": f"{type(exc).__name__}: {exc}".splitlines()[0][:300]}
-    shots = work / "shots"
-    subprocess.run(["snap", str(pdf), "-o", str(shots), "--dpi", str(DPI)], check=True,
-                   capture_output=True)
-    images = sorted(shots.glob("*.png"), key=lambda p: int(p.stem.rsplit("-p", 1)[1]))
+    images = page_images(pdf, work / "shots")
     slides = bool(re.search(r"^\s*slides:\s*true", source.read_text(), re.M))
     picture = stack(images, crop=not slides)
     if picture is None:
@@ -199,6 +195,20 @@ def render_one(sid: str, text: str, directive: str, by_id: dict) -> dict:
     OUT.mkdir(parents=True, exist_ok=True)
     picture.save(OUT / f"{sid}.png", optimize=True)
     return {"status": "rendered", "pages": len(images)}
+
+
+def page_images(pdf: pathlib.Path, folder: pathlib.Path) -> list[pathlib.Path]:
+    """Each page of 'pdf' as a PNG at DPI in 'folder', in page order."""
+    import pymupdf
+
+    folder.mkdir(parents=True, exist_ok=True)
+    images = []
+    with pymupdf.open(pdf) as doc:
+        for number, page in enumerate(doc, 1):
+            path = folder / f"page-{number}.png"
+            page.get_pixmap(dpi=DPI).save(path)
+            images.append(path)
+    return images
 
 
 def stack(images, crop=True):

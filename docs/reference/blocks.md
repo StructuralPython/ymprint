@@ -24,7 +24,7 @@ Report:
 ```{image} /_static/snippets/reference-blocks-1.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 640px
+:width: 639px
 ```
 
 All block codes accept an optional, user-defined **id** after a second underscore, e.g. `_hrule_red` and
@@ -110,7 +110,7 @@ _img:
 ```{image} /_static/snippets/reference-blocks-2.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 212px
+:width: 213px
 ```
 
 | Parameter | Required | Default | Meaning |
@@ -143,7 +143,7 @@ The BBC visits the Atlas computer:
 ```{image} /_static/snippets/reference-blocks-3.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 642px
+:width: 641px
 ```
 
 Whether a click opens a *local file* depends on the PDF viewer. Okular opens it; Acrobat asks
@@ -163,6 +163,12 @@ YmStudio's `/drawing` command makes one and puts this block in.
 _drawing:
   source: _drawings/base-plate.svg
   caption: "Figure 2: Base plate"
+```
+
+```{image} /_static/snippets/reference-blocks-4.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 320px
 ```
 
 - A drawing with a scale (set in the drawing editor) prints at its **true size**, so it
@@ -196,18 +202,26 @@ A drawing saved by YmStudio's drawing editor carries its geometry. Give its `_dr
 in the order they were drawn. Each has its [shapely](https://shapely.readthedocs.io) geometry
 in `.geometry` and says how it's drawn, so a shape's colour, linetype or label can say what it is:
 
+<!-- snippet: wrap -->
 ```yaml
 - _drawing:
     source: _drawings/base-plate.svg
     namespace: plate
-- _py: |
-    from shapely.ops import unary_union
-    outline = unary_union([d.geometry for d in plate if d.geometry.geom_type == "Polygon"])
-    area = outline.area
-    bolts = [d for d in plate if d.object_type == "ellipse"]
-    edges = [d.geometry for d in plate if d.object_type == "linestring"]
-    b1 = next(d for d in plate if d.properties.get("mark") == "B1")
-    red = [d for d in plate if d.line_color == (0.8784, 0.1922, 0.1922)]
+- _py:
+    source: |
+      from shapely.ops import unary_union
+      outline = unary_union([d.geometry for d in plate if d.geometry.geom_type == "Polygon"])
+      area = outline.area
+      bolts = [d for d in plate if d.object_type == "ellipse"]
+      edges = [d.geometry for d in plate if d.object_type == "linestring"]
+      b1 = next(d for d in plate if d.properties.get("mark") == "B1")
+      red = [d for d in plate if d.line_color == (0.8784, 0.1922, 0.1922)]
+```
+
+```{image} /_static/snippets/reference-blocks-5.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 485px
 ```
 
 `Drawing` is modelled on papermodels' `Annotation`:
@@ -264,10 +278,10 @@ Report:
       scale_ratio: 0.8
 ```
 
-```{image} /_static/snippets/reference-blocks-4.png
+```{image} /_static/snippets/reference-blocks-6.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 532px
+:width: 530px
 ```
 
 | Parameter | Required | Default | Meaning |
@@ -310,10 +324,10 @@ Report:
   - _note: This is useful when you want to give a note.
 ```
 
-```{image} /_static/snippets/reference-blocks-5.png
+```{image} /_static/snippets/reference-blocks-7.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 571px
+:width: 570px
 ```
 
 | Block | Use for |
@@ -341,7 +355,7 @@ _blockquote:
   attribution: Jane Goodall
 ```
 
-```{image} /_static/snippets/reference-blocks-6.png
+```{image} /_static/snippets/reference-blocks-8.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 517px
@@ -370,10 +384,10 @@ _code:
         - cell_size
 ```
 
-```{image} /_static/snippets/reference-blocks-7.png
+```{image} /_static/snippets/reference-blocks-9.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 486px
+:width: 485px
 ```
 
 | Parameter | Required | Default | Meaning |
@@ -413,10 +427,10 @@ _py:
     c = math.sin(a / b)
 ```
 
-```{image} /_static/snippets/reference-blocks-8.png
+```{image} /_static/snippets/reference-blocks-10.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 486px
+:width: 485px
 ```
 
 :::{note}
@@ -455,17 +469,17 @@ YMPrint is **not** intended to be operated as a public-facing web app.
 
 After execution the variables are usable everywhere:
 
-<!-- snippet: wrap before=@reference-blocks-8 -->
+<!-- snippet: wrap before=@reference-blocks-10 -->
 ```yaml
   - - a = {{py1.a}}
     - b = {{py1.b}}
     - c = {{py1.c}}
 ```
 
-```{image} /_static/snippets/reference-blocks-9.png
+```{image} /_static/snippets/reference-blocks-11.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 560px
+:width: 559px
 ```
 
 See [Variables → Computing variables in Python](#vars-computing-python).
@@ -494,7 +508,7 @@ Beam design:
   - The factored moment is {{ M_f }} kN·m.
 ```
 
-```{image} /_static/snippets/reference-blocks-10.png
+```{image} /_static/snippets/reference-blocks-12.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -515,7 +529,7 @@ _hc_moment:
   theme_color: "#7A1F1F"
 ```
 
-```{image} /_static/snippets/reference-blocks-11.png
+```{image} /_static/snippets/reference-blocks-13.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 262px
@@ -548,7 +562,7 @@ _data:
     namespace: beam
 ```
 
-```{image} /_static/snippets/reference-blocks-13.png
+```{image} /_static/snippets/reference-blocks-15.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -577,7 +591,7 @@ Calculations:          # h1
         path: beam_calc   # `## Moment check` is h3, `### Factored moment` is h4
 ```
 
-```{image} /_static/snippets/reference-blocks-14.png
+```{image} /_static/snippets/reference-blocks-16.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -612,10 +626,10 @@ _loadjson:
   namespace: extra_vars
 ```
 
-```{image} /_static/snippets/reference-blocks-15.png
+```{image} /_static/snippets/reference-blocks-17.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 102px
+:width: 636px
 ```
 
 | Parameter | Required | Meaning |
@@ -623,13 +637,13 @@ _loadjson:
 | `path` | ✅ | Path to the JSON file, relative to the report file. |
 | `namespace` | | Nest the loaded values under this name (access as `{{namespace.key}}`). Without it, they load at the top level. |
 
-<!-- snippet: wrap before=@reference-blocks-15 -->
+<!-- snippet: wrap before=@reference-blocks-17 -->
 ```yaml
   - - bn = {{extra_vars.bn}}
     - dx = {{extra_vars.dx}}
 ```
 
-```{image} /_static/snippets/reference-blocks-16.png
+```{image} /_static/snippets/reference-blocks-18.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 102px
@@ -696,10 +710,10 @@ computed data, `- $rows` is enough; see [Tables from data](#tables-from-data).
     caption: "Table 1: Member utilizations"
 ```
 
-```{image} /_static/snippets/reference-blocks-18.png
+```{image} /_static/snippets/reference-blocks-20.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 298px
+:width: 297px
 ```
 
 | Parameter | Required | Meaning |
@@ -753,10 +767,10 @@ Report:
   - _p: A follow-up paragraph, no heading required.
 ```
 
-```{image} /_static/snippets/reference-blocks-19.png
+```{image} /_static/snippets/reference-blocks-21.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 575px
+:width: 574px
 ```
 
 Use the mapping form to pick a **text style** — any family defined in
@@ -773,10 +787,10 @@ Report:
       style: fine-print
 ```
 
-```{image} /_static/snippets/reference-blocks-20.png
+```{image} /_static/snippets/reference-blocks-22.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 572px
+:width: 569px
 ```
 
 | Parameter | Required | Default | Meaning |
@@ -805,10 +819,10 @@ Findings:
       - another sub-point
 ```
 
-```{image} /_static/snippets/reference-blocks-21.png
+```{image} /_static/snippets/reference-blocks-23.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 345px
+:width: 344px
 ```
 
 `_ul` works as the value of a heading key (as above) or as a list item
@@ -829,7 +843,7 @@ Members:
   - _ol: $loads
 ```
 
-```{image} /_static/snippets/reference-blocks-ul-from-python.png
+```{image} /_static/snippets/reference-blocks-24.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 197px
@@ -858,7 +872,7 @@ Beam B01:
       with: {span: 6.0}     # optional: parameters
 ```
 
-```{image} /_static/snippets/reference-blocks-22.png
+```{image} /_static/snippets/reference-blocks-25.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -892,10 +906,10 @@ Recommended actions:
       - Nested step two
 ```
 
-```{image} /_static/snippets/reference-blocks-23.png
+```{image} /_static/snippets/reference-blocks-26.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 444px
+:width: 443px
 ```
 
 `_ol: $var` numbers a list computed in Python, each level from 1; see [`_ul`](#block-ul).
@@ -921,7 +935,7 @@ Report:
   - _pagebreak: 1          # equivalently, by index
 ```
 
-```{image} /_static/snippets/reference-blocks-24.png
+```{image} /_static/snippets/reference-blocks-27.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 794px
@@ -944,7 +958,7 @@ Report:
     Long content that flows onto a second page, which will use the "body" template.
 ```
 
-```{image} /_static/snippets/reference-blocks-25.png
+```{image} /_static/snippets/reference-blocks-28.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 794px
@@ -983,10 +997,10 @@ Next section:
   - Body style again — the disclaimer's scope ended with its list.
 ```
 
-```{image} /_static/snippets/reference-blocks-26.png
+```{image} /_static/snippets/reference-blocks-29.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 409px
+:width: 408px
 ```
 
 See [Switching text styles](#style-switching) for the full behaviour.
@@ -1011,7 +1025,7 @@ Here is what people were doing in 1966:
       source: bbc_1966.png
 ```
 
-```{image} /_static/snippets/reference-blocks-27.png
+```{image} /_static/snippets/reference-blocks-30.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 640px
@@ -1041,7 +1055,7 @@ Use ids (`_hrule_red`, `_hrule_blue`) to keep multiple rules unique in one list.
     cap: round
 ```
 
-```{image} /_static/snippets/reference-blocks-28.png
+```{image} /_static/snippets/reference-blocks-31.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 635px
@@ -1072,10 +1086,10 @@ Report:
   - There is a 20 pt spacer above.
 ```
 
-```{image} /_static/snippets/reference-blocks-29.png
+```{image} /_static/snippets/reference-blocks-32.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 212px
+:width: 211px
 ```
 
 The value is the height of the space in points. 

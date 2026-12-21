@@ -45,7 +45,7 @@ Report title:
 ```{image} /_static/snippets/guide-document-structure-2.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 586px
+:width: 585px
 ```
 
 ### Heading → paragraph (repeated)
@@ -63,7 +63,7 @@ Scope: >
 ```{image} /_static/snippets/guide-document-structure-3.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 342px
+:width: 340px
 ```
 
 (heading-levels)=
@@ -83,7 +83,7 @@ Report:
 ```{image} /_static/snippets/guide-document-structure-4.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 154px
+:width: 153px
 ```
 
 ```yaml
@@ -95,7 +95,7 @@ Report:
 ```{image} /_static/snippets/guide-document-structure-5.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 154px
+:width: 153px
 ```
 
 Text styles define six heading levels. A heading nested more deeply renders in the
@@ -124,7 +124,7 @@ Notes:
 ```{image} /_static/snippets/guide-document-structure-6.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 620px
+:width: 618px
 ```
 
 :::{tip}
@@ -220,7 +220,7 @@ Load cases:
   - _ul: $cases
 ```
 
-```{image} /_static/snippets/guide-document-structure-lists-from-python.png
+```{image} /_static/snippets/guide-document-structure-10.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 236px
@@ -258,7 +258,7 @@ Ordered list:
       - Nested second
 ```
 
-```{image} /_static/snippets/guide-document-structure-10.png
+```{image} /_static/snippets/guide-document-structure-11.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 240px
@@ -286,7 +286,7 @@ Tables:
     Location: This table
 ```
 
-```{image} /_static/snippets/guide-document-structure-11.png
+```{image} /_static/snippets/guide-document-structure-12.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 696px
@@ -312,10 +312,10 @@ Utilization summary:
   - $rows
 ```
 
-```{image} /_static/snippets/guide-document-structure-12.png
+```{image} /_static/snippets/guide-document-structure-13.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 419px
+:width: 418px
 ```
 
 The cells are shown as they are (`str(value)`), not run through Jinja, so a computed value
@@ -342,10 +342,10 @@ Notes:
     always wins over *project* config.
 ```
 
-```{image} /_static/snippets/guide-document-structure-13.png
+```{image} /_static/snippets/guide-document-structure-14.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 607px
+:width: 606px
 ```
 
 ## Configuration and blocks
@@ -370,10 +370,10 @@ Report:
       caption: "Figure 1"
 ```
 
-```{image} /_static/snippets/guide-document-structure-14.png
+```{image} /_static/snippets/guide-document-structure-15.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 640px
+:width: 639px
 ```
 
 ## A complete example
@@ -400,8 +400,8 @@ Report title:
         Location: Kitchen
 ```
 
-```{image} /_static/snippets/guide-document-structure-15.png
+```{image} /_static/snippets/guide-document-structure-16.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 494px
+:width: 493px
 ```
