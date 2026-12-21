@@ -21,7 +21,7 @@ Site inspection report:
     multi-line string that should be word-wrapped. Leave a blank line to start a
     new paragraph.
   - Findings:
-    - Bullets:
+    - _ul:
       - The handrail is loose on the north stair.
       - Two ceiling tiles are water-stained in the lobby.
     - Items observed:
