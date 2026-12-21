@@ -111,7 +111,8 @@ Report:
 ```
 
 :::{important}
-`$var` is for **block parameters** and for **tables**. As content on its own, `$name` must
+`$var` is for **block parameters**, for **tables**, and for the items of a **list**
+(`_ul: $members`; see [Lists from Python](#lists-from-python)). As content on its own, `$name` must
 hold tabular data (a list of mappings), which renders as a table; see
 [Tables from data](#tables-from-data). Any other value raises an error. For display text, use
 Jinja (`{{name}}`) instead.

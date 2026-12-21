@@ -10,6 +10,7 @@ from .content_converters import (
     convert_paragraph,
     convert_table,
     frame_rows,
+    computed_list_items,
     is_table_data,
     looks_like_a_frame,
     convert_ul,
@@ -19,7 +20,7 @@ from .exceptions import YMPrintSyntaxException
 from .outline import heading_style_name, mark_outline
 from .includes import build_include, extract_include
 from .blocks import convert_blocks, get_variable_name, warn_author
-from .variables import VariableError, resolve
+from .variables import VariableError, is_reference, resolve
 from .blocks.registry import RESERVED_CODES, parse_block_key
 from .slides import build_slide, _extract_slide_directive, route_directive
 
@@ -171,6 +172,7 @@ def build_story(
         list_block = _extract_list_block(k, v)
         if list_block is not None:
             kind, items = list_block
+            items = list_items(kind, items, context)
             if kind == "ul":
                 story.extend(convert_ul(items, context, current_style=current_style))
             else:
@@ -244,6 +246,38 @@ def build_content(value, context: dict, level: int = 1, current_style: str = "de
         # paragraphs, mappings become subsections. Bullets/numbers require _ul/_ol.
         return build_story(value, context, level=level, current_style=current_style, top=False)
     return []
+
+
+def list_items(kind: str, value, context: dict) -> list:
+    """
+    The items of a `_ul` / `_ol` ('kind' "ul" / "ol"): the YAML list itself, or
+    the list a `$var` holds, computed at render time. Nothing (`_ul:`) is no items.
+    """
+    code = f"_{kind}"
+    if value is None:
+        return []
+    if isinstance(value, (list, dict)):
+        return value
+    if not is_reference(value):
+        raise YMPrintSyntaxException(
+            f"{code} takes a list of items, or a $variable holding one, not {value!r}. "
+            f"Write each item on its own line under {code}, starting with '- '."
+        )
+    name = get_variable_name(value)
+    try:
+        data = resolve(value, context["vars"])
+    except KeyError:
+        raise YMPrintSyntaxException(f"{code}: {value}, but no variable {name!r} is defined.") from None
+    except VariableError as exc:
+        raise YMPrintSyntaxException(f"{code}: {value}, but {exc}") from None
+    try:
+        return computed_list_items(data)
+    except TypeError:
+        raise YMPrintSyntaxException(
+            f"{code}: {value} is a {type(data).__name__}, not a list. "
+            f"{code} takes a list (nested lists for sub-items) or a mapping of items to their sub-lists."
+            + (" To show text, use {{" + name + "}} instead." if isinstance(data, str) else "")
+        ) from None
 
 
 def convert_variable(value: str, context: dict) -> list:

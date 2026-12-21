@@ -815,6 +815,33 @@ Findings:
 (`- _ul: [...]`). Bullet glyph, colour, and indentation come from `_style.body.bullets`
 (see [Configuration → Text styles](#cfg-style)).
 
+**A list computed in Python.** Give `_ul` (or `_ol`) a [`$var`](#vars-passing-objects)
+instead of the items:
+
+```yaml
+Members:
+  - _py:
+      echo: false
+      source: |
+        members = [f"W310x{m}" for m in (39, 45, 52)]
+        loads = {"Gravity": ["Dead 1.2 kPa", "Live 2.4 kPa"], "Lateral": ["Wind 0.5 kPa"]}
+  - _ul: $members
+  - _ol: $loads
+```
+
+```{image} /_static/snippets/reference-blocks-ul-from-python.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 197px
+```
+
+The value is read as the YAML items are: a list inside the list is a sub-list of the item
+before it, and a mapping is items with their sub-lists. Tuples, ranges and other sequences
+work as lists. Each item is shown as its text, as it is: not as a `{{ }}` template or
+Markdown, so `a < b`, `R&D` and `x**2` print as written. Format numbers in Python
+(`f"{m:.2f}"`). A value that isn't a list is an error. See
+[Lists from Python](#lists-from-python).
+
 ---
 
 (block-include)=
@@ -870,6 +897,8 @@ Recommended actions:
 :class: ym-snippet-shot
 :width: 444px
 ```
+
+`_ol: $var` numbers a list computed in Python, each level from 1; see [`_ul`](#block-ul).
 
 ---
 

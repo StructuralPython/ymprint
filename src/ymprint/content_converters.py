@@ -87,11 +87,65 @@ def convert_paragraph(value: str, context: dict, text_style: str = "body", curre
         paras.append(Spacer(1, 5))
     return paras
 
+class ShownText(str):
+    """
+    A list item computed at render time (from a `$var`): text to show as it is,
+    not a template or Markdown, as a data table's cells are.
+    """
+
+
+def computed_list_items(data) -> list:
+    """
+    The items of a list computed at render time (a `$var`'s value), in the form
+    convert_ul / convert_ol read: each item a ShownText, a nested list a list.
+
+    As in the YAML, a nested list (or tuple, or any other sequence) is a sub-list
+    of the item before it, and a mapping is items with their sub-lists:
+    {'Gravity': ['Dead', 'Live']} is 'Gravity' with 'Dead' and 'Live' under it.
+    Raises TypeError for a value that isn't a list.
+    """
+    if isinstance(data, Mapping):
+        data = [data]
+    elif not _is_sequence(data):
+        raise TypeError(type(data).__name__)
+    items: list = []
+    for elem in data:
+        if isinstance(elem, Mapping):
+            for key, sub in elem.items():
+                items.append(ShownText(format_cell(key)))
+                if isinstance(sub, Mapping) or _is_sequence(sub):
+                    nested = computed_list_items(sub)
+                    if nested:
+                        items.append(nested)
+                elif sub is not None:
+                    items.append([ShownText(format_cell(sub))])
+        elif _is_sequence(elem):
+            nested = computed_list_items(elem)
+            if nested:
+                items.append(nested)
+        else:
+            items.append(ShownText(format_cell(elem)))
+    return items
+
+
+def _is_sequence(value) -> bool:
+    """Whether 'value' is a list of items: any iterable but text and mappings."""
+    if isinstance(value, (str, bytes, Mapping)) or looks_like_a_frame(value):
+        return False
+    try:
+        iter(value)
+    except TypeError:
+        return False
+    return True
+
+
 def _list_item_text(elem, context: dict) -> str:
     """
     Returns the rendered paragraph text for one list item. An empty item (a bare
     `-` in the YAML, which loads as None) renders as a blank bullet.
     """
+    if isinstance(elem, ShownText):
+        return escape(elem) or "&nbsp;"
     if elem is None:
         return "&nbsp;"
     para_md = convert_inline_markdown(str(elem))
