@@ -192,6 +192,7 @@ _drawing:
 | `caption` | | — | Text below the drawing. |
 | `width_ratio` | | `1` | For a drawing without a scale: fraction of the content width, shrunk to fit. |
 | `namespace` | | — | Puts the drawing's shapes under this name as a list of `Drawing` objects (shapely geometry and style), for the blocks after it. See [Drawing geometry](#drawing-namespace). Needs `ymprint[drawings]`. |
+| `export` | | — | A file name (`.pdf`): `ym build` writes the drawing there, in the build folder, as a page of PDF annotations. See [Drawing as PDF markup](#drawing-export). |
 
 (drawing-namespace)=
 (img-namespace)=
@@ -254,6 +255,51 @@ in `.geometry` and says how it's drawn, so a shape's colour, linetype or label c
 - A drawing saved before this feature has no geometry: open it in the drawing editor and
   save it again. One saved before ymdraw 0.3 has geometry but no style (`line_color` and
   the rest are `None`) until it's saved again.
+
+(drawing-export)=
+### Drawing as PDF markup
+
+Give a `_drawing` an `export` file name and `ym build` also writes the drawing as a
+one-page PDF in the build folder, with everything drawn on it as PDF annotations: markup
+that can be opened, checked, moved and added to in a PDF markup tool (Bluebeam Revu,
+Adobe Acrobat and the like).
+
+<!-- snippet: skip the export is a separate PDF in the build folder -->
+```yaml
+Plan:
+  - _drawing:
+      source: _drawings/level-2.svg
+      export: level-2-markup.pdf
+```
+
+- **The page.** A drawing made over a PDF page has that page, whole, under its markup,
+  rotated as the sheet is. Otherwise the page is blank: the drawing's page (A4, Letter…)
+  when it has one, with the drawing where the page puts it, or else the drawing's own size.
+- **What becomes what.**
+
+  | Drawn | Annotation |
+  | --- | --- |
+  | Line, polyline | Line, PolyLine; an arrow's heads are its line endings |
+  | Closed line, diamond | Polygon |
+  | Rectangle, ellipse | Square, Circle (a turned one is a Polygon) |
+  | Freehand | Ink |
+  | Text | FreeText, without a border |
+  | Leader, callout, tag | FreeText with a callout line and a closed arrow at its tip; the callout's box or tag's circle is drawn round the text |
+  | Dimension | a Line with closed arrows at both ends (a line dimension, its value as its contents), a Line for each extension line, and the value as FreeText |
+
+  Pictures are left out.
+- **How it looks.** Each annotation looks as the drawing prints: its colours, fill,
+  lineweight, linetype and opacity, square line ends and solid arrowheads. Lineweights and
+  linetypes are paper sizes, so over a PDF sheet they scale with the sheet, as on the
+  drawing. Text is in Helvetica. A markup tool that redraws an annotation when it's edited
+  draws it in its own style.
+- Each annotation has the drawing's element id as its name (`/NM`), `ymdraw` as its author,
+  and what it was drawn as (`line`, `callout`, `dimension`…) as its subject.
+- **Only in `ym build`.** `ym convert` and live previews skip `export`. The PDF is one of
+  the build's outputs: deleting it makes the next build write it again. `export` must be a
+  `.pdf` file name in the build folder (it can be in a subfolder: `markup/level-2.pdf`).
+- A drawing saved before ymdraw 0.7 can't be exported: open it in the drawing editor and
+  save it again.
 
 ---
 

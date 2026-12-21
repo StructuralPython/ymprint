@@ -236,6 +236,12 @@ class DrawingParams(BlockModel):
                     "its shapely .geometry and how it's drawn (line_color, fill_color, line_weight, "
                     "line_type...). Lengths in the drawing's unit, y up. Needs shapely (ymprint[drawings]).",
     )
+    export: Optional[str] = Field(
+        None,
+        description="A file name (.pdf): `ym build` writes the drawing there, in the build folder, as one PDF "
+                    "page of annotations (shapes, notes, leaders, dimensions) over the PDF page it was drawn "
+                    "on, or a blank page, for a PDF markup tool. `ym convert` and live previews skip it.",
+    )
 
 
 class FigureParams(BlockModel):
