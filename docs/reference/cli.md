@@ -159,6 +159,8 @@ so it never outlives the editor that started it.
 {"id": 9, "cmd": "remove", "path": "6-docs/old.yml", "delete": false}
 {"id": 10, "cmd": "rename", "path": "6-docs/check.yml", "to": "check-2.yml"}
 {"id": 11, "cmd": "inspect", "source": "note.yml", "text": "..."}
+{"id": 12, "cmd": "pdf", "path": "arch/A-set.pdf", "thumbs": 200}
+{"id": 13, "cmd": "underlay", "path": "arch/A-set.pdf", "page": 2, "image_px": 6000}
 {"cmd": "quit"}
 ```
 
@@ -193,6 +195,20 @@ so it never outlives the editor that started it.
   `undefined` when a name in it isn't defined there) and `error` (why the render stopped, or
   `null`). It runs in the application, so a custom app's blocks, fonts and hooks apply.
   `text` is optional, as for `render`.
+- `pdf` and `underlay` are for a drawing editor that draws over a PDF page (YmStudio's).
+  `pdf` lists a PDF's pages: each one's `page` (from 1), `size` (points, as shown, so a
+  rotated page's are turned), `label` and `rotation`, and with `thumbs` (pixels) a small
+  PNG of it as a data URL in `thumb`. `underlay` gives a page to draw over: its `size`,
+  an `image` (`url`, a PNG data URL; `box`, the part of the page it shows, in points;
+  `dpi`), its `lines` (`[x0, y0, x1, y1]`) and `curves` (`[x, y, x, y, ...]`, flattened)
+  for snapping, and `scales`, the scale notes in its text ("1/4" = 1'-0"", "1:50") with
+  where each is. Points are the page's as shown, from its top-left corner. The lines are
+  cleaned up for snapping: the same line drawn twice is one, lines along the same line
+  that overlap are merged, lines under 2 pt (hatching) are dropped, and small filled
+  shapes without an outline (text drawn as outlines) are left out. Optional: `image_px`,
+  the image's longest side (6000 by default); `clip`, `[x0, y0, x1, y1]` in points, an
+  image of that part only (a sharper one, when zoomed in); `"lines": false`, the image
+  only.
 - `build` runs `ym build` on the project, sending a `step` event as each step finishes, then
   `built` with `ok`, `seconds`, `counts` and every step. The daemon renders nothing else
   until the build ends.
@@ -225,6 +241,8 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 {"event": "removed", "id": 9, "relative": "6-docs/old.yml", "changes": ["removed `6-docs/old.yml` from `_build.documents`"], "still_built_by": null, "readers": [], "notes": [], "deleted": false}
 {"event": "renamed", "id": 10, "old": "6-docs/check.yml", "new": "6-docs/check-2.yml", "path": "/work/6-docs/check-2.yml", "changes": ["`_build.documents`: `6-docs/check.yml` is now `6-docs/check-2.yml`"], "notes": []}
 {"event": "inspected", "id": 11, "vars": [{"name": "d", "type": "int", "repr": "4", "json": 4, "source": "_py"}], "blocks": [{"key": "_py", "available": ["ym"], "defined": ["d"]}], "templates": {"d": [{"output": "4", "where": "prose", "text": "The value of d is 4", "pos": 0}]}, "error": null}
+{"event": "pdf", "id": 12, "path": "/work/arch/A-set.pdf", "pages": [{"page": 1, "size": [3024.0, 2160.0], "label": "", "rotation": 0, "thumb": "data:image/png;base64,..."}]}
+{"event": "underlay", "id": 13, "path": "/work/arch/A-set.pdf", "page": 2, "size": [3024.0, 2160.0], "image": {"url": "data:image/png;base64,...", "box": [0, 0, 3024.0, 2160.0], "dpi": 142.9}, "lines": [[880.0, 1020.0, 1560.0, 1020.0]], "curves": [], "scales": [{"text": "1/2\" = 1'-0\"", "box": [893.7, 1690.64, 942.05, 1700.59]}], "counts": {"segments": 12566, "lines": 1982, "curves": 195, "glyphs_skipped": 21}}
 {"event": "forgotten", "id": 4}
 {"event": "bye"}
 ```
@@ -264,7 +282,7 @@ A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
 `block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
-`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0; `underlay`, the `pdf` and `underlay` requests and drawings over a PDF page, since 0.36.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 

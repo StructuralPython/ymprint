@@ -24,6 +24,12 @@ Requests (``id`` is optional and echoed back in the reply)::
     {"id": 7, "cmd": "remove", "path": "calcs/b.yml"}  # out of the config; optional: "delete": true
     {"id": 8, "cmd": "rename", "path": "calcs/b.yml", "to": "calcs/b2.yml"}
     {"id": 9, "cmd": "inspect", "source": "note.yml"}  # its variables; optional: "text"
+    {"id": 10, "cmd": "pdf", "path": "arch/A-set.pdf"}  # its pages; optional: "thumbs": px
+    {"id": 11, "cmd": "underlay", "path": "arch/A-set.pdf", "page": 2}
+        a page for the drawing editor to show and snap to: its image and its
+        cleaned lines (pdf_underlay.py); optional: "image_px" (longest side),
+        "clip": [x0, y0, x1, y1] (points: an image of that part only),
+        "lines": false (the image only)
     {"cmd": "quit"}
 
 Events::
@@ -47,6 +53,11 @@ Events::
     {"event": "built", "id": 6, "ok": true, "seconds": 1.2, "counts": {...}, "steps": [...]}
     {"event": "forgotten" | "pong" | "bye", "id": ...}
     {"event": "inspected", "id": 9, "vars": [...], "blocks": [...], "templates": {...}, "error": null}
+    {"event": "pdf", "id": 10, "path": "...", "pages": [{"page": 1, "size": [w, h], "label": "", "rotation": 0, "thumb": "data:..."}]}
+    {"event": "underlay", "id": 11, "path": "...", "page": 2, "size": [w, h],
+     "image": {"url": "data:image/png;base64,...", "box": [x0, y0, x1, y1], "dpi": 143},
+     "lines": [[x0, y0, x1, y1], ...], "curves": [[x, y, ...], ...],
+     "scales": [{"text": "1/2\" = 1'-0\"", "box": [...]}], "counts": {...}}  # points, as the page is shown
     {"event": "error", "id": 4, "message": "..."}    # a request it couldn't act on
 
 Each render (and inspection) runs in its document's folder, so the daemon can
@@ -85,7 +96,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -287,6 +298,18 @@ class Daemon:
                 self.send({"event": "renamed", "id": request_id, **rename_document(self.app, request)})
             elif cmd == "build":
                 self.send({"event": "built", "id": request_id, **build_project(self.app, request, self.send, request_id)})
+            elif cmd == "pdf":
+                from ..pdf_underlay import pdf_pages
+
+                path = _pdf_path(request)
+                self.send({"event": "pdf", "id": request_id, "path": str(path), **pdf_pages(path, _int(request, "thumbs", 0))})
+            elif cmd == "underlay":
+                from ..pdf_underlay import MAX_IMAGE_PX, page_underlay
+
+                path = _pdf_path(request)
+                found = page_underlay(path, request.get("page"), image_px=_int(request, "image_px", MAX_IMAGE_PX),
+                                      lines=request.get("lines", True) is not False, clip=request.get("clip"))
+                self.send({"event": "underlay", "id": request_id, "path": str(path), **found})
             elif cmd == "forget":
                 key = Path(str(request.get("source", ""))).resolve()
                 if key in self.sessions:
@@ -297,7 +320,7 @@ class Daemon:
             elif cmd == "quit":
                 return False
             else:
-                raise ValueError(f"unknown cmd {cmd!r}: use render, inspect, forget, project, add, remove, rename, build, ping or quit")
+                raise ValueError(f"unknown cmd {cmd!r}: use render, inspect, forget, project, add, remove, rename, build, pdf, underlay, ping or quit")
         except (ValueError, OSError, YmprintAuthoringError, ScaffoldError) as exc:
             self.send({"event": "error", "id": request_id, "message": str(exc)})
         return True
@@ -317,6 +340,20 @@ class Daemon:
                 print(problem, file=sys.stderr)
                 code = 1
         return code
+
+
+def _pdf_path(request: dict) -> Path:
+    path = request.get("path")
+    if not isinstance(path, str) or not path:
+        raise ValueError("a PDF request needs a 'path': the PDF's path")
+    return Path(path).resolve()
+
+
+def _int(request: dict, key: str, default: int) -> int:
+    value = request.get(key, default)
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 20000:
+        raise ValueError(f"{key!r} is a whole number of pixels, 0 to 20000")
+    return value
 
 
 def _start(request: dict) -> Path:

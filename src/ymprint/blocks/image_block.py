@@ -1,3 +1,6 @@
+import html
+import io
+import json
 import pathlib
 import re
 from PIL import Image as PillowImg
@@ -216,12 +219,20 @@ def svg_flowable(key, image_path, available_width, available_height, scale_ratio
 
     text = image_path.read_text(encoding="utf-8", errors="replace")
     scale = re.search(r'<svg\b[^>]*\bdata-ymdraw-scale="([^"]+)"', text)
+    underlay = _underlay(key, text, image_path, context)
     _svg_fonts(text, context)
-    drawing = svg2rlg(str(image_path))
+    if underlay is None:
+        drawing = svg2rlg(str(image_path))
+    else:
+        # The editor's picture of the sheet is for viewers; the PDF gets the sheet itself.
+        drawing = svg2rlg(io.BytesIO(_UNDERLAY_IMAGE.sub("", text).encode("utf-8")))
     if drawing is None or not drawing.width or not drawing.height:
         raise BlockError(key, f"Block {key!r}: the SVG file {str(image_path)!r} could not be read.")
     width, height = drawing.width, drawing.height
-    if scale:
+    if underlay is not None:
+        # At the sheet's own size when it fits; else smaller, so it fits (the sheet's scale is the architect's).
+        factor = min(1.0, available_width / width, available_height / height)
+    elif scale:
         if width > available_width + 0.5 or height > available_height + 0.5:
             raise BlockError(
                 key,
@@ -241,6 +252,8 @@ def svg_flowable(key, image_path, available_width, available_height, scale_ratio
     if factor != 1.0:
         drawing.scale(factor, factor)
         drawing.width, drawing.height = width * factor, height * factor
+    if underlay is not None:
+        drawing = _underlaid(drawing, underlay, context)
     link = getattr(block_value, "link", None)  # _img's; _drawing has none
     if link is not None:
         if not (isinstance(link, str) and link.strip()):
@@ -252,6 +265,74 @@ def svg_flowable(key, image_path, available_width, available_height, scale_ratio
         kind, target = resolve_link(link.strip(), context['base_dir'])
         drawing = _linked(drawing, target, kind)
     return drawing, drawing.width
+
+
+_UNDERLAY = re.compile(r'<svg\b[^>]*\bdata-ymdraw-underlay="([^"]*)"')
+_UNDERLAY_IMAGE = re.compile(r'<image\b[^>]*\bdata-ymdraw-underlay-image\b[^>]*?(?:/>|>\s*</image>)')
+
+
+def _underlay(key: str, text: str, image_path: pathlib.Path, context: dict):
+    """
+    The PDF page under a drawing (`data-ymdraw-underlay` on its <svg>: {"pdf",
+    "page", "view"}, the PDF's path relative to the drawing), or None.
+    """
+    from ..pdf_underlay import Underlay, UnderlayError, open_pdf
+
+    m = _UNDERLAY.search(text)
+    if not m:
+        return None
+    try:
+        spec = json.loads(html.unescape(m.group(1)))
+        pdf = (image_path.parent / str(spec["pdf"])).resolve()
+        page = spec["page"]
+        view = tuple(float(v) for v in spec["view"])
+        if not isinstance(page, int) or len(view) != 4 or view[2] <= view[0] or view[3] <= view[1]:
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise BlockError(key, f"The drawing {image_path.name!r} names a PDF under it, but not in a form ymprint reads. "
+                              "Open it in the drawing editor and choose the PDF again.")
+    if 'data' in context:
+        context['data'].record_file(pdf)
+    if not pdf.is_file():
+        raise BlockError(key, f"The drawing {image_path.name!r} is drawn over {spec['pdf']!r}, page {page}, "
+                              f"which isn't there ({pdf}). Put the PDF back, or open the drawing and choose it again.")
+    try:
+        doc = open_pdf(pdf)
+        if not 1 <= page <= doc.page_count:
+            raise UnderlayError(f"{pdf.name} has no page {page}: its pages are 1 to {doc.page_count}")
+    except UnderlayError as exc:
+        raise BlockError(key, f"The drawing {image_path.name!r} is drawn over a PDF page that can't be used: {exc}.")
+    return Underlay(pdf=pdf, page=page, view=view)
+
+
+def _underlaid(drawing, underlay, context: dict):
+    """
+    'drawing' as a flowable that records where it lands, so its PDF page is
+    placed under it once the document is built (pdf_postprocessing.overlay_pdf_background).
+    """
+    from dataclasses import replace
+    from reportlab.platypus import Flowable
+
+    placed = context.setdefault('underlays', {})
+
+    class Underlaid(Flowable):
+        def __init__(self):
+            super().__init__()
+            self.width, self.height = drawing.width, drawing.height
+
+        def wrap(self, aW, aH):
+            return self.width, self.height
+
+        def draw(self):
+            canv = self.canv
+            drawing.drawOn(canv, 0, 0)
+            x0, y0 = canv.absolutePosition(0, 0)
+            x1, y1 = canv.absolutePosition(self.width, self.height)
+            # Points from the page's bottom-left; the page height turns them over later.
+            placed[id(self)] = replace(underlay, page_index=canv.getPageNumber() - 1,
+                                       rect=(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+
+    return Underlaid()
 
 
 _FONT_FAMILY = re.compile(r'font-family="([^"]+)"')

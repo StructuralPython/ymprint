@@ -171,6 +171,14 @@ _drawing:
   editor shows the page, and saves a drawing that runs past it cut to the content box.)
 - It is drawn as vector graphics. Its text is in the drawing's font, Liberation Sans;
   where that isn't installed, it is drawn in Helvetica, which has the same widths.
+- **Over a PDF page.** A drawing can be made over a page of a PDF, such as an architect's
+  sheet, in the drawing editor (Page › Draw over a PDF…). The page prints under the
+  drawing, cropped to the view chosen in the editor, as vector graphics: the PDF's own
+  lines, not a picture of them. The drawing names the PDF (relative to the drawing's
+  folder), the page and the view; the PDF is watched like any file a document reads, and
+  a missing one is an error that names it. It prints at the sheet's size when it fits the
+  content box, and smaller when it doesn't, as its scale is the sheet's. The picture of
+  the sheet the editor saves with the drawing (for YmStudio's card) isn't printed.
 
 | Parameter | Required | Default | Meaning |
 | --- | --- | --- | --- |

@@ -298,6 +298,7 @@ def _build_pdf(
         event.output_path,
         context,
         page_template_map,
+        list(context.get('underlays', {}).values()),
     )
 
 
