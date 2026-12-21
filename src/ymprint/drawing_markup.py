@@ -12,9 +12,9 @@ added to in a PDF markup tool:
 - text: FreeText, without a border;
 - leaders and callouts: FreeText with a callout line and an open arrow at its
   tip, the box or circle drawn round the note;
-- dimensions: a Line annotation with open arrows at both ends (/IT
-  /LineDimension, the value in its contents), a Line for each extension line,
-  and the value as FreeText.
+- dimensions: one Line annotation, a line dimension (/IT /LineDimension) as a
+  markup tool draws one: extension lines, a tick at each end, and the value as
+  its caption, in a break in the line.
 
 Pictures are left out. Each annotation's appearance is written here, not left
 to the PDF library, so it looks as the drawing prints: square line ends,
@@ -54,8 +54,8 @@ HEAD_SPREAD = 2 * math.tan(math.radians(15))
 # A dimension's gap between what it measures and its extension lines, and how far they run
 # past the dimension line, in paper mm (ymdraw's DIM.gap and DIM.beyond), for older drawings.
 DIM_GAP_MM, DIM_BEYOND_MM = 1.0, 1.5
-# mm in each of ymdraw's units, for a line dimension's /Measure.
-MM_PER_UNIT = {"mm": 1.0, "m": 1000.0, "in": 25.4, "ft-in": 304.8}
+# A dimension's tick, 45° to the line (ymdraw's DIM.tick), in paper mm.
+DIM_TICK_MM = 2.5
 
 Point = tuple[float, float]
 
@@ -592,30 +592,31 @@ class Writer:
 
     def dimension(self, item: dict):
         """
-        One Line annotation, a line dimension (/IT /LineDimension): /L between the points
-        measured, the dimension line /LL from it, with extension lines (/LLO gap, /LLE past
-        it), open arrows at both ends (/LE), and the value as its caption (/Cap, /CP /Top,
-        /CO, /Contents); /Measure says how lengths are worked out at the drawing's scale.
+        One Line annotation, a line dimension composed as a markup tool's drawn dimension
+        (Bluebeam Revu's "Dimension"): /L between where the extension lines start, the
+        dimension line /LL from it, the extension lines running /LLE past it, a tick at each
+        end (/LE /Slash), and the value as its caption, centred in a break in the line (/Cap,
+        /Contents, with its style in /DS and /RC so a tool that redraws it shows the value).
+        No /Measure: the value is the drawing's, as written.
         """
         note = item["note"]
         text = str(note.get("text", ""))
         w, dash = self.width(item), self.dash(item)
         t0, t1 = (self.pt(v) for v in item["line"])
         exts = [[self.pt(v) for v in e] for e in item.get("ext", [])]
-        arrows = [[self.pt(v) for v in a] for a in item.get("arrows", [])]
-        m0, m1 = self._measured(item, exts, t0, t1)
-        # In PDF space (unrotated, y up), where "top" and /LL's sign are worked out.
+        starts = [e[0] for e in exts] if len(exts) == 2 else list(self._measured(item, exts, t0, t1))
+        # In PDF space (unrotated, y up), where the line's direction and /LL's sign are worked out.
         to_pdf = self.page.derotation_matrix * ~self.page.transformation_matrix
         P = lambda q: mu.Point(q) * to_pdf
         size = max(1.0, float(note.get("size", 13)) * self.p.k)
         angle = float(note.get("angle", 0))
         a = math.radians(angle)
-        c_shown = self.pt((float(note["x"]) + float(note["w"]) / 2, float(note["y"]) + float(note["h"]) / 2))
-        up = P((c_shown[0] + math.sin(a), c_shown[1] - math.cos(a))) - P(c_shown)
-        # The line runs so its left side (the caption's "top") is the side the value is read up from.
+        mid_shown = ((t0[0] + t1[0]) / 2, (t0[1] + t1[1]) / 2)
+        up = P((mid_shown[0] + math.sin(a), mid_shown[1] - math.cos(a))) - P(mid_shown)
+        # The line runs the way the value reads.
         d = P(t1) - P(t0)
         if -d.y * up.x + d.x * up.y < 0:
-            t0, t1, m0, m1 = t1, t0, m1, m0
+            t0, t1, starts = t1, t0, starts[::-1]
             d = P(t1) - P(t0)
         L = abs(d)
         if L < 1e-6:
@@ -623,86 +624,59 @@ class Writer:
         u = d / L
         nl = mu.Point(-u.y, u.x)
         dot = lambda v, q: v.x * q.x + v.y * q.y
-        # Each point measured's distance to the dimension line, along the left normal; /L goes
-        # through the nearer one (one extension line, of a linear dimension between points at
-        # different heights, then starts short of what it measures by the difference).
-        offs = [dot(P(t) - P(m), nl) for t, m in ((t0, m0), (t1, m1))]
-        ll = min(offs, key=abs)
+        # /LL is one length: /L goes through the nearer start (of a linear dimension between
+        # points at different heights, a redrawn one then starts the other extension line short).
+        ll = min((dot(P(t) - P(s_), nl) for t, s_ in zip((t0, t1), starts)), key=abs)
         l0, l1 = P(t0) - nl * ll, P(t1) - nl * ll
-        # /LLO is the gap before the leader lines start, and /LL their length up to the dimension
-        # line (so it is /LLO + /LL from /L), as MuPDF reads them; /LLE runs on past it.
-        gap = min(DIM_GAP_MM * self.p.mm, abs(ll))
         lle = abs(dot(P(exts[0][1]) - P(t0), nl)) if exts else DIM_BEYOND_MM * self.p.mm
         to_raw = self.page.transformation_matrix  # PDF space to the unrotated page (it is its own inverse)
         annot = self.page.add_line_annot(l0 * to_raw, l1 * to_raw)
-        annot.set_line_ends(mu.PDF_ANNOT_LE_OPEN_ARROW, mu.PDF_ANNOT_LE_OPEN_ARROW)
-        x = annot.xref
-        mid = (P(t0) + P(t1)) / 2
-        c = P(c_shown)
-        h = float(note["h"]) * self.p.k
-        caption_offset = (dot(c - mid, u), dot(c - mid, nl) - h / 2)
-        for key, value in [
-            ("IT", "/LineDimension"), ("LL", _n(math.copysign(abs(ll) - gap, ll))), ("LLE", _n(lle)), ("LLO", _n(gap)),
-            ("Cap", "true"), ("CP", "/Top"), ("CO", f"[{_n(caption_offset[0])} {_n(caption_offset[1])}]"),
-        ]:
-            self.doc.xref_set_key(x, key, value)
-        measure = self._measure()
-        if measure:
-            self.doc.xref_set_key(x, "Measure", measure)
+        annot.set_line_ends(mu.PDF_ANNOT_LE_SLASH, mu.PDF_ANNOT_LE_SLASH)
+        rgb = _rgb(item.get("color")) or (0, 0, 0)
+        text_rgb = _rgb(note.get("color")) or rgb
+        hexcolor = "#%02X%02X%02X" % tuple(round(c * 255) for c in text_rgb)
+        style = f"font: Helvetica {_n(size)}pt; text-align:center; line-height:{_n(size * 1.15)}pt; color:{hexcolor}"
+        rich = (
+            '<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" '
+            f'xfa:APIVersion="ymprint" xfa:spec="2.0.2" style="{style}"><p>{html.escape(text, quote=False)}</p></body>'
+        )
+
+        # The appearance, as the tool draws it: extension lines, the line broken round the value, ticks.
+        tw = mu.get_text_length(text, fontname="helv", fontsize=size)
+        pad = 0.25 * size
+        half_break = tw / 2 + pad
+        to_shown = ~to_pdf
+        S = lambda q: tuple(mu.Point(q) * to_shown)
+        line_mid = (P(t0) + P(t1)) / 2
+        tick_half = DIM_TICK_MM / 2 * self.p.mm
+        slash = (u + nl) * (math.sqrt(0.5) * tick_half)  # "/" to the line as the value reads
 
         def draw(pen: Pen):
             pen.stroke_style(item.get("color"), w, dash)
             for e in exts:
                 pen.path(e, False, "S")
-            pen.path([t0, t1], False, "S")
-            for h_ in arrows:
-                pen.head(h_)
-            pen.text(text, size, note.get("color") or item.get("color"), c_shown, angle)
+            if L / 2 > half_break:
+                pen.path([t0, S(line_mid - u * half_break)], False, "S")
+                pen.path([S(line_mid + u * half_break), t1], False, "S")
+            pen.ops.append("[] 0 d")
+            for t in (t0, t1):
+                pen.path([S(P(t) - slash), S(P(t) + slash)], False, "S")
+            pen.text(text, size, note.get("color") or item.get("color"), S(line_mid), angle)
 
-        self.stroked(item, "dimension", annot, draw, contents=text)
+        self.stroked(item, "Dimension", annot, draw, contents=text)
+        # Set last: the library's update and set_info drop /RC.
+        for key, value in [
+            ("IT", "/LineDimension"), ("LL", _n(ll)), ("LLE", _n(lle)), ("Cap", "true"),
+            ("IC", f"[{_n(rgb[0])} {_n(rgb[1])} {_n(rgb[2])}]"),
+            ("DS", mu.get_pdf_str(style)), ("RC", mu.get_pdf_str(rich)),
+        ]:
+            self.doc.xref_set_key(annot.xref, key, value)
 
     def _measured(self, item: dict, exts, t0: Point, t1: Point) -> tuple[Point, Point]:
-        """The points a dimension measures (shown points): saved by ymdraw, or, from an older drawing, back along each extension line by the gap."""
+        """The points a dimension measures (shown points), for one saved without its extension lines."""
         if item.get("measured"):
             return tuple(self.pt(v) for v in item["measured"])  # type: ignore[return-value]
-        out = []
-        for e, t in zip(exts, (t0, t1)):
-            dx, dy = e[0][0] - e[1][0], e[0][1] - e[1][1]
-            n = math.hypot(dx, dy) or 1.0
-            g = DIM_GAP_MM * self.p.mm
-            out.append((e[0][0] + dx / n * g, e[0][1] + dy / n * g))
-        return (out[0], out[1]) if len(out) == 2 else (t0, t1)
-
-    def _measure(self) -> Optional[str]:
-        """
-        A /Measure (rectilinear) for the drawing's scale, so a markup tool works out a
-        dimension's length again if it's moved: from points (PDF space) to the drawing's
-        unit. None when the drawing has no scale.
-        """
-        ratio = re.fullmatch(r"\s*([\d.]+)\s*[:/]\s*([\d.]+)\s*", self.attrs.get("data-ymdraw-scale", "") or "")
-        unit = self.attrs.get("data-ymdraw-unit", "")
-        if not ratio or unit not in MM_PER_UNIT:
-            return None
-        paper, world = float(ratio.group(1)), float(ratio.group(2))
-        if paper <= 0 or world <= 0:
-            return None
-        try:
-            precision = int(float(self.attrs.get("data-ymdraw-precision", "0")))
-        except ValueError:
-            precision = 0
-        # World mm in one point: a point is 1/k SVG units (scene px), each MM_PER_PX paper mm, at the scale.
-        mm_per_pt = MM_PER_PX / self.p.k * world / paper
-        label = f"{_n(paper)}:{_n(world)}"
-        if unit == "ft-in":
-            den = 2 ** max(0, min(8, precision))
-            x = (f"[<</Type /NumberFormat /U (') /C {mm_per_pt / 304.8:.8g} /F /T /D 1 /PS ()>> "
-                 f"<</Type /NumberFormat /U (\") /C 12 /F /F /D {den} /PS ()>>]")
-            area = f"[<</Type /NumberFormat /U (sq ft) /C 1 /D 100>>]"
-        else:
-            den = 10 ** max(0, min(6, precision))
-            x = f"[<</Type /NumberFormat /U ({unit}) /C {mm_per_pt / MM_PER_UNIT[unit]:.8g} /F /D /D {den}>>]"
-            area = f"[<</Type /NumberFormat /U (sq {unit}) /C 1 /D {den}>>]"
-        return f"<</Type /Measure /Subtype /RL /R ({label}) /X {x} /D {x} /A {area}>>"
+        return t0, t1
 
 
 def export_markup(svg_path: str | pathlib.Path, out_path: str | pathlib.Path) -> pathlib.Path:
