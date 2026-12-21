@@ -177,6 +177,8 @@ def convert_drawing_block(block_key: str, block_value: DrawingParams, context: d
         raise FileNotFoundError(f"The drawing for block '{key}' was not found: {str(image_path)}")
     if block_value.namespace:
         context['vars'][block_value.namespace] = _drawing_geometry(key, image_path)
+    if block_value.export:
+        _export_markup(key, image_path, str(block_value.export), context)
     box = content_box(context)
     flowable, scaled_width = svg_flowable(
         key, image_path, box['width'], box['height'], block_value.width_ratio, block_value, context)
@@ -188,6 +190,31 @@ def convert_drawing_block(block_key: str, block_value: DrawingParams, context: d
 
 
 convert_drawing_block.ym_schema = DrawingParams
+
+
+def _export_markup(key: str, image_path: pathlib.Path, name: str, context: dict) -> None:
+    """
+    `export`: in `ym build`, the drawing as a PDF of annotations, written to the
+    build folder (drawing_markup.py). Other renders (convert, live) skip it.
+    """
+    from ..data_sources import resolve_build_dir
+    from ..drawing_markup import MarkupError, export_markup
+
+    target = pathlib.PurePath(name.strip())
+    if not name.strip() or target.is_absolute() or ".." in target.parts:
+        raise BlockError(key, f"'export: {name}' must be a file name in the build folder, e.g. 'export: plan-markup.pdf'.")
+    if target.suffix.lower() != ".pdf":
+        raise BlockError(key, f"'export: {name}' must name a PDF, e.g. 'export: {target.stem or 'markup'}.pdf'.")
+    event = context.get("render_event")
+    if event is None or event.mode != "build":
+        return
+    root = pathlib.Path(event.project_root or context["base_dir"])
+    out = resolve_build_dir(event.config_paths, root) / target
+    try:
+        export_markup(image_path, out)
+    except MarkupError as exc:
+        raise BlockError(key, f"The drawing can't be exported as markup: {exc}") from exc
+    event.written.append(out)
 
 
 def _drawing_geometry(key: str, image_path: pathlib.Path):

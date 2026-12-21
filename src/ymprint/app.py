@@ -405,6 +405,7 @@ class Ymprint:
                 source_path, instance.destination, config_path, discover_config=discover_config, mode=mode
             )
             run = RenderRun(source_path, spec, instances=[instance], results=[event], inputs=set(event.inputs))
+            run.written.extend(event.written)
             run.exports = event.exports
             write_exports(run, plan_event)
             return run
@@ -431,6 +432,7 @@ class Ymprint:
             else:
                 run.results.append(event)
                 run.keys.append(instance.key)
+                run.written.extend(event.written)
             run.inputs |= event.inputs
         if any(event.exports is not None for event in run.results):
             run.exports = {key: event.exports for key, event in zip(run.keys, run.results)}
