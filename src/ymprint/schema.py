@@ -332,7 +332,8 @@ def document_schema(
 
     def mapping(root: bool) -> dict:
         patterns: dict[str, Any] = {
-            r"^_(ul|ol)(_.+)?$": {"type": "array", "items": node_ref},
+            # The items, or a $variable holding them (computed at render time).
+            r"^_(ul|ol)(_.+)?$": by_type([{"type": "array", "items": node_ref}, VAR_REF]),
             # `_include: partial` or `_include: {path: partial, with: {...}}`
             r"^_include(_.+)?$": by_type([include_mapping, path_schema]),
         }

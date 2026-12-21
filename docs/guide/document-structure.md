@@ -202,6 +202,48 @@ _ul:
 :width: 77px
 ```
 
+(lists-from-python)=
+### Lists from Python
+
+When the items are computed, give `_ul` or `_ol` the variable that holds them, with
+[`$var`](#vars-passing-objects), instead of writing them out. Nest lists for sub-items:
+
+```yaml
+Load cases:
+  - _py:
+      echo: false
+      source: |
+        cases = []
+        for kind, parts in {"Gravity": ["Dead", "Live", "Snow"], "Lateral": ["Wind"]}.items():
+            cases.append(kind)
+            cases.append([f"{p} ({kind.lower()})" for p in parts])
+  - _ul: $cases
+```
+
+```{image} /_static/snippets/guide-document-structure-lists-from-python.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 236px
+```
+
+The list is read as the YAML would be: a nested list (or tuple) is a sub-list of the item
+before it, and a mapping is items with their sub-lists (`{"Gravity": ["Dead", "Live"]}`).
+An empty list prints nothing. Items are shown as their text, exactly: they aren't `{{ }}`
+templates or Markdown, which is what you want for data such as `a < b` or `x**2`.
+A path [reaches inside](#vars-paths) a variable, as elsewhere: `_ul: $beam.notes`.
+
+:::{note}
+**Why not a `{% for %}` loop?** Jinja fills in the text of *one* item or paragraph, after
+the YAML has been read, so a loop can't make several items. In `_ul`,
+`- "{% for m in members %}{{m}}{% endfor %}"` is one bullet with every member run
+together. In a paragraph, a loop over several lines is an error, because each line is
+filled in on its own. A loop with `<br/>` between the values gives lines that look like
+bullets, but they are one paragraph, with no hanging indent and no nesting. And
+`{{ members[3] }}` written for each item needs the count up front: past the end, it
+prints `{{ no such element ... }}` rather than stopping. `_ul: $members` has none of these
+limits.
+:::
+
 ## Ordered lists — `_ol`
 
 Wrap the items in an `_ol` block. Numbering is automatic by position, and nesting a list
@@ -221,6 +263,8 @@ Ordered list:
 :class: ym-snippet-shot
 :width: 240px
 ```
+
+The forms of [Lists from Python](#lists-from-python) work in `_ol` too: `_ol: $steps`.
 
 ## Tables
 

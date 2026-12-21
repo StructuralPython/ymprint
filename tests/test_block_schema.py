@@ -225,6 +225,9 @@ CASES = {
     "_img missing source": ({"F": {"_img": {"caption": "x"}}}, False, False),
     "_table with $var": ({"_vars": {"rows": [{"a": 1}]}, "T": {"_table": {"data": "$rows"}}}, True, True),
     "_ul list": ({"L": {"_ul": ["a", "b"]}}, True, True),
+    "_ul $var": ({"_vars": {"steps": ["a", ["b"]]}, "L": {"_ul": "$steps"}}, True, True),
+    "_ol $var not a list": ({"_vars": {"n": 3}, "L": {"_ol": "$n"}}, True, False),
+    "_ul text": ({"L": {"_ul": "one, two"}}, False, False),
     "_doc ok": ({"_doc": {"landscape": True}, "X": "y"}, True, True),
     "_doc bad type": ({"_doc": {"landscape": "sure"}, "X": "y"}, False, False),
 }
