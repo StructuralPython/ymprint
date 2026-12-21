@@ -79,10 +79,10 @@ def test_everything_drawn_becomes_an_annotation(tmp_path):
     assert rect.info["title"] == "ymdraw"
     assert doc.xref_get_key(rect.xref, "NM") == ("string", "r1")
     assert annots[2].opacity == pytest.approx(0.5)
-    assert annots[4].line_ends == (mu.PDF_ANNOT_LE_NONE, mu.PDF_ANNOT_LE_CLOSED_ARROW)
+    assert annots[4].line_ends == (mu.PDF_ANNOT_LE_NONE, mu.PDF_ANNOT_LE_OPEN_ARROW)
 
 
-def test_appearances_have_square_ends_linetypes_and_solid_arrowheads(tmp_path):
+def test_appearances_have_square_ends_linetypes_and_open_arrowheads(tmp_path):
     doc, by_subject, annots = _annots(export_markup(_svg(tmp_path), tmp_path / "m.pdf"))
     for a in annots:
         if a.type[1] in ("Square", "Line", "PolyLine", "Polygon", "Circle"):
@@ -93,12 +93,17 @@ def test_appearances_have_square_ends_linetypes_and_solid_arrowheads(tmp_path):
     assert "[8.504 4.252] 0 d" in _ap(doc, annots[3])
     # Filled rectangle: fill and stroke.
     assert " rg" in _ap(doc, annots[0]) and _ap(doc, annots[0]).rstrip().endswith("B")
-    # The dimension's arrowheads are filled ("b"), and it is a line dimension with its value.
+    # The dimension's arrowheads are open: two barbs each, stroked through the tip, nothing filled.
     dim = by_subject["dimension"]
-    assert _ap(doc, dim).count(" h b") == 2
+    ap = _ap(doc, dim)
+    assert ap.count("[] 0 d 2 j") == 2 and " rg" not in ap and " b\n" not in ap and " f\n" not in ap
+    pen_paths = [l for l in ap.splitlines() if l.endswith(" S")]
+    assert len(pen_paths) == 3 and all(l.count(" l") == 2 for l in pen_paths[1:])  # line, then barb-tip-barb twice
     assert doc.xref_get_key(dim.xref, "IT") == ("name", "/LineDimension")
     assert dim.info["content"] == "5.00"
-    assert dim.line_ends == (mu.PDF_ANNOT_LE_CLOSED_ARROW, mu.PDF_ANNOT_LE_CLOSED_ARROW)
+    assert dim.line_ends == (mu.PDF_ANNOT_LE_OPEN_ARROW, mu.PDF_ANNOT_LE_OPEN_ARROW)
+    # An arrow line's head is open too.
+    assert " rg" not in _ap(doc, annots[4]) and "[] 0 d 2 j" in _ap(doc, annots[4])
 
 
 def test_a_callout_is_freetext_with_its_callout_line_box_and_text(tmp_path):
@@ -108,7 +113,13 @@ def test_a_callout_is_freetext_with_its_callout_line_box_and_text(tmp_path):
     kind, cl = doc.xref_get_key(c.xref, "CL")
     assert kind == "array" and len(cl.strip("[]").split()) == 6  # tip, knee, end
     ap = _ap(doc, c)
-    assert "(SEE DETAIL 4) Tj" in ap and ap.count(" h b") == 1  # its text, and one solid arrowhead
+    assert "(SEE DETAIL 4) Tj" in ap and ap.count("[] 0 d 2 j") == 1  # its text, and one open arrowhead
+    assert c.line_ends[1] == mu.PDF_ANNOT_LE_OPEN_ARROW or doc.xref_get_key(c.xref, "LE")[1] == "/OpenArrow"
+    # The callout line runs to the tip (210, 20), the arrowhead's point, not the base the item's line starts at.
+    # On the page: ((210 - 10) * 0.75, (20 + 50) * 0.75) = (150, 52.5); PDF space is y up from 375.
+    leg = next(l for l in ap.splitlines() if l.endswith(" S"))
+    x, y = (float(v) for v in leg.split()[:2])
+    assert (x, y) == pytest.approx((150, 375 - 52.5), abs=0.01)
     assert "1 1 1 rg" in ap  # the box's white fill
     assert "GRID A" in _ap(doc, by_subject["text"])
     words = {w for a in _KEEP[-1].annots() for w in (a.info["content"] or "").split()}

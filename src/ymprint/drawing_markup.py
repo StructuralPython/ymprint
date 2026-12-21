@@ -10,15 +10,16 @@ added to in a PDF markup tool:
   line endings); closed lines and diamonds: Polygon; rectangles: Square (a
   turned one: Polygon); ellipses: Circle (a turned one: Polygon); freehand: Ink;
 - text: FreeText, without a border;
-- leaders and callouts: FreeText with a callout line and a closed arrow at its
+- leaders and callouts: FreeText with a callout line and an open arrow at its
   tip, the box or circle drawn round the note;
-- dimensions: a Line annotation with closed arrows at both ends (/IT
+- dimensions: a Line annotation with open arrows at both ends (/IT
   /LineDimension, the value in its contents), a Line for each extension line,
   and the value as FreeText.
 
 Pictures are left out. Each annotation's appearance is written here, not left
 to the PDF library, so it looks as the drawing prints: square line ends,
-mitred corners, the drawing's linetypes and lineweights, solid arrowheads.
+mitred corners, the drawing's linetypes and lineweights, open arrowheads
+(the line and two barbs, never filled).
 Each carries the drawing's element id (/NM), "ymdraw" as its author and what
 it was drawn as in its subject.
 
@@ -204,6 +205,12 @@ class Pen:
         self.ops.append(f"{_n(rgb[0])} {_n(rgb[1])} {_n(rgb[2])} RG {_n(width)} w 2 J 0 j 10 M")
         self.ops.append(f"[{' '.join(_n(d) for d in dash)}] 0 d" if dash else "[] 0 d")
 
+    def head(self, arrow: list[Point]):
+        """An open arrowhead (tip, then its barbs' ends): the two barbs, solid, bevelled at the tip so it stays sharp and doesn't overshoot."""
+        tip, b1, b2 = arrow[:3]
+        self.ops.append("[] 0 d 2 j")
+        self.path([b1, tip, b2], False, "S")
+
     def fill_color(self, color) -> bool:
         rgb = _rgb(color)
         if rgb is None:
@@ -338,7 +345,7 @@ def _ellipse_curves(c: Point, rx: float, ry: float) -> list[tuple[Point, Point, 
 
 
 def _arrowhead(tip: Point, toward: Point, length: float, width: float) -> list[Point]:
-    """A solid arrowhead at 'tip', pointing away from 'toward'."""
+    """An arrowhead at 'tip', pointing away from 'toward': the tip, then its barbs' ends."""
     dx, dy = tip[0] - toward[0], tip[1] - toward[1]
     d = math.hypot(dx, dy) or 1.0
     ux, uy = dx / d, dy / d
@@ -395,7 +402,7 @@ class Writer:
             annot = self.page.add_line_annot(self.raw(pts[0]), self.raw(pts[1]))
         else:
             annot = self.page.add_polyline_annot([self.raw(p) for p in pts])
-        ends = [mu.PDF_ANNOT_LE_CLOSED_ARROW if h else mu.PDF_ANNOT_LE_NONE for h in heads] if not closed and any(heads) else None
+        ends = [mu.PDF_ANNOT_LE_OPEN_ARROW if h else mu.PDF_ANNOT_LE_NONE for h in heads] if not closed and any(heads) else None
         if ends and len(pts) == 2:
             annot.set_line_ends(*ends)
         size = max(6 * w, 2.5 * self.p.mm)
@@ -405,18 +412,16 @@ class Writer:
             filled = closed and pen.fill_color(fill)
             pen.path(pts, closed, "B" if filled else "S")
             if not closed and any(heads):
-                pen.fill_color(item.get("color"))
-                pen.ops.append("[] 0 d")
                 if heads[0]:
-                    pen.path(_arrowhead(pts[0], pts[1], size, size * 0.4), True, "b")
+                    pen.head(_arrowhead(pts[0], pts[1], size, size * 0.4))
                 if heads[-1]:
-                    pen.path(_arrowhead(pts[-1], pts[-2], size, size * 0.4), True, "b")
+                    pen.head(_arrowhead(pts[-1], pts[-2], size, size * 0.4))
 
         self.stroked(item, "line" if not closed else "polygon", annot, draw)
         if ends and len(pts) > 2:
             # Set straight into the dictionary: the library's set_line_ends tries to grow a PolyLine's
             # rectangle, and says it can't; the appearance's box is grown to fit instead (_hold).
-            names = {mu.PDF_ANNOT_LE_NONE: "/None", mu.PDF_ANNOT_LE_CLOSED_ARROW: "/ClosedArrow"}
+            names = {mu.PDF_ANNOT_LE_NONE: "/None", mu.PDF_ANNOT_LE_OPEN_ARROW: "/OpenArrow"}
             self.doc.xref_set_key(annot.xref, "LE", f"[{names[ends[0]]} {names[ends[1]]}]")
 
     def rect(self, item: dict):
@@ -498,7 +503,7 @@ class Writer:
                       align={"left": mu.TEXT_ALIGN_LEFT, "center": mu.TEXT_ALIGN_CENTER, "right": mu.TEXT_ALIGN_RIGHT}.get(align, 0),
                       rotate=rotate)
         if callout:
-            kwargs.update(callout=[self.raw(p) for p in callout], line_end=mu.PDF_ANNOT_LE_CLOSED_ARROW)
+            kwargs.update(callout=[self.raw(p) for p in callout], line_end=mu.PDF_ANNOT_LE_OPEN_ARROW)
         annot = self.page.add_freetext_annot(rect, text, **kwargs)
         opacity = float(note.get("opacity", 1))
         if opacity < 1:
@@ -523,6 +528,8 @@ class Writer:
         line = [self.pt(p) for p in item["line"]]
         arrow = [self.pt(p) for p in item["arrow"]] if item.get("arrow") else None
         tip = arrow[0] if arrow else line[0]
+        # The leg runs to the tip: it is the arrow's shaft (a drawing from before ymdraw 0.7 stops it at the arrowhead's base).
+        line = [tip] + line[1:]
         if item.get("box"):
             bx, by, bw, bh = (float(v) for v in item["box"])
         else:
@@ -547,9 +554,7 @@ class Writer:
                 c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
                 pen.curve(_ellipse_curves(c, abs(b[0] - a[0]) / 2, abs(b[1] - a[1]) / 2), "B" if pen.fill_color(fill) else "S")
             if arrow:
-                pen.fill_color(item.get("color"))
-                pen.ops.append("[] 0 d")
-                pen.path(arrow, True, "b")
+                pen.head(arrow)
 
         self.appear(annot, draw, keep_text=True, text_shift=shift)
         self.count += 1
@@ -566,15 +571,13 @@ class Writer:
         p, q = (self.pt(v) for v in item["line"])
         arrows = [[self.pt(v) for v in a] for a in item.get("arrows", [])]
         annot = self.page.add_line_annot(self.raw(p), self.raw(q))
-        annot.set_line_ends(mu.PDF_ANNOT_LE_CLOSED_ARROW, mu.PDF_ANNOT_LE_CLOSED_ARROW)
+        annot.set_line_ends(mu.PDF_ANNOT_LE_OPEN_ARROW, mu.PDF_ANNOT_LE_OPEN_ARROW)
 
         def draw(pen: Pen):
             pen.stroke_style(item.get("color"), w, dash)
             pen.path([p, q], False, "S")
-            pen.fill_color(item.get("color"))
-            pen.ops.append("[] 0 d")
             for a in arrows:
-                pen.path(a, True, "b")
+                pen.head(a)
 
         self.stroked(item, "dimension", annot, draw, contents=text)
         self.doc.xref_set_key(annot.xref, "IT", "/LineDimension")

@@ -284,12 +284,12 @@ Plan:
   | Rectangle, ellipse | Square, Circle (a turned one is a Polygon) |
   | Freehand | Ink |
   | Text | FreeText, without a border |
-  | Leader, callout, tag | FreeText with a callout line and a closed arrow at its tip; the callout's box or tag's circle is drawn round the text |
-  | Dimension | a Line with closed arrows at both ends (a line dimension, its value as its contents), a Line for each extension line, and the value as FreeText |
+  | Leader, callout, tag | FreeText with a callout line and an open arrow at its tip; the callout's box or tag's circle is drawn round the text |
+  | Dimension | a Line with open arrows at both ends (a line dimension, its value as its contents), a Line for each extension line, and the value as FreeText |
 
   Pictures are left out.
 - **How it looks.** Each annotation looks as the drawing prints: its colours, fill,
-  lineweight, linetype and opacity, square line ends and solid arrowheads. Lineweights and
+  lineweight, linetype and opacity, square line ends and open arrowheads (the line and two barbs, never filled). Lineweights and
   linetypes are paper sizes, so over a PDF sheet they scale with the sheet, as on the
   drawing. Text is in Helvetica. A markup tool that redraws an annotation when it's edited
   draws it in its own style.
