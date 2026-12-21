@@ -4,6 +4,7 @@ import pathlib
 import re
 import shutil
 import time
+from dataclasses import replace
 
 import pymupdf as mu
 from .config_loaders import config_base_dir, config_layer_paths
@@ -63,6 +64,7 @@ def overlay_pdf_background(
     destination_path: pathlib.Path | io.BytesIO,
     context: dict,
     page_template_map: dict[int, str],
+    underlays: list | None = None,
 ):
     """
     Overlays the rendered document pages onto their page template backgrounds and
@@ -73,6 +75,9 @@ def overlay_pdf_background(
 
     'page_template_map' maps a 0-based page index to the name of the page template
     that rendered it, so each page is overlaid onto the correct template background.
+
+    'underlays' (pdf_underlay.Underlay, placed by the drawings that have them)
+    are PDF pages shown between the background and the page's content.
 
     If a template's background PDF has multiple pages, each document page rendered
     with that template is overlaid onto the background page at the same absolute
@@ -86,6 +91,11 @@ def overlay_pdf_background(
         name: (mu.open(stream=data) if data is not None else None)
         for name, data in pdf_background_streams.items()
     }
+
+    by_page: dict[int, list] = {}
+    for u in underlays or []:
+        by_page.setdefault(u.page_index, []).append(u)
+    underlay_docs: dict = {}
 
     document = mu.open(stream=document_path)
     output = mu.open()
@@ -107,6 +117,14 @@ def overlay_pdf_background(
                 background_page = background.load_page(background_page_num)
                 background_page.wrap_contents()
                 out_page.show_pdf_page(background_page.rect, background, pno=background_page_num)
+
+        if i in by_page:
+            from ..pdf_underlay import place_underlays
+
+            height = document_page.rect.height
+            place_underlays(out_page, [
+                replace(u, rect=(u.rect[0], height - u.rect[3], u.rect[2], height - u.rect[1])) for u in by_page[i]
+            ], underlay_docs)
 
         out_page.show_pdf_page(document_page.rect, document, pno=i)
 
