@@ -33,7 +33,7 @@ ITEMS = [
      "color": "#1e1e1e", "fill": "#ffffff", "width": 0.265, "dash": None, "opacity": 1},
     {"type": "dimension", "id": "d1", "measured": [[10, 126], [210, 126]], "ext": [[[10, 130], [10, 170]], [[210, 130], [210, 170]]], "line": [[10, 160], [210, 160]],
      "arrows": [[[10, 160], [19, 158], [19, 162]], [[210, 160], [201, 158], [201, 162]]],
-     "note": {"text": "5.00", "x": 95, "y": 138, "w": 30, "h": 18, "size": 14, "align": "center", "angle": 0, "color": "#1e1e1e", "opacity": 1},
+     "note": {"text": "5.00", "x": 95, "y": 151, "w": 30, "h": 18, "size": 14, "align": "center", "angle": 0, "color": "#1e1e1e", "opacity": 1},
      "color": "#1e1e1e", "fill": None, "width": 0.265, "dash": None, "opacity": 1},
 ]
 
@@ -311,6 +311,21 @@ def test_a_viewer_that_redraws_the_dimension_from_its_entries_draws_it_where_ymp
     # The dimension line at y 375 - (160 + 50) * 0.75 = 217.5; the extension lines from 240 to 7.5 past it.
     assert y_ours == {217.5} and y_theirs == {217.5}
     assert ext_ours == pytest.approx([210, 240], abs=0.01) and ext_theirs == pytest.approx([210, 240], abs=0.01)
+
+
+def test_a_value_the_drawing_put_beside_a_short_line_stays_there_on_top(tmp_path):
+    items = [dict(i) for i in ITEMS]
+    items[-1] = dict(items[-1], note=dict(items[-1]["note"], y=138))  # centred 13 units above the line
+    doc, by_subject, _ = _annots(export_markup(_svg(tmp_path, items=items), tmp_path / "m.pdf"))
+    dim = by_subject["Dimension"]
+    assert _key(doc, dim.xref, "CP") == ("name", "/Top")
+    co = [float(v) for v in _key(doc, dim.xref, "CO")[1].strip("[] ").split()]
+    assert co == pytest.approx([0, 13 * 0.75 - 10.5 / 2], abs=0.01)
+    ap = _ap(doc, dim)
+    line = [s for s in _segments(ap) if abs(s[1] - 217.5) < 0.01 and abs(s[3] - 217.5) < 0.01]
+    assert len(line) == 1 and abs(line[0][2] - line[0][0]) == pytest.approx(150, abs=0.01)  # whole
+    tm = ap.split(" Tm")[0].split()[-6:]
+    assert float(tm[5]) == pytest.approx(217.5 + 13 * 0.75 - 0.36 * 10.5, abs=0.01)
 
 
 def test_a_dimension_without_extension_lines_goes_through_the_points_measured(tmp_path):
