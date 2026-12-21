@@ -49,6 +49,13 @@ AUTHOR = "ymdraw"
 # Points a turned ellipse is drawn through, as a Polygon.
 ELLIPSE_POINTS = 72
 KAPPA = 0.5522847498  # a quarter circle as a cubic Bézier
+# An arrowhead's width for its length: 30° between the barbs, as ymdraw draws them.
+HEAD_SPREAD = 2 * math.tan(math.radians(15))
+# A dimension's gap between what it measures and its extension lines, and how far they run
+# past the dimension line, in paper mm (ymdraw's DIM.gap and DIM.beyond), for older drawings.
+DIM_GAP_MM, DIM_BEYOND_MM = 1.0, 1.5
+# mm in each of ymdraw's units, for a line dimension's /Measure.
+MM_PER_UNIT = {"mm": 1.0, "m": 1000.0, "in": 25.4, "ft-in": 304.8}
 
 Point = tuple[float, float]
 
@@ -211,6 +218,26 @@ class Pen:
         self.ops.append("[] 0 d 2 j")
         self.path([b1, tip, b2], False, "S")
 
+    def text(self, text: str, size: float, color, center: Point, angle_deg: float):
+        """One line of Helvetica (/Helv), centred on 'center' (shown points), turned 'angle_deg' clockwise as shown."""
+        a = math.radians(angle_deg)
+        tw = mu.get_text_length(text, fontname="helv", fontsize=size)
+        r = (math.cos(a), math.sin(a))  # along the text, as shown (y down)
+        down = (-r[1], r[0])
+        o = (center[0] - r[0] * tw / 2 + down[0] * size * 0.36, center[1] - r[1] * tw / 2 + down[1] * size * 0.36)
+        q0, q1 = mu.Point(o) * self.m, mu.Point(o[0] + r[0], o[1] + r[1]) * self.m
+        ux, uy = q1.x - q0.x, q1.y - q0.y
+        n = math.hypot(ux, uy) or 1.0
+        ux, uy = ux / n, uy / n
+        for corner in ((0, 0), (tw, 0), (tw, -size), (0, -size)):  # so the box holds the text
+            self.xy((o[0] + r[0] * corner[0] + down[0] * corner[1], o[1] + r[1] * corner[0] + down[1] * corner[1]))
+        rgb = _rgb(color) or (0, 0, 0)
+        safe = text.encode("cp1252", "replace").decode("cp1252").replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        self.ops.append(
+            f"BT /Helv {_n(size)} Tf {_n(rgb[0])} {_n(rgb[1])} {_n(rgb[2])} rg "
+            f"{_n(ux)} {_n(uy)} {_n(-uy)} {_n(ux)} {_n(q0.x)} {_n(q0.y)} Tm ({safe}) Tj ET"
+        )
+
     def fill_color(self, color) -> bool:
         rgb = _rgb(color)
         if rgb is None:
@@ -227,7 +254,7 @@ class Pen:
         out += [f"{self.xy(a)} {self.xy(b)} {self.xy(c)} c" for _, a, b, c in segments]
         self.ops.append(" ".join(out) + f" h {op}")
 
-    def text(self) -> str:
+    def stream(self) -> str:
         return "\n".join(self.ops) + "\n"
 
 
@@ -262,10 +289,12 @@ def _set_appearance(doc: mu.Document, xref: int, draw: Callable[[Pen], None], ke
     old = doc.xref_stream(ap).decode("latin-1")
     pen = Pen(doc[0], _form_matrix(doc, ap))
     draw(pen)
-    body = _keep_opacity(old) + pen.text()
+    body = _keep_opacity(old) + pen.stream()
     if keep_text:
         body += _text_part(old, text_shift)
     doc.update_stream(ap, body.encode("latin-1"))
+    if any(op.startswith("BT /Helv") for op in pen.ops):
+        doc.xref_set_key(ap, "Resources", "<</Font <</Helv <</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>>>>>")
     _hold(doc, xref, ap, pen)
 
 
@@ -354,8 +383,9 @@ def _arrowhead(tip: Point, toward: Point, length: float, width: float) -> list[P
 
 
 class Writer:
-    def __init__(self, placement: Placement):
+    def __init__(self, placement: Placement, attrs: Optional[dict] = None):
         self.p = placement
+        self.attrs = attrs or {}
         self.doc = placement.doc
         self.page = placement.page
         # Shown page points to the unrotated page, where annotations are made.
@@ -406,6 +436,7 @@ class Writer:
         if ends and len(pts) == 2:
             annot.set_line_ends(*ends)
         size = max(6 * w, 2.5 * self.p.mm)
+        spread = size * HEAD_SPREAD
 
         def draw(pen: Pen):
             pen.stroke_style(item.get("color"), w, dash)
@@ -413,9 +444,9 @@ class Writer:
             pen.path(pts, closed, "B" if filled else "S")
             if not closed and any(heads):
                 if heads[0]:
-                    pen.head(_arrowhead(pts[0], pts[1], size, size * 0.4))
+                    pen.head(_arrowhead(pts[0], pts[1], size, spread))
                 if heads[-1]:
-                    pen.head(_arrowhead(pts[-1], pts[-2], size, size * 0.4))
+                    pen.head(_arrowhead(pts[-1], pts[-2], size, spread))
 
         self.stroked(item, "line" if not closed else "polygon", annot, draw)
         if ends and len(pts) > 2:
@@ -560,32 +591,118 @@ class Writer:
         self.count += 1
 
     def dimension(self, item: dict):
+        """
+        One Line annotation, a line dimension (/IT /LineDimension): /L between the points
+        measured, the dimension line /LL from it, with extension lines (/LLO gap, /LLE past
+        it), open arrows at both ends (/LE), and the value as its caption (/Cap, /CP /Top,
+        /CO, /Contents); /Measure says how lengths are worked out at the drawing's scale.
+        """
         note = item["note"]
         text = str(note.get("text", ""))
         w, dash = self.width(item), self.dash(item)
-        for ext in item.get("ext", []):
-            p, q = self.pt(ext[0]), self.pt(ext[1])
-            annot = self.page.add_line_annot(self.raw(p), self.raw(q))
-            self.stroked(item, "dimension extension line", annot,
-                         lambda pen, p=p, q=q: (pen.stroke_style(item.get("color"), w, dash), pen.path([p, q], False, "S")))
-        p, q = (self.pt(v) for v in item["line"])
+        t0, t1 = (self.pt(v) for v in item["line"])
+        exts = [[self.pt(v) for v in e] for e in item.get("ext", [])]
         arrows = [[self.pt(v) for v in a] for a in item.get("arrows", [])]
-        annot = self.page.add_line_annot(self.raw(p), self.raw(q))
+        m0, m1 = self._measured(item, exts, t0, t1)
+        # In PDF space (unrotated, y up), where "top" and /LL's sign are worked out.
+        to_pdf = self.page.derotation_matrix * ~self.page.transformation_matrix
+        P = lambda q: mu.Point(q) * to_pdf
+        size = max(1.0, float(note.get("size", 13)) * self.p.k)
+        angle = float(note.get("angle", 0))
+        a = math.radians(angle)
+        c_shown = self.pt((float(note["x"]) + float(note["w"]) / 2, float(note["y"]) + float(note["h"]) / 2))
+        up = P((c_shown[0] + math.sin(a), c_shown[1] - math.cos(a))) - P(c_shown)
+        # The line runs so its left side (the caption's "top") is the side the value is read up from.
+        d = P(t1) - P(t0)
+        if -d.y * up.x + d.x * up.y < 0:
+            t0, t1, m0, m1 = t1, t0, m1, m0
+            d = P(t1) - P(t0)
+        L = abs(d)
+        if L < 1e-6:
+            return
+        u = d / L
+        nl = mu.Point(-u.y, u.x)
+        dot = lambda v, q: v.x * q.x + v.y * q.y
+        # Each point measured's distance to the dimension line, along the left normal; /L goes
+        # through the nearer one (one extension line, of a linear dimension between points at
+        # different heights, then starts short of what it measures by the difference).
+        offs = [dot(P(t) - P(m), nl) for t, m in ((t0, m0), (t1, m1))]
+        ll = min(offs, key=abs)
+        l0, l1 = P(t0) - nl * ll, P(t1) - nl * ll
+        # /LLO is the gap before the leader lines start, and /LL their length up to the dimension
+        # line (so it is /LLO + /LL from /L), as MuPDF reads them; /LLE runs on past it.
+        gap = min(DIM_GAP_MM * self.p.mm, abs(ll))
+        lle = abs(dot(P(exts[0][1]) - P(t0), nl)) if exts else DIM_BEYOND_MM * self.p.mm
+        to_raw = self.page.transformation_matrix  # PDF space to the unrotated page (it is its own inverse)
+        annot = self.page.add_line_annot(l0 * to_raw, l1 * to_raw)
         annot.set_line_ends(mu.PDF_ANNOT_LE_OPEN_ARROW, mu.PDF_ANNOT_LE_OPEN_ARROW)
+        x = annot.xref
+        mid = (P(t0) + P(t1)) / 2
+        c = P(c_shown)
+        h = float(note["h"]) * self.p.k
+        caption_offset = (dot(c - mid, u), dot(c - mid, nl) - h / 2)
+        for key, value in [
+            ("IT", "/LineDimension"), ("LL", _n(math.copysign(abs(ll) - gap, ll))), ("LLE", _n(lle)), ("LLO", _n(gap)),
+            ("Cap", "true"), ("CP", "/Top"), ("CO", f"[{_n(caption_offset[0])} {_n(caption_offset[1])}]"),
+        ]:
+            self.doc.xref_set_key(x, key, value)
+        measure = self._measure()
+        if measure:
+            self.doc.xref_set_key(x, "Measure", measure)
 
         def draw(pen: Pen):
             pen.stroke_style(item.get("color"), w, dash)
-            pen.path([p, q], False, "S")
-            for a in arrows:
-                pen.head(a)
+            for e in exts:
+                pen.path(e, False, "S")
+            pen.path([t0, t1], False, "S")
+            for h_ in arrows:
+                pen.head(h_)
+            pen.text(text, size, note.get("color") or item.get("color"), c_shown, angle)
 
         self.stroked(item, "dimension", annot, draw, contents=text)
-        self.doc.xref_set_key(annot.xref, "IT", "/LineDimension")
-        x, y, tw, th = (float(note[k]) for k in ("x", "y", "w", "h"))
-        a, b = self.pt((x, y)), self.pt((x + tw, y + th))
-        ft, shift = self._freetext(note, (a, b), align="center", border=0, item={**note, "id": item.get("id")}, subject="dimension value")
-        self.appear(ft, lambda pen: None, keep_text=True, text_shift=shift)
-        self.count += 1
+
+    def _measured(self, item: dict, exts, t0: Point, t1: Point) -> tuple[Point, Point]:
+        """The points a dimension measures (shown points): saved by ymdraw, or, from an older drawing, back along each extension line by the gap."""
+        if item.get("measured"):
+            return tuple(self.pt(v) for v in item["measured"])  # type: ignore[return-value]
+        out = []
+        for e, t in zip(exts, (t0, t1)):
+            dx, dy = e[0][0] - e[1][0], e[0][1] - e[1][1]
+            n = math.hypot(dx, dy) or 1.0
+            g = DIM_GAP_MM * self.p.mm
+            out.append((e[0][0] + dx / n * g, e[0][1] + dy / n * g))
+        return (out[0], out[1]) if len(out) == 2 else (t0, t1)
+
+    def _measure(self) -> Optional[str]:
+        """
+        A /Measure (rectilinear) for the drawing's scale, so a markup tool works out a
+        dimension's length again if it's moved: from points (PDF space) to the drawing's
+        unit. None when the drawing has no scale.
+        """
+        ratio = re.fullmatch(r"\s*([\d.]+)\s*[:/]\s*([\d.]+)\s*", self.attrs.get("data-ymdraw-scale", "") or "")
+        unit = self.attrs.get("data-ymdraw-unit", "")
+        if not ratio or unit not in MM_PER_UNIT:
+            return None
+        paper, world = float(ratio.group(1)), float(ratio.group(2))
+        if paper <= 0 or world <= 0:
+            return None
+        try:
+            precision = int(float(self.attrs.get("data-ymdraw-precision", "0")))
+        except ValueError:
+            precision = 0
+        # World mm in one point: a point is 1/k SVG units (scene px), each MM_PER_PX paper mm, at the scale.
+        mm_per_pt = MM_PER_PX / self.p.k * world / paper
+        label = f"{_n(paper)}:{_n(world)}"
+        if unit == "ft-in":
+            den = 2 ** max(0, min(8, precision))
+            x = (f"[<</Type /NumberFormat /U (') /C {mm_per_pt / 304.8:.8g} /F /T /D 1 /PS ()>> "
+                 f"<</Type /NumberFormat /U (\") /C 12 /F /F /D {den} /PS ()>>]")
+            area = f"[<</Type /NumberFormat /U (sq ft) /C 1 /D 100>>]"
+        else:
+            den = 10 ** max(0, min(6, precision))
+            x = f"[<</Type /NumberFormat /U ({unit}) /C {mm_per_pt / MM_PER_UNIT[unit]:.8g} /F /D /D {den}>>]"
+            area = f"[<</Type /NumberFormat /U (sq {unit}) /C 1 /D {den}>>]"
+        return f"<</Type /Measure /Subtype /RL /R ({label}) /X {x} /D {x} /A {area}>>"
 
 
 def export_markup(svg_path: str | pathlib.Path, out_path: str | pathlib.Path) -> pathlib.Path:
@@ -595,7 +712,7 @@ def export_markup(svg_path: str | pathlib.Path, out_path: str | pathlib.Path) ->
     if not isinstance(markup, dict) or markup.get("version") != 1 or not isinstance(markup.get("items"), list):
         raise MarkupError(f"The markup saved in {svg_path.name} is from a newer drawing editor than this ymprint reads. Update ymprint.")
     placement = place(svg_path, attrs, markup)
-    writer = Writer(placement)
+    writer = Writer(placement, attrs)
     for item in markup["items"]:
         kind = item.get("type") if isinstance(item, dict) else None
         handler = getattr(writer, kind, None) if kind in ("line", "rect", "polygon", "ellipse", "ink", "text", "leader", "dimension") else None
