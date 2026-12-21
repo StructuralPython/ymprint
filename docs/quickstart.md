@@ -123,7 +123,7 @@ Report:
 ```{image} /_static/snippets/quickstart-3.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
-:width: 572px
+:width: 571px
 ```
 
 The full catalogue is in the [Blocks reference](reference/blocks.md).

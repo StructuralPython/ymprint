@@ -188,7 +188,7 @@ Beam B02:
 Summary: "B01: {{ b1.M_f }}, B02: {{ b2.M_f }}"
 ```
 
-```{image} /_static/snippets/guide-partials-4.png
+```{image} /_static/snippets/guide-partials-5.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -210,7 +210,7 @@ Calculations:          # h1
     - _include: beam_check   # a heading in the partial is h3
 ```
 
-```{image} /_static/snippets/guide-partials-5.png
+```{image} /_static/snippets/guide-partials-6.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px

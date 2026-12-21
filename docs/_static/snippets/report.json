@@ -53,7 +53,7 @@
  },
  "guide-custom-project-apps-1": {
   "status": "skipped",
-  "why": "a kit config; it draws nothing"
+  "why": "a project template's config; it draws nothing"
  },
  "guide-custom-project-apps-2": {
   "status": "skipped",
@@ -167,6 +167,10 @@
   "pages": 1,
   "status": "rendered"
  },
+ "guide-document-structure-16": {
+  "pages": 1,
+  "status": "rendered"
+ },
  "guide-document-structure-2": {
   "pages": 1,
   "status": "rendered"
@@ -199,6 +203,14 @@
   "pages": 1,
   "status": "rendered"
  },
+ "guide-editor-support-1": {
+  "status": "skipped",
+  "why": "an editor modeline; it draws nothing"
+ },
+ "guide-editor-support-2": {
+  "status": "skipped",
+  "why": "an editor modeline; it draws nothing"
+ },
  "guide-parameterized-documents-1": {
   "status": "skipped",
   "why": "a project config; it draws nothing"
@@ -229,13 +241,17 @@
  },
  "guide-partials-3": {
   "status": "skipped",
-  "why": "a project config; it draws nothing"
+  "why": "a partial; the documents that include it show its output"
  },
  "guide-partials-4": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-partials-5": {
   "pages": 1,
   "status": "rendered"
  },
- "guide-partials-5": {
+ "guide-partials-6": {
   "pages": 1,
   "status": "rendered"
  },
@@ -352,16 +368,16 @@
   "status": "rendered"
  },
  "reference-blocks-12": {
-  "status": "skipped",
-  "why": "a project config; it draws nothing"
+  "pages": 1,
+  "status": "rendered"
  },
  "reference-blocks-13": {
   "pages": 1,
   "status": "rendered"
  },
  "reference-blocks-14": {
-  "pages": 1,
-  "status": "rendered"
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
  },
  "reference-blocks-15": {
   "pages": 1,
@@ -372,16 +388,16 @@
   "status": "rendered"
  },
  "reference-blocks-17": {
-  "status": "skipped",
-  "why": "writes JSON files; it draws nothing"
+  "pages": 1,
+  "status": "rendered"
  },
  "reference-blocks-18": {
   "pages": 1,
   "status": "rendered"
  },
  "reference-blocks-19": {
-  "pages": 1,
-  "status": "rendered"
+  "status": "skipped",
+  "why": "writes JSON files; it draws nothing"
  },
  "reference-blocks-2": {
   "pages": 1,
@@ -404,7 +420,7 @@
   "status": "rendered"
  },
  "reference-blocks-24": {
-  "pages": 3,
+  "pages": 1,
   "status": "rendered"
  },
  "reference-blocks-25": {
@@ -416,7 +432,7 @@
   "status": "rendered"
  },
  "reference-blocks-27": {
-  "pages": 1,
+  "pages": 3,
   "status": "rendered"
  },
  "reference-blocks-28": {
@@ -432,6 +448,18 @@
   "status": "rendered"
  },
  "reference-blocks-30": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-31": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-32": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-33": {
   "status": "skipped",
   "why": "pictures of the _help panel follow below"
  },
@@ -466,5 +494,17 @@
  "reference-fonts-2": {
   "pages": 1,
   "status": "rendered"
+ },
+ "reference-fonts-3": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "reference-fonts-4": {
+  "status": "skipped",
+  "why": "fonts installed on Windows and macOS; the picture would show this computer's fallback"
+ },
+ "reference-fonts-5": {
+  "status": "skipped",
+  "why": "font settings; they draw nothing on their own"
  }
 }
