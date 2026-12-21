@@ -285,19 +285,20 @@ Plan:
   | Freehand | Ink |
   | Text | FreeText, without a border |
   | Leader, callout, tag | FreeText with a callout line and an open arrow at its tip; the callout's box or tag's circle is drawn round the text |
-  | Dimension | one Line annotation, a line dimension: its extension lines, open arrows at both ends, and the value as its caption |
+  | Dimension | one Line annotation, a line dimension: its extension lines, a tick at each end, and the value as its caption |
 
   Pictures are left out.
-- **Dimensions** use the PDF's own line dimension, so a markup tool knows them as
-  dimensions: the line joins the points measured (`/L`), the dimension line is drawn
-  across from it (`/LL`), with the gap before the extension lines (`/LLO`) and how far
-  they run past it (`/LLE`), and the value is its caption, on top of the line (`/Cap`,
-  `/CP /Top`, `/CO`). A drawing with a scale also gives the scale and unit (`/Measure`),
-  so a tool that measures can work a dimension's length out again if it's moved. A linear
-  dimension between points at different heights has its line through the nearer point, so
-  the other extension line starts short of what it measures when a tool redraws it.
+- **Dimensions** use the PDF's own line dimension, composed as a markup tool's drawn
+  dimension (Bluebeam Revu's Dimension tool), so a tool knows them as dimensions and can
+  edit them: the line joins where the extension lines start (`/L`), the dimension line is
+  drawn across from it (`/LL`), the extension lines run on past it (`/LLE`), each end has
+  a tick (`/LE /Slash`), and the value is its caption, centred in a break in the line
+  (`/Cap`, with its font and colour in `/DS` and `/RC`). It has no scale (`/Measure`):
+  the value is the drawing's, as written. A linear dimension between points at different
+  heights has its line through the nearer one, so the other extension line starts short
+  of what it measures if a tool redraws it.
 - **How it looks.** Each annotation looks as the drawing prints: its colours, fill,
-  lineweight, linetype and opacity, square line ends and open arrowheads (the line and two barbs, 30° apart, never filled). Lineweights and
+  lineweight, linetype and opacity, square line ends, open arrowheads (the line and two barbs, 30° apart, never filled) and dimension ticks. Lineweights and
   linetypes are paper sizes, so over a PDF sheet they scale with the sheet, as on the
   drawing. Text is in Helvetica. A markup tool that redraws an annotation when it's edited
   draws it in its own style.
