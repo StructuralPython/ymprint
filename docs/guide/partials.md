@@ -33,6 +33,8 @@ A partial is an ordinary YAML content file. It may start with two kinds of front
 _data:
   calc: beam_check.py          # next to this file
 _vars:
+  span: 6.0
+  w: 12.5
   caption: Bending moment diagram
 _content:
   - _hc:
@@ -43,9 +45,18 @@ _content:
 ```
 
 The content goes under `_content` because YAML can't follow front matter (a mapping)
-with a bare list. A partial with no front matter can be a plain list, and a partial
-whose content starts with a heading can write the heading directly after its front
-matter (`Moment check:` instead of `_content:`).
+with a bare list. `_content` is only needed then: when a partial has front matter and
+its content is a list.
+
+- A partial with no front matter can be a plain list.
+- A partial whose content starts with a heading can write the heading directly after
+  its front matter (`Moment check:` instead of `_content:`).
+- Blocks can also follow the front matter directly, as keys: `_hc:` and `_matplotfig:`
+  in the example above could drop the `_content:` line and the `-` in front of each.
+  Keys in a mapping must be unique, so a second block of the same kind needs a suffix
+  (`_hc_2`), and paragraphs, which can't be keys, still need `_content`.
+
+`_content` works for any content, so use it when in doubt, or when the partial will grow.
 
 This partial has no heading of its own, which is usually the best style. The document
 supplies the heading where it includes the partial (`Beam B01:` above), so the partial

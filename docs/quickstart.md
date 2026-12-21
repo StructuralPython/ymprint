@@ -18,7 +18,7 @@ Site inspection report:
     multi-line string that should be word-wrapped. Leave a blank line to start a new
     paragraph.
   - Findings:
-    - Bullets:
+    - _ul:
       - The handrail is loose on the north stair.
       - Two ceiling tiles are water-stained in the lobby.
     - Items observed:
@@ -41,8 +41,10 @@ A few things are happening here:
 - `Site inspection report:` is the **document heading** (an `<h1>`).
 - Each `-` under it is a **list item** rendered in document order.
 - `Findings:` is a nested **sub-heading**, because it is a key whose value is more content.
-- `Bullets:` renders a bulleted list; `Items observed:` renders a **table** because each
-  list item is a mapping (the keys become column headers).
+- `_ul` renders a **bulleted list**. A plain list is only content in order, so bullets
+  are always asked for with `_ul` (or `_ol` for a numbered list).
+- `Items observed:` renders a **table** because each list item is a mapping (the keys
+  become column headers).
 
 See [Document structure](guide/document-structure.md) for the full set of rules.
 
