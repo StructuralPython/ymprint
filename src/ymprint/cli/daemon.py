@@ -191,6 +191,21 @@ def in_folder(folder: Path) -> Iterator[None]:
                 pass
 
 
+def in_project(request: dict):
+    """
+    Runs a project request (project, add, remove, rename, build, init) in the
+    project's folder, as `ymproj` is run from inside the project: an app's hooks
+    may look for the project from the working folder (Path.cwd()), and the
+    daemon may have been started anywhere ("any_folder"). Outside a project,
+    the folder of the path asked about (or its nearest one that exists).
+    """
+    from ..scaffold import nearest_existing
+
+    start = _start(request)
+    config = _project_config(start)
+    return in_folder(config.parent if config is not None else nearest_existing(start if start.is_dir() else start.parent))
+
+
 class Daemon:
     """The daemon's state: its sessions (one per document) and its output."""
 
@@ -298,19 +313,25 @@ class Daemon:
             elif cmd == "inspect":
                 self.inspect(request, request_id)
             elif cmd == "project":
-                self.send({"event": "project", "id": request_id, **project_info(self.app, request)})
+                with in_project(request):
+                    self.send({"event": "project", "id": request_id, **project_info(self.app, request)})
             elif cmd == "add":
-                self.send({"event": "added", "id": request_id, **add_document(self.app, request)})
+                with in_project(request):
+                    self.send({"event": "added", "id": request_id, **add_document(self.app, request)})
             elif cmd == "init":
-                self.send({"event": "initialized", "id": request_id, **init_project(self.app, request)})
+                with in_project(request):
+                    self.send({"event": "initialized", "id": request_id, **init_project(self.app, request)})
             elif cmd == "partial":
                 self.send({"event": "partial", "id": request_id, **partial_info(request)})
             elif cmd == "remove":
-                self.send({"event": "removed", "id": request_id, **remove_document(self.app, request)})
+                with in_project(request):
+                    self.send({"event": "removed", "id": request_id, **remove_document(self.app, request)})
             elif cmd == "rename":
-                self.send({"event": "renamed", "id": request_id, **rename_document(self.app, request)})
+                with in_project(request):
+                    self.send({"event": "renamed", "id": request_id, **rename_document(self.app, request)})
             elif cmd == "build":
-                self.send({"event": "built", "id": request_id, **build_project(self.app, request, self.send, request_id)})
+                with in_project(request):
+                    self.send({"event": "built", "id": request_id, **build_project(self.app, request, self.send, request_id)})
             elif cmd == "pdf":
                 from ..pdf_underlay import pdf_pages
 

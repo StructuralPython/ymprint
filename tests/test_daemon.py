@@ -1,6 +1,7 @@
 """Tests for `ym daemon`, live mode for editors spoken in JSON lines."""
 import io
 import json
+from pathlib import Path
 import os
 
 from typer.testing import CliRunner
@@ -643,3 +644,28 @@ def test_partial_lists_and_reads_a_documents_partials(tmp_path):
     assert beam["error"] is None
     assert beam["params"] == [{"name": "span", "default": 6.0, "note": "m, the clear span"}]
     assert missing["partials"] == ["beam"] and "nosuch" in missing["error"]
+
+
+def test_project_requests_run_in_the_projects_folder(tmp_path, monkeypatch):
+    # An app whose add hook finds the project from the working folder, as a command run
+    # inside the project would; the daemon itself runs elsewhere ("any_folder").
+    root = tmp_path / "job"
+    (root / "docs").mkdir(parents=True)
+    (root / "job.ymprint.yml").write_text("_data:\n")
+    elsewhere = tmp_path / "temp"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    app = Ymprint(name="des")
+    seen = []
+
+    @app.before_add
+    def needs_a_project_here(event):
+        seen.append(Path.cwd())
+        if not list(Path.cwd().glob("*.ymprint.yml")):
+            raise ValueError("Please navigate into a project directory to use this action.")
+
+    _, events = converse(app, {"id": 1, "cmd": "add", "path": str(root / "docs" / "calc.yml")})
+    done = next(e for e in events if e.get("id") == 1)
+    assert done["event"] == "added", done
+    assert seen == [root.resolve()]
+    assert Path.cwd() == elsewhere  # and back again
