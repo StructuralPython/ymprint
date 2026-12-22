@@ -161,6 +161,8 @@ so it never outlives the editor that started it.
 {"id": 11, "cmd": "inspect", "source": "note.yml", "text": "..."}
 {"id": 12, "cmd": "pdf", "path": "arch/A-set.pdf", "thumbs": 200}
 {"id": 13, "cmd": "underlay", "path": "arch/A-set.pdf", "page": 2, "image_px": 6000}
+{"id": 14, "cmd": "init", "path": "jobs/1753"}
+{"id": 15, "cmd": "partial", "doc": "note.yml", "name": "beam_check"}
 {"cmd": "quit"}
 ```
 
@@ -209,6 +211,17 @@ so it never outlives the editor that started it.
   the image's longest side (6000 by default); `clip`, `[x0, y0, x1, y1]` in points, an
   image of that part only (a sharper one, when zoomed in); `"lines": false`, the image
   only.
+- `init` starts a project in the folder `path` (made if need be), as the application's
+  `init` does: a project config named after the folder, from the application's project
+  template when it has one. It replies with the `config` and the template files `copied`.
+  The home folder, and a folder already in a project, are refused with an `error`.
+- `partial` reads a partial without running it, as `ym partial --doc` does: it finds `name`
+  as the document `doc`'s `_include` would (a `_data` name of the document or its project,
+  or an absolute path) and replies with `partials` (the document's data names that are
+  partials) and what `ym partial --json` gives (`path`, `about`, `params`, `needs`,
+  `creates`, `data`, `includes`, `headings`). Without `name`, only `partials`. A partial
+  that isn't there or can't be read is reported in `error`, not as an `error` event: an
+  `_include` being typed is often incomplete.
 - `build` runs `ym build` on the project, sending a `step` event as each step finishes, then
   `built` with `ok`, `seconds`, `counts` and every step. The daemon renders nothing else
   until the build ends.
@@ -228,7 +241,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.38.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.38.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -243,6 +256,8 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 {"event": "inspected", "id": 11, "vars": [{"name": "d", "type": "int", "repr": "4", "json": 4, "source": "_py"}], "blocks": [{"key": "_py", "available": ["ym"], "defined": ["d"]}], "templates": {"d": [{"output": "4", "where": "prose", "text": "The value of d is 4", "pos": 0}]}, "error": null}
 {"event": "pdf", "id": 12, "path": "/work/arch/A-set.pdf", "pages": [{"page": 1, "size": [3024.0, 2160.0], "label": "", "rotation": 0, "thumb": "data:image/png;base64,..."}]}
 {"event": "underlay", "id": 13, "path": "/work/arch/A-set.pdf", "page": 2, "size": [3024.0, 2160.0], "image": {"url": "data:image/png;base64,...", "box": [0, 0, 3024.0, 2160.0], "dpi": 142.9}, "lines": [[880.0, 1020.0, 1560.0, 1020.0]], "curves": [], "scales": [{"text": "1/2\" = 1'-0\"", "box": [893.7, 1690.64, 942.05, 1700.59]}], "counts": {"segments": 12566, "lines": 1982, "curves": 195, "glyphs_skipped": 21}}
+{"event": "initialized", "id": 14, "config": "/work/jobs/1753/1753.ymprint.yml", "copied": ["project.yml"]}
+{"event": "partial", "id": 15, "partials": ["beam_check"], "error": null, "reader": "ymprint", "path": "/work/lib/beam_check.yml", "about": "...", "params": [{"name": "span", "default": 6.0, "note": "m, the clear span"}], "needs": [], "creates": [], "data": [], "includes": [], "headings": []}
 {"event": "forgotten", "id": 4}
 {"event": "bye"}
 ```
@@ -282,7 +297,7 @@ A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
 `block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
-`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0; `underlay`, the `pdf` and `underlay` requests and drawings over a PDF page, since 0.36.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0; `underlay`, the `pdf` and `underlay` requests and drawings over a PDF page, since 0.36.0; `init` and `partial`, those requests, since 0.39.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 
