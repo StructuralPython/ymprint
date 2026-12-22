@@ -1,6 +1,7 @@
 from ..yaml_loader import load_yaml
 import collections
 import pathlib
+import time
 from typing import Optional, Sequence
 
 ConfigPath = str | pathlib.Path
@@ -217,10 +218,38 @@ def resolve_config_relative_backgrounds(doctemplate: dict, base_dir: pathlib.Pat
         background["relative-to"] = None
 
 
+# Folders found to hold no project config, with their modification time then.
+# Finding a document's project lists every folder above it, and a render, each
+# include and the project pane all do: on a network drive, a shared projects
+# folder with hundreds of entries can take seconds to list. A long-running
+# process (the daemon) lists each such folder once; adding or removing a file in
+# a folder changes its modification time, so a folder changed since is listed
+# again. One changed in the last few seconds isn't remembered: a coarse clock
+# could give a config added in the same tick the same time.
+_NO_CONFIG: dict[pathlib.Path, int] = {}
+_SETTLED_NS = 5_000_000_000
+
+
+def _configs_in(folder: pathlib.Path) -> list[pathlib.Path]:
+    """The ``*.ymprint.yml`` files in 'folder', sorted; [] for a folder remembered without one."""
+    try:
+        mtime = folder.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+    if mtime is not None and _NO_CONFIG.get(folder) == mtime:
+        return []
+    matches = sorted(folder.glob("*.ymprint.yml"))
+    if matches or mtime is None:
+        _NO_CONFIG.pop(folder, None)
+    elif time.time_ns() - mtime > _SETTLED_NS:
+        _NO_CONFIG[folder] = mtime
+    return matches
+
+
 def locate_config_file(start_dir: pathlib.Path) -> Optional[pathlib.Path]:
     """Return the nearest ``*.ymprint.yml`` at or above ``start_dir`` as a full path."""
     for parent in [start_dir, *start_dir.parents]:
-        matches = sorted(parent.glob("*.ymprint.yml"))
+        matches = _configs_in(parent)
         if matches:
             return matches[0]
     return None
