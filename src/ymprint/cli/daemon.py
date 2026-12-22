@@ -30,6 +30,12 @@ Requests (``id`` is optional and echoed back in the reply)::
         cleaned lines (pdf_underlay.py); optional: "image_px" (longest side),
         "clip": [x0, y0, x1, y1] (points: an image of that part only),
         "lines": false (the image only)
+    {"id": 12, "cmd": "init", "path": "jobs/1753"}       # start a project there, from this
+                                                       # app's project template
+    {"id": 13, "cmd": "partial", "doc": "note.yml", "name": "beam_check"}
+        what a partial takes and gives, found as the document's `_include`
+        would find it (a `_data` name, or an absolute path); with no "name",
+        only the names of the document's partials
     {"cmd": "quit"}
 
 Events::
@@ -45,6 +51,9 @@ Events::
     {"event": "rendered", "ok": false, ..., "error": {"kind": "authoring",
      "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
     {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...]}
+    {"event": "initialized", "id": 12, "config": "...", "copied": [...]}
+    {"event": "partial", "id": 13, "partials": [...], "error": null, "path": "...", "params": [...],
+     "needs": [...], "creates": [...], ...}   # "error": a partial that can't be read, as text
     {"event": "added", "id": 5, "path": "...", "existing": false, "registered": [...], "notes": [...]}
     {"event": "removed", "id": 7, "relative": "...", "changes": [...], "still_built_by": null,
      "readers": [...], "notes": [...], "deleted": false}
@@ -96,7 +105,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -292,6 +301,10 @@ class Daemon:
                 self.send({"event": "project", "id": request_id, **project_info(self.app, request)})
             elif cmd == "add":
                 self.send({"event": "added", "id": request_id, **add_document(self.app, request)})
+            elif cmd == "init":
+                self.send({"event": "initialized", "id": request_id, **init_project(self.app, request)})
+            elif cmd == "partial":
+                self.send({"event": "partial", "id": request_id, **partial_info(request)})
             elif cmd == "remove":
                 self.send({"event": "removed", "id": request_id, **remove_document(self.app, request)})
             elif cmd == "rename":
@@ -396,6 +409,60 @@ def project_info(app: "Ymprint", request: dict) -> dict:
             for s in listing.sources
         ],
     }
+
+
+def init_project(app: "Ymprint", request: dict) -> dict:
+    """
+    Starts a project in 'path' (made if need be), as the app's `init` does: a
+    project config named after the folder, from the app's project template when
+    it has one. Refuses the home folder, and a folder already in a project.
+    """
+    from ..scaffold import ScaffoldError, is_home, start_project
+
+    folder = _start(request)
+    if is_home(folder):
+        raise ValueError("That is your home folder: a project there would hold everything under it. Choose or make a folder for the project.")
+    try:
+        started = start_project(folder, template=app.project_template)
+    except ScaffoldError as exc:
+        raise ValueError(str(exc)) from exc
+    return {"config": str(started.config), "copied": list(started.copied)}
+
+
+def partial_info(request: dict) -> dict:
+    """
+    What the partial 'name' takes and gives, found as the document 'doc''s
+    `_include` would find it (a `_data` name of the document or its project, or
+    an absolute path), with the names of the document's partials. Without a
+    name, only those names. A partial that can't be read, or isn't there, is
+    reported in "error": a half-typed `_include` is ordinary.
+    """
+    from ..errors import YmprintAuthoringError
+    from ..partials import catalog_for, describe, partials_in
+
+    doc = request.get("doc")
+    if not isinstance(doc, str) or not doc:
+        raise ValueError("this request needs a 'doc': the document whose `_include` is asked about")
+    doc_path = Path(doc).expanduser().absolute().resolve()
+    name = request.get("name") or ""
+    out: dict = {"partials": [], "error": None, "reader": "ymprint"}
+    try:
+        catalog = catalog_for(doc_path, doc_path)
+        out["partials"] = list(partials_in(catalog))
+        if not name:
+            return out
+        source = catalog.sources.get(name)
+        if source is not None and source.path is not None:
+            path = source.path
+        elif Path(name).is_absolute():
+            path = Path(name)
+        else:
+            raise ValueError(f"`{name}` isn't a data name of this document or its project (a relative path isn't allowed)")
+        out.update(describe(path, known=catalog.names()).to_dict())
+    except Exception as exc:  # noqa: BLE001 - reported to the editor, like a half-typed document's
+        own = isinstance(exc, (ValueError, YmprintAuthoringError)) or type(exc).__module__.startswith("ymprint")
+        out["error"] = str(exc) if own else f"{type(exc).__name__}: {exc}"
+    return out
 
 
 def add_document(app: "Ymprint", request: dict) -> dict:

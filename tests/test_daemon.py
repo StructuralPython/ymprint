@@ -602,3 +602,44 @@ def test_inspect_reports_outputs_too(tmp_path):
 def test_ready_lists_render_report_and_outputs():
     _, events = converse(Ymprint())
     assert {"render_report", "outputs"} <= set(events[0]["features"])
+
+
+def test_init_starts_a_project_from_the_apps_template(tmp_path):
+    template = tmp_path / "template"
+    template.mkdir()
+    (template / "config.yml").write_text("_vars:\n  office: Fake & Co\n")
+    (template / "project.yml").write_text("client: someone\n")
+    app = Ymprint(name="des", project_template=template)
+    _, events = converse(app, {"id": 1, "cmd": "init", "path": str(tmp_path / "jobs" / "1753")})
+    done = next(e for e in events if e.get("id") == 1)
+    assert done["event"] == "initialized"
+    config = tmp_path / "jobs" / "1753" / "1753.ymprint.yml"
+    assert done["config"] == str(config)
+    assert done["copied"] == ["project.yml"]
+    assert "Fake & Co" in config.read_text()
+    assert "init" in events[0]["features"]
+
+
+def test_init_refuses_a_folder_already_in_a_project(tmp_path):
+    (tmp_path / "job.ymprint.yml").write_text("_data:\n")
+    _, events = converse(Ymprint(), {"id": 1, "cmd": "init", "path": str(tmp_path / "sub")})
+    done = next(e for e in events if e.get("id") == 1)
+    assert done["event"] == "error"
+
+
+def test_partial_lists_and_reads_a_documents_partials(tmp_path):
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "beam.yml").write_text("_vars:\n  span: 6.0  # m, the clear span\nCheck:\n  - '{{ span }}'\n")
+    doc = tmp_path / "note.yml"
+    doc.write_text("_data:\n  beam: lib/beam.yml\nNotes:\n  - hi\n")
+    _, events = converse(
+        Ymprint(),
+        {"id": 1, "cmd": "partial", "doc": str(doc)},
+        {"id": 2, "cmd": "partial", "doc": str(doc), "name": "beam"},
+        {"id": 3, "cmd": "partial", "doc": str(doc), "name": "nosuch"},
+    )
+    names, beam, missing = (next(e for e in events if e.get("id") == i) for i in (1, 2, 3))
+    assert names == {"event": "partial", "id": 1, "partials": ["beam"], "error": None, "reader": "ymprint"}
+    assert beam["error"] is None
+    assert beam["params"] == [{"name": "span", "default": 6.0, "note": "m, the clear span"}]
+    assert missing["partials"] == ["beam"] and "nosuch" in missing["error"]
