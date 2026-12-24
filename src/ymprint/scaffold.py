@@ -31,6 +31,7 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.tokens import CommentToken
 
+from .config_hooks import with_add_hooks
 from .config.config_loaders import locate_config_file
 from .exports import write_text_atomic
 from .data_sources import DEFAULT_BUILD_DIR, YM_VAR, DataSourceError, loader_for, resolve_build_dir
@@ -1243,7 +1244,8 @@ def add_file(
     source 'data_name' (role "data"), as a producer of it (role "from"), as
     the partial 'data_name' (role "partial": a document that `_include:
     data_name` builds in place; the `_add` rules don't apply), or in
-    `_build.documents` (unless 'build' is False). Runs the app's add hooks.
+    `_build.documents` (unless 'build' is False). Runs the app's add hooks, then
+    those the project config names in `_hooks`.
     Raises ScaffoldError, with nothing written, when the file exists or cannot
     be registered. 'on_written' is called with the result once the file and
     config are written, before the after_add hooks run.
@@ -1278,6 +1280,7 @@ def add_file(
     config = ProjectConfig(config_path)
     relative = config.relative(path)  # raises when it is outside the project
     rules = add_rules(config) if role is None and event.kind == "document" else None
+    hooks = with_add_hooks(app.add_hooks, project_for(app, config_path).config_paths)
     if role == "data" and path.is_file():
         config.register_data(data_name, relative)
         config.save()
@@ -1298,7 +1301,7 @@ def add_file(
     if rules is not None:
         project = project_for(app, config_path)
         apply_add_rules(event, rules, config, resolve_build_dir(project.config_paths, project.root))
-    for hook in app.add_hooks.before_add:
+    for hook in hooks.before_add:
         hook(event)
         if event.cancelled:
             return AddResult(event, notes=[event.cancel_reason or "The add was cancelled by a hook."])
@@ -1329,7 +1332,7 @@ def add_file(
             result.already_built = already
 
     text = None
-    for hook in app.add_hooks.add_template:
+    for hook in hooks.add_template:
         text = hook(event)
         if text is not None:
             break
@@ -1363,7 +1366,7 @@ def add_file(
     if on_written is not None:
         on_written(result)
 
-    for hook in app.add_hooks.after_add:
+    for hook in hooks.after_add:
         hook(event)
     return result
 

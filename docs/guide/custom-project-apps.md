@@ -16,7 +16,7 @@ on any machine, today and in ten years, with or without the app installed.
 | A project app can | It shouldn't |
 | --- | --- |
 | Start projects from a [project template](starting-a-project.md#project-templates) | Have a house style of its own (`config_path`) that projects don't hold |
-| Name, number and template new documents ([`_add` rules](starting-a-project.md#add-rules-add), add hooks) | Fill in documents with render hooks (`before_render`, `on_context`, `after_render`) |
+| Name, number and template new documents ([`_add` rules](starting-a-project.md#add-rules-add), add hooks) | Fill in documents with render hooks (`before_render`, `on_context`, `after_render`) of its own. Name them in the project's [`_hooks`](starting-a-project.md#project-hooks-hooks) instead, so `ym` runs them too |
 | Offer `build`, `graph` and `live`, which are `ym`'s | Render blocks that aren't built in or [installed plugins](../reference/api.md#plugin-blocks) |
 
 `app.project_cli()` warns when an application breaks the rule, and

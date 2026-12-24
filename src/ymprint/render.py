@@ -12,6 +12,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING, Any, Callable, Literal, Optional
 
 from .blocks.registry import BlockRegistry
+from .config_hooks import HOOKS_KEY, with_render_hooks
 from .config import DocConfig
 from .config.config_loaders import load_report_config
 from .config.font_registry import register_fonts
@@ -189,7 +190,8 @@ def render_document(
 ) -> None:
     """
     Runs one render: before_render hooks, load and build the context, on_context
-    hooks, build the PDF, then after_render hooks.
+    hooks, build the PDF, then after_render hooks. The hooks are the application's
+    ('hooks'), then those the config layers name in `_hooks`.
 
     A failing before_render or on_context hook aborts the render (its output may
     be an input to the document); after_render hooks only run once the PDF has
@@ -199,6 +201,8 @@ def render_document(
     so a caller such as live mode can still watch the files read before it.
     """
     try:
+        # Settled before any hook runs: a hook may change event.config_paths.
+        hooks = with_render_hooks(hooks, event.config_paths)
         _run_render(event, data, blocks, hooks)
     except Exception as exc:
         exc.render_event = event
@@ -325,6 +329,10 @@ def document_variables(event: RenderEvent, source_data: dict) -> DocumentVars:
         if "_render" in source_data:
             raise YMPrintSyntaxException(
                 "`_render` belongs in the project config (*.ymprint.yml), not in the document."
+            )
+        if HOOKS_KEY in source_data:
+            raise YMPrintSyntaxException(
+                f"`{HOOKS_KEY}` belongs in the project config (*.ymprint.yml), not in the document."
             )
     project_root = event.project_root or event.base_dir
     catalog = DataCatalog.from_config(
