@@ -182,7 +182,7 @@ so it never outlives the editor that started it.
   (each document and script, with `id`, `path`, `kind`, `origin`, and the `status` and
   `reasons` a dry-run build gives) and `sources`. Outside any project, `root` is `null`.
 - `add` creates and registers a document or script, as `ymproj add PATH` does (with the
-  project's `_add` rules and the application's add hooks), and replies with its `path`.
+  project's `_add` rules, and the add hooks of the application and of the project's `_hooks`), and replies with its `path`.
 - `remove` takes a file out of the project config, as `ymproj remove PATH` does, and
   replies with the `changes`, `still_built_by` (a glob that still builds it, or `null`),
   `readers` and `notes`. With `"delete": true` it deletes the file too (`"deleted": true`);
@@ -263,7 +263,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 ```
 
 A failed render is a `rendered` event with `"ok": false`. Its `error.kind` is `authoring`
-(a mistake in the document), `hook` (an application's render hook failed) or `render`
+(a mistake in the document), `hook` (a render hook failed) or `render`
 (anything else). `error.text` is the same explanation `ym live` shows, as plain text. A
 YAML syntax error also gives `file`, `line` and `column`. An error in a block gives `block`
 (its key) and `occurrence`: the how-manyth block with that key it is in its document, 1 for
@@ -400,7 +400,7 @@ ymproj edit [FOLDER] [--no-live]
 | Command | What it does |
 | --- | --- |
 | `init` | Writes `<folder>.ymprint.yml`. With no `FOLDER`, you choose the current folder or a parent, up to the git root or home; the git root is the default. `--name` names the file; `--template` starts it from a [project template](../guide/starting-a-project.md#project-templates). In a git repository, it asks whether to add `build/` to `.gitignore`. A project holds one project config: it refuses a folder inside a project, and a folder with a project inside it. |
-| `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`), or as the [partial](../guide/partials.md) `NAME` (`--partial`: a `.yml` file, declared by its path, that documents `_include: NAME`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document (not a partial) follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. A new document's first line points editors at the project's `ym.schema.json` (written or refreshed at the root); `--no-schema` leaves it out. See [Editor support](../guide/editor-support.md). |
+| `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`), or as the [partial](../guide/partials.md) `NAME` (`--partial`: a `.yml` file, declared by its path, that documents `_include: NAME`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document (not a partial) follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. The add hooks in the project's [`_hooks`](../guide/starting-a-project.md#project-hooks-hooks) run too. A new document's first line points editors at the project's `ym.schema.json` (written or refreshed at the root); `--no-schema` leaves it out. See [Editor support](../guide/editor-support.md). |
 | `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
 | `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
 | `rename` | Renames or moves `PATH` to `NEW` and updates its entries in `_build.documents`, `_data`, `from:` lists and `_render`. A bare `NEW` stays in the file's folder; without an extension, it keeps its own. See [`ymproj rename`](../guide/starting-a-project.md#ymproj-rename). |

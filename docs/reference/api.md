@@ -267,7 +267,7 @@ A package offers hooks by naming each function in the `ymprint.hooks` entry-poin
 ```
 
 An installed hook does nothing by itself. It runs for the projects whose config names
-it in [`_hooks`](../guide/starting-a-project.md#project-hooks-_hooks), with `ym`, `ymproj`
+it in [`_hooks`](../guide/starting-a-project.md#project-hooks-hooks), with `ym`, `ymproj`
 and every other application. Hook functions have the signatures of an application's own
 [render hooks](../guide/custom-applications.md#render-hooks) and
 [add hooks](../guide/custom-applications.md#add-hooks).

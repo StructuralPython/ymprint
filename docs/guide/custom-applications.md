@@ -198,7 +198,7 @@ _beam = "calcsheet.blocks:beam_block"
 ## Render hooks
 
 Hooks registered here belong to your application. To give a project's documents hooks that
-also run with plain `ym`, name them in the [project config](starting-a-project.md#project-hooks-_hooks).
+also run with plain `ym`, name them in the [project config](starting-a-project.md#project-hooks-hooks).
 
 Hooks run on **every** render: `convert`, `live` (each refresh) and `app.render()`.
 Register them with decorators. Several hooks at the same stage run in registration

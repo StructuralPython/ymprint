@@ -313,8 +313,7 @@ from a package's [`ymprint.hooks` entry points](../reference/api.md#installed-ho
 - **Builds.** Changing the render hooks in `_hooks` makes the project's documents stale;
   changing the add hooks doesn't. A hook that reads a file should say so, with
   `event.inputs.add(path)`, so a change to it makes the document stale too.
-- **Hooks that write files** should write only when the contents change: live mode renders
-  again when a file the document reads is written.
+- **Live mode.** Changes that a hook makes to watched files don't trigger another refresh.
 
 ## Project templates
 
