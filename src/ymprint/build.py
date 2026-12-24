@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Callable, Literal, Optional
 
+from .config_hooks import RENDER_STAGES
 from .data_sources import DATA_ACCESS_HOOK, DataSource, config_declarations, config_file, resolve_build_dir
 from .errors import YmprintAuthoringError
 from .fanout import render_specs
@@ -90,7 +91,7 @@ class BuildSummary:
 def config_digest(path: pathlib.Path, data_names: list[str], step: pathlib.Path) -> Optional[str]:
     """
     A hash of what a step uses from one config file: everything except
-    `_add` and `_build`, the `_data` entries it did not read, and the
+    `_add` and `_build`, the add hooks in `_hooks`, the `_data` entries it did not read, and the
     `_render` entries of other documents. Registering another file in the project (what
     `ymproj add` and `remove` change) leaves it as it was.
     """
@@ -102,7 +103,11 @@ def config_digest(path: pathlib.Path, data_names: list[str], step: pathlib.Path)
         return None
     if not isinstance(data, dict):
         return file_hash(path)
-    used = {key: value for key, value in data.items() if key not in {"_add", "_build", "_data", "_render"}}
+    used = {key: value for key, value in data.items() if key not in {"_add", "_build", "_data", "_hooks", "_render"}}
+    if isinstance(data.get("_hooks"), dict):
+        render_hooks = {stage: names for stage, names in data["_hooks"].items() if stage in RENDER_STAGES}
+        if render_hooks:
+            used["_hooks"] = render_hooks
     if isinstance(data.get("_data"), dict):
         used["_data"] = {name: data["_data"][name] for name in sorted(data_names) if name in data["_data"]}
     if isinstance(data.get("_render"), dict):

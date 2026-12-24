@@ -280,6 +280,42 @@ The rules apply to plain documents. Files added with `--data`, `--from` or `--pa
 and scripts, are added as before: a partial isn't numbered, and doesn't start from the
 template. Changing the rules never rebuilds anything.
 
+## Project hooks — `_hooks`
+
+A project config can name hooks: functions of installed packages that run when its
+documents are rendered or added. A folder of documents then has its own behaviour with
+plain `ym` and `ymproj`, without an application of its own:
+
+```yaml
+# site_review.ymprint.yml
+_hooks:
+  before_add: site_report.name_file
+  before_render: [site_report.carry_over, site_report.weather]
+```
+
+| Stage | Called with | Runs |
+| --- | --- | --- |
+| `before_render` | `event` | Before the document is read |
+| `on_context` | `event, context` | Before its content is rendered |
+| `after_render` | `event` | After the PDF is written |
+| `before_add` | `event` | Before `add` creates a file; it may change `event.path` and `event.vars` |
+| `add_template` | `event` | To give the new file's text (or `None`); comes before the `_add` template |
+| `after_add` | `event` | After the file is written and registered |
+
+They are the stages of an application's [render hooks](custom-applications.md#render-hooks)
+and [add hooks](custom-applications.md#add-hooks), with the same events. Each name comes
+from a package's [`ymprint.hooks` entry points](../reference/api.md#installed-hooks).
+
+- **Only what the config names runs.** Installing a package doesn't turn its hooks on.
+- **The nearest config decides**, as for the rest of the project config: a folder with a
+  `*.ymprint.yml` of its own uses the hooks in that one, not those of a config above it.
+- **Order.** An application's own hooks run first, then the config's in the order listed.
+- **Builds.** Changing the render hooks in `_hooks` makes the project's documents stale;
+  changing the add hooks doesn't. A hook that reads a file should say so, with
+  `event.inputs.add(path)`, so a change to it makes the document stale too.
+- **Hooks that write files** should write only when the contents change: live mode renders
+  again when a file the document reads is written.
+
 ## Project templates
 
 A project template is a folder that `init` starts a new project from: a house style, add

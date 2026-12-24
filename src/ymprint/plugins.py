@@ -1,5 +1,5 @@
 """
-Plugin discovery. A package extends ymprint in two ways.
+Plugin discovery. A package extends ymprint in three ways.
 
 Data loaders and export serializers: name a setup function under the
 `ymprint.plugins` entry-point group:
@@ -21,6 +21,12 @@ Every application with `plugin_blocks=True` (the default, `ym` included) can
 then render `_beam` blocks. A plugin block never replaces a block the
 application already has. Its module is imported the first time a document uses
 the block, so installed plugins cost nothing for documents that don't.
+
+Hooks: name each hook function under the `ymprint.hooks` entry-point group. They
+run only for projects whose config names them in `_hooks`; see ymprint.config_hooks.
+
+    [project.entry-points."ymprint.hooks"]
+    "site_report.carry_over" = "my_package.hooks:carry_over"
 """
 from __future__ import annotations
 
@@ -32,9 +38,11 @@ from .blocks.registry import BLOCK_CODE_PATTERN, RESERVED_CODES, BlockConverter
 
 ENTRY_POINT_GROUP = "ymprint.plugins"
 BLOCKS_ENTRY_POINT_GROUP = "ymprint.blocks"
+HOOKS_ENTRY_POINT_GROUP = "ymprint.hooks"
 
 _loaded = False
 _plugin_blocks: Optional[dict[str, BlockConverter]] = None
+_hooks: Optional[dict[str, EntryPoint]] = None
 
 
 def load_plugins() -> None:
@@ -52,9 +60,9 @@ def load_plugins() -> None:
 
 
 def plugin_versions() -> dict[str, str]:
-    """Returns {distribution name: version} for every installed plugin, blocks included."""
+    """Returns {distribution name: version} for every installed plugin, blocks and hooks included."""
     versions = {}
-    for group in (ENTRY_POINT_GROUP, BLOCKS_ENTRY_POINT_GROUP):
+    for group in (ENTRY_POINT_GROUP, BLOCKS_ENTRY_POINT_GROUP, HOOKS_ENTRY_POINT_GROUP):
         for entry_point in entry_points(group=group):
             dist = entry_point.dist
             if dist is not None:
@@ -154,3 +162,23 @@ class LazyBlock:
 
     def __repr__(self) -> str:
         return f"LazyBlock({self.code!r}, {self.entry_point.value!r})"
+
+
+def installed_hooks() -> dict[str, EntryPoint]:
+    """
+    Returns {name: entry point} for every hook installed under the `ymprint.hooks`
+    entry-point group, not loaded, read once per process. When two packages provide
+    the same name, the first by distribution name is used, with a warning.
+    """
+    global _hooks
+    if _hooks is None:
+        _hooks = {}
+        for entry_point in sorted(entry_points(group=HOOKS_ENTRY_POINT_GROUP), key=lambda ep: (_dist_name(ep), ep.name)):
+            if entry_point.name in _hooks:
+                warnings.warn(
+                    f"ymprint hook {entry_point.name!r} is provided by both {_dist_name(_hooks[entry_point.name])!r} "
+                    f"and {_dist_name(entry_point)!r}; using {_dist_name(_hooks[entry_point.name])!r}."
+                )
+                continue
+            _hooks[entry_point.name] = entry_point
+    return dict(_hooks)

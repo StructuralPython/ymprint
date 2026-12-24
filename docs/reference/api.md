@@ -255,6 +255,26 @@ module (see [`BlockRegistry`](#blockregistry)).
 
 Turn plugin blocks off for an application with `Ymprint(plugin_blocks=False)`.
 
+(installed-hooks)=
+### Installed hooks
+
+A package offers hooks by naming each function in the `ymprint.hooks` entry-point group:
+
+```toml
+# the plugin's pyproject.toml
+[project.entry-points."ymprint.hooks"]
+"site_report.carry_over" = "site_report.hooks:carry_over"
+```
+
+An installed hook does nothing by itself. It runs for the projects whose config names
+it in [`_hooks`](../guide/starting-a-project.md#project-hooks-_hooks), with `ym`, `ymproj`
+and every other application. Hook functions have the signatures of an application's own
+[render hooks](../guide/custom-applications.md#render-hooks) and
+[add hooks](../guide/custom-applications.md#add-hooks).
+
+`ymprint.config_hooks.ConfigHookError`, a `YmprintAuthoringError`, is raised for a hook
+that isn't installed or can't be loaded, and for an add hook that raises.
+
 ## `ymprint.project`
 
 For scripts that are steps of a [project build](../guide/building-projects.md).
