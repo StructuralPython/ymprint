@@ -214,13 +214,17 @@ def _escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _tokenise_to_lines(code: str, theme) -> list[str]:
+# A source line as (font, colour, text) spans; font and colour None for plain text.
+Spans = list[tuple[Optional[str], Optional[str], str]]
+
+
+def _tokenise_to_lines(code: str, theme) -> list[Spans]:
     """
-    Tokenises Python 'code' with Pygments and returns one ReportLab paragraph
-    string per source line, with inline colour spans from 'theme'.
+    Tokenises Python 'code' with Pygments and returns one list of spans per
+    source line, coloured from 'theme'.
     """
     lexer = PythonLexer(stripnl=False, ensurenl=True)
-    lines: list[list[str]] = [[]]
+    lines: list[Spans] = [[]]
     for ttype, value in lexer.get_tokens(code):
         hex_c = _token_color(ttype, theme).hexval()
         font = _token_font(ttype)
@@ -229,11 +233,45 @@ def _tokenise_to_lines(code: str, theme) -> list[str]:
             if i > 0:
                 lines.append([])
             if part:
-                lines[-1].append(f'<font name="{font}" color="{hex_c}">{_escape(part)}</font>')
+                lines[-1].append((font, hex_c, part))
     # Pygments always appends a newline.
     if lines and lines[-1] == []:
         lines.pop()
-    return ["".join(spans) if spans else " " for spans in lines]
+    return lines
+
+
+def _wrap_lines(lines: list[Spans], chars: int) -> list[tuple[str, bool]]:
+    """
+    Each line as paragraph markup, hard-wrapped at 'chars' characters (code is
+    monospaced): (markup, continued), 'continued' for the rows a long line
+    wraps onto. A row breaks after its last space when it has one in its
+    second half, else at the width. Continued rows are indented under the
+    line, four columns further in (at most half the width).
+    """
+    out: list[tuple[str, bool]] = []
+    for spans in lines:
+        text = "".join(t for _, _, t in spans)
+        indent = min(len(text) - len(text.lstrip(" ")) + 4, max(chars // 2, 0))
+        # Where each row starts and ends in 'text'.
+        cuts, at, room = [], 0, max(chars, 1)
+        while len(text) - at > room:
+            end = at + room
+            space = text.rfind(" ", at + room // 2, end)
+            if space > at and text[space + 1:end].strip(" "):
+                end = space + 1
+            cuts.append((at, end))
+            at, room = end, max(chars - indent, 1)
+        cuts.append((at, len(text)))
+        for i, (start, end) in enumerate(cuts):
+            row, pos = [" " * indent] if i else [], 0
+            for font, color, piece in spans:
+                lo, hi = max(start, pos), min(end, pos + len(piece))
+                if lo < hi:
+                    chunk = _escape(piece[lo - pos:hi - pos])
+                    row.append(f'<font name="{font}" color="{color}">{chunk}</font>' if font else chunk)
+                pos += len(piece)
+            out.append(("".join(row) or " ", i > 0))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -358,7 +396,7 @@ def _outer_table_style(look: CodeLook, has_caption: bool) -> TableStyle:
 # ---------------------------------------------------------------------------
 
 def _code_table(
-    markup_lines: list[str],
+    lines: list[Spans],
     col_width: float,
     look: CodeLook,
     caption: Optional[str],
@@ -367,7 +405,7 @@ def _code_table(
 ) -> Table:
     line_style = _code_line_style(look)
     lnum_style = _line_number_style(look)
-    n_lines = len(markup_lines)
+    n_lines = len(lines)
 
     if show_line_numbers:
         gutter_w = _gutter_width(first_line + n_lines - 1, lnum_style)
@@ -376,13 +414,18 @@ def _code_table(
         gutter_w = 0
         code_w = col_width - (look.pad_h * 2)
 
+    # A long line wraps (XPreformatted would run it past the page's edge).
+    chars = int(code_w // pdfmetrics.stringWidth("M", FONT_MONO, look.size))
     inner_rows = []
-    for i, markup in enumerate(markup_lines):
+    number = first_line
+    for markup, continued in _wrap_lines(lines, chars):
         code_para = XPreformatted(markup, line_style)
         if show_line_numbers:
-            inner_rows.append([Paragraph(str(first_line + i), lnum_style), code_para])
+            inner_rows.append([Paragraph("" if continued else str(number), lnum_style), code_para])
         else:
             inner_rows.append([code_para])
+        if not continued:
+            number += 1
 
     inner_table = Table(
         inner_rows,
@@ -441,5 +484,5 @@ def generic_code_block(
     """
     look = resolve_code_look(context, theme, size)
     code = code.strip("\n")
-    lines = [_escape(line) for line in code.split("\n")]
+    lines: list[Spans] = [[(None, None, line)] if line else [] for line in code.split("\n")]
     return _code_table(lines, col_width, look, caption, show_line_numbers, first_line)
