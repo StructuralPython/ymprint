@@ -448,7 +448,7 @@ _code:
 
 | Parameter | Required | Default | Meaning |
 | --- | --- | --- | --- |
-| `source` | ✅ | — | The literal text to display. Use a YAML block scalar (`|`) to preserve line breaks. |
+| `source` | ✅ | — | The literal text to display. Use a YAML block scalar (`|`) to preserve line breaks. A line too long for the column wraps onto the next row, indented under it; it keeps one line number. |
 | `line_numbers` | | — | Show line numbers alongside the rendered source. |
 | `caption` | | — | Caption shown with the rendered code. |
 | `width_ratio` | | `0.75` | Width of the rendered code block relative to the content width. |
@@ -500,7 +500,7 @@ Both the `|` and `>` character are part of the YAML spec.
 | Parameter | Required | Default | Meaning |
 | --- | --- | --- | --- |
 | `source` | ✅ | — | Python source to execute. |
-| `echo` | | `true` | Whether to render the source as a highlighted code block. Set `false` to run silently. |
+| `echo` | | `true` | Whether to render the source as a highlighted code block (long lines wrap, as in `_code`). Set `false` to run silently. |
 | `line_numbers` | | — | Show line numbers alongside the rendered source. |
 | `caption` | | — | Caption shown with the rendered code. |
 | `namespace` | | — | Nest the created variables under this name (access as `{{namespace.var}}`). Without it, variables land at the top level. |
