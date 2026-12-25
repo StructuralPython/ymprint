@@ -183,6 +183,8 @@ so it never outlives the editor that started it.
   `reasons` a dry-run build gives) and `sources`. Outside any project, `root` is `null`.
 - `add` creates and registers a document or script, as `ymproj add PATH` does (with the
   project's `_add` rules, and the add hooks of the application and of the project's `_hooks`), and replies with its `path`.
+  `"partial": NAME` (or `true`, a name from the file's) adds a partial, as `--partial NAME` does, and
+  `"data": NAME` (or `true`) a data file, as `--data NAME` does; either is declared in `_data`.
 - `remove` takes a file out of the project config, as `ymproj remove PATH` does, and
   replies with the `changes`, `still_built_by` (a glob that still builds it, or `null`),
   `readers` and `notes`. With `"delete": true` it deletes the file too (`"deleted": true`);
@@ -241,7 +243,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.40.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.40.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -297,7 +299,7 @@ A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
 `block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
-`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0; `underlay`, the `pdf` and `underlay` requests and drawings over a PDF page, since 0.36.0; `init` and `partial`, those requests, since 0.39.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0; `underlay`, the `pdf` and `underlay` requests and drawings over a PDF page, since 0.36.0; `init` and `partial`, those requests, since 0.39.0; `add_data`, `"data"` in an `add` request, since 0.41.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 
