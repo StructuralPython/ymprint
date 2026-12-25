@@ -310,7 +310,12 @@ class DataSource:
                     f"Data source {self.name!r} has not been produced yet: {producer.name} has not "
                     f"written it ({output}). Render {producer} first, or run `ym build`."
                 )
-            parts.append((producer, load_file(output, self.loader if self.path is not None else "json")))
+            data = load_file(output, self.loader if self.path is not None else "json")
+            if output.suffix.lower() in (".yml", ".yaml"):
+                from .exports import decode_tree
+
+                data = decode_tree(data)
+            parts.append((producer, data))
         if len(parts) == 1:
             return parts[0][1]
         return union_of_outputs(self.name, parts)

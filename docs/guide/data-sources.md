@@ -277,7 +277,7 @@ value has exactly one author. A source with several producers can't have a `path
 | The `_data` entry has | Each producer writes to |
 | --- | --- |
 | no `path` | `build/.ym/exports/<source name>/<producer>.json` |
-| a `path` (one producer only) | that path, e.g. to keep the file somewhere visible |
+| a `path` (one producer only) | that path, e.g. to keep the file somewhere visible: as YAML when it ends in `.yml` or `.yaml`, else JSON |
 
 <!-- snippet: skip a project config; it draws nothing -->
 ```yaml
