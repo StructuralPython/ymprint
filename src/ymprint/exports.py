@@ -147,16 +147,45 @@ def dumps(data: Any) -> str:
     return json.dumps(data, default=to_json_native, indent=2, ensure_ascii=False)
 
 
+YAML_SUFFIXES = (".yml", ".yaml")
+
+
+def dumps_yaml(data: Any) -> str:
+    """'data' as YAML, with the same conversions as JSON (typed values tagged), lists of plain values on one line."""
+    import io
+
+    from ruamel.yaml import YAML
+
+    yaml = YAML(typ="safe", pure=True)
+    yaml.default_flow_style = None
+    yaml.sort_base_mapping_type_on_output = False
+    yaml.allow_unicode = True
+    out = io.StringIO()
+    yaml.dump(json.loads(dumps(data)), out)
+    return out.getvalue()
+
+
 def write_json_atomic(path: pathlib.Path, data: Any, where: str = "") -> None:
     """
-    Writes 'data' as JSON to 'path', all at once: to a temporary file next to
-    it, then renamed over it, so a reader never sees a half-written file.
+    Writes 'data' to 'path', all at once: to a temporary file next to it, then
+    renamed over it, so a reader never sees a half-written file. As JSON, or as
+    YAML when 'path' ends in .yml or .yaml (a `_data` entry's `path:` to keep
+    produced data somewhere visible).
     """
     try:
-        text = dumps(data)
+        text = dumps_yaml(data) if path.suffix.lower() in YAML_SUFFIXES else dumps(data)
     except (TypeError, ValueError) as exc:
         raise ExportError(f"Exports of {where or path.name} could not be written: {exc}") from exc
     write_text_atomic(path, text)
+
+
+def decode_tree(value: Any) -> Any:
+    """Rebuilds the typed values in data read other than with json.load's object_hook (YAML)."""
+    if isinstance(value, Mapping):
+        return decode_typed({k: decode_tree(v) for k, v in value.items()})
+    if isinstance(value, list):
+        return [decode_tree(v) for v in value]
+    return value
 
 
 def write_text_atomic(path: pathlib.Path, text: str) -> None:

@@ -87,7 +87,7 @@ def path(name: str) -> pathlib.Path:
 
 def publish(name: str, value: Any) -> pathlib.Path:
     """
-    Writes 'value' as data source 'name' (as JSON, atomically) and returns the
+    Writes 'value' as data source 'name' (as JSON, or YAML for a .yml path; atomically) and returns the
     file written. The calling script must be one of the source's producers.
     """
     project, script = _context()

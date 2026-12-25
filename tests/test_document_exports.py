@@ -173,6 +173,26 @@ def test_a_producer_with_a_path_writes_there(tmp_path):
     assert json.loads((tmp_path / "out" / "limits.json").read_text()) == {"L": 360}
 
 
+def test_a_producer_with_a_yaml_path_writes_yaml(tmp_path):
+    write(tmp_path / "p.ymprint.yml", "_data:\n  limits:\n    path: out/limits.yml\n    from: calc.yml\n")
+    calc = write(tmp_path / "calc.yml", "_export:\n  B01: {spans: [10.5, 12], case: D}\nDoc:\n  - text\n")
+    Ymprint().render_all(calc)
+    text = (tmp_path / "out" / "limits.yml").read_text()
+    assert text == "B01:\n  spans: [10.5, 12]\n  case: D\n"
+    assert Ymprint().render_all(write(tmp_path / "use.yml", "Doc:\n  - \"{{ limits.B01.spans[1] }}\"\n")).ok
+
+
+def test_tagged_values_round_trip_through_yaml(tmp_path):
+    from ymprint.data_sources import DataSource
+
+    register_serializer(Quantity, lambda q: {TYPE_KEY: "tests.Quantity", "value": q.value, "unit": q.unit})
+    register_decoder("tests.Quantity", lambda m: Quantity(m["value"], m["unit"]))
+    path = tmp_path / "out.yaml"
+    write_json_atomic(path, {"B01": {"Vr": Quantity(30.2, "kN"), "n": 2}})
+    source = DataSource(name="caps", declared_in=None, path=path, producers=(tmp_path / "calc.yml",))
+    assert source.load() == {"B01": {"Vr": Quantity(30.2, "kN"), "n": 2}}
+
+
 def test_a_producer_without_export_is_an_error(tmp_path):
     write(tmp_path / "p.ymprint.yml", "_data:\n  limits:\n    from: calc.yml\n")
     calc = write(tmp_path / "calc.yml", "Doc:\n  - text\n")
