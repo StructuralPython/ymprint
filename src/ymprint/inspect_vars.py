@@ -68,7 +68,7 @@ def children_of(value, depth: int):
         items = [(str(i), "index", v) for i, v in enumerate(value[:MAX_CHILDREN])]
     elif dataclasses.is_dataclass(value) and not isinstance(value, type):
         items = [(f.name, "attr", getattr(value, f.name, None)) for f in dataclasses.fields(value)][:MAX_CHILDREN]
-    elif hasattr(value, "model_fields"):  # pydantic
+    elif hasattr(value, "model_fields") and not isinstance(value, type):  # a pydantic model (not its class)
         items = [(n, "attr", getattr(value, n, None)) for n in list(type(value).model_fields)[:MAX_CHILDREN]]
     if items is None:
         return None
@@ -83,7 +83,10 @@ def describe(name: str, value, depth: int = 0, **extra) -> dict:
     out = {"name": name, "type": type(value).__name__, "repr": short(text), **extra}
     if isinstance(value, (bool, int, float, str)) or value is None:
         out["json"] = value
-    kids = children_of(value, depth)
+    try:
+        kids = children_of(value, depth)
+    except Exception:  # an object that can't be walked is shown without its children
+        kids = None
     if kids:
         out["children"] = kids
         out["length"] = len(value) if hasattr(value, "__len__") else len(kids)
