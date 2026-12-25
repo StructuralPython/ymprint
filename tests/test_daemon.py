@@ -264,6 +264,24 @@ def test_add_a_partial(tmp_path):
     assert messages(out)[-1]["event"] == "error"
 
 
+def test_add_a_data_file(tmp_path):
+    from ymprint.scaffold import ProjectConfig
+
+    root, config = make_project(tmp_path)
+    daemon, out = daemon_for()
+    daemon.handle(json.dumps({"id": 1, "cmd": "add", "path": str(root / "data" / "floor-loads.yml"), "data": True}))
+    added = messages(out)[-1]
+    assert added["event"] == "added" and added["registered"] == ["`_data`: floor_loads: data/floor-loads.yml"]
+    assert (root / "data" / "floor-loads.yml").is_file()
+    daemon.handle(json.dumps({"id": 2, "cmd": "add", "path": str(root / "reference" / "s.yml"), "data": "lumber"}))
+    assert messages(out)[-1]["registered"] == ["`_data`: lumber: reference/s.yml"]
+    data = ProjectConfig(config).data
+    assert dict(data["_data"]) == {"floor_loads": "data/floor-loads.yml", "lumber": "reference/s.yml"}
+    assert list(data["_build"]["documents"]) == []
+    daemon.handle(json.dumps({"id": 3, "cmd": "add", "path": str(root / "d.yml"), "data": True, "partial": True}))
+    assert messages(out)[-1]["event"] == "error"
+
+
 def test_project_outside_any_project(tmp_path):
     daemon, out = daemon_for()
     lonely = tmp_path / "lonely"

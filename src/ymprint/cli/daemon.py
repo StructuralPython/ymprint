@@ -19,7 +19,8 @@ Requests (``id`` is optional and echoed back in the reply)::
     {"id": 3, "cmd": "ping"}
     {"id": 4, "cmd": "project", "path": "note.yml"}    # the project around a file or folder
     {"id": 5, "cmd": "add", "path": "6-docs/check.yml"} # optional: "notes": true;
-                                                       # "partial": NAME (or true: the file's stem)
+                                                       # "partial": NAME (or true: the file's stem);
+                                                       # "data": NAME (or true), a data file
     {"id": 6, "cmd": "build", "path": "."}             # optional: "targets": [...], "all": true
     {"id": 7, "cmd": "remove", "path": "calcs/b.yml"}  # out of the config; optional: "delete": true
     {"id": 8, "cmd": "rename", "path": "calcs/b.yml", "to": "calcs/b2.yml"}
@@ -105,7 +106,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -491,8 +492,9 @@ def add_document(app: "Ymprint", request: dict) -> dict:
     Creates the document or script at 'path' in its project and registers it,
     as `ymproj add` (or the app's `add`) does, the project's `_add` rules
     included. With "partial", it is a partial instead, declared in `_data` under
-    that name (true: the file's stem), and the `_add` rules don't apply. The
-    project must exist.
+    that name (true: the file's stem), and the `_add` rules don't apply. With
+    "data", a data file (YAML, CSV, ...) declared in `_data` the same way, as
+    `ymproj add --data NAME` does. The project must exist.
     """
     from ..scaffold import add_file
 
@@ -500,16 +502,19 @@ def add_document(app: "Ymprint", request: dict) -> dict:
     config = _project_config(target)
     if config is None:
         raise ValueError(f"{target} is not in a project: start one with `ymproj init` first")
-    partial = request.get("partial")
-    if partial is True:
-        # A name from the file's: `mr-calc.yml` is the partial `mr_calc`.
-        partial = re.sub(r"\W", "_", target.stem)
-        partial = f"_{partial}" if partial[:1].isdigit() else partial
-    if partial is not None and not isinstance(partial, str):
-        raise ValueError(f"'partial' must be a name or true, got {partial!r}")
+    if request.get("partial") is not None and request.get("data") is not None:
+        raise ValueError("'partial' and 'data' can't both be given")
+    role = "data" if request.get("data") is not None else "partial"
+    name = request.get(role)
+    if name is True:
+        # A name from the file's: `mr-calc.yml` is `mr_calc`.
+        name = re.sub(r"\W", "_", target.stem)
+        name = f"_{name}" if name[:1].isdigit() else name
+    if name is not None and not isinstance(name, str):
+        raise ValueError(f"'{role}' must be a name or true, got {name!r}")
     result = add_file(
         app, config, target, notes=bool(request.get("notes")),
-        data_name=partial or None, role="partial" if partial else None,
+        data_name=name or None, role=role if name else None,
     )
     if result.written is None:
         raise ValueError("; ".join(result.notes) or f"{target.name} was not added")
