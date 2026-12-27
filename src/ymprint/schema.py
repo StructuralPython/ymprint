@@ -31,6 +31,7 @@ import inspect
 import json
 import os
 import pathlib
+import re
 from typing import TYPE_CHECKING, Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -75,12 +76,47 @@ def validate_block_value(block_key: str, schema: Any, value: Any) -> Any:
     try:
         return _adapter(schema).validate_python(value)
     except ValidationError as exc:
-        raise BlockError(block_key, _explain(block_key, exc)) from None
+        raise BlockError(block_key, _explain(block_key, exc, _model_names(schema))) from None
 
 
-def _explain(block_key: str, exc: ValidationError) -> str:
+def _model_names(schema: Any) -> set[str]:
+    """The models a schema is made of: pydantic names a union's branches after them."""
+    try:
+        return set(_adapter(schema).json_schema().get("$defs", {})) | {getattr(schema, "__name__", "")}
+    except Exception:  # noqa: BLE001 - only for nicer messages
+        return set()
+
+
+# A union branch that isn't a model: list[Joists], bool, str, function-after[...]...
+_BRANCH = re.compile(r"^(list|dict|set|tuple|bool|str|int|float|none|literal|function-\w+|nullable)(\[.*\])?$")
+
+
+def _union_noise(errors: list, models: set[str]) -> list:
+    """
+    pydantic's errors with a union's branch names taken out of each path, and
+    without the other branches' type errors when one branch's errors are about
+    the keys inside it: `joists: {spacng: 16 in}` is one mistake in the mapping,
+    not also "joists.list[Joists]: Input should be a valid list".
+    """
+    def branch(part):
+        return isinstance(part, str) and (part in models or bool(_BRANCH.match(part)))
+    cleaned = [{**e, "loc": tuple(p for p in e["loc"] if not branch(p)), "_branched": any(branch(p) for p in e["loc"])}
+               for e in errors]
+    deep = {e["loc"][:1] for e in cleaned if len(e["loc"]) > 1 and e["_branched"]}
+    out, seen = [], set()
+    for e in cleaned:
+        if e["_branched"] and len(e["loc"]) <= 1 and e["loc"][:1] in deep:
+            continue
+        sig = (e["loc"], e["msg"])
+        if sig not in seen:
+            seen.add(sig)
+            out.append(e)
+    return out
+
+
+def _explain(block_key: str, exc: ValidationError, models: set[str] = frozenset()) -> str:
     lines = []
-    for err in exc.errors(include_url=False):
+    for err in _union_noise(exc.errors(include_url=False), set(models)):
         where = ".".join(str(part) for part in err["loc"]) or "the value"
         message = err["msg"].removeprefix("Value error, ")
         line = f"  - {where}: {message}"

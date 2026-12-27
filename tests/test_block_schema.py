@@ -89,6 +89,36 @@ def test_scalar_value_for_a_model_is_explained(tmp_path):
         render(make_app(), {"B1": {"_beam": 6}}, tmp_path)
 
 
+
+def test_a_union_reports_the_branch_that_was_meant(tmp_path):
+    from typing import Optional, Union
+
+    from pydantic import BaseModel, ConfigDict
+
+    class Joists(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        spacing: str
+
+    class Plan(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        joists: Union[Joists, list[Joists], None] = None
+        rundown: Union[bool, Joists] = False
+
+    app = Ymprint(plugin_blocks=False)
+
+    @app.block("_plan", schema=Plan)
+    def plan(block_key, block_value, context):
+        return []
+
+    with pytest.raises(BlockError) as info:
+        render(app, {"X": {"_plan": {"joists": {"spacng": "16 in"}}}}, tmp_path)
+    message = str(info.value)
+    assert "'_plan' has 2 problems" in message
+    assert "  - joists.spacing: Field required" in message
+    assert "  - joists.spacng: Extra inputs are not permitted" in message
+    assert "list[" not in message and "Joists" not in message
+
+
 def test_blocks_without_a_schema_are_unchanged(tmp_path):
     seen = []
     app = Ymprint(plugin_blocks=False)
