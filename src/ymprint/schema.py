@@ -357,7 +357,11 @@ def document_schema(
         "type": "object",
         "properties": {
             "path": path_schema,
-            "with": {"type": "object", "description": "Values for the partial's parameters."},
+            "with": {"type": "object", "description": "Values for the partial's parameters, over `vars`."},
+            "vars": by_type([
+                {"type": "object"},
+                VAR_REF,
+            ]) | {"description": "A mapping (usually a $variable) to take the partial's parameters from, over its `_vars` defaults."},
             "namespace": {"type": "string", "description": "Run the partial in its own scope; its results go under this name."},
         },
         "required": ["path"],

@@ -224,6 +224,77 @@ def test_dollar_var_parameter_passes_the_object(project, tmp_path):
     assert "Total 6" in pdf_text(pdf)
 
 
+def test_vars_mapping_fills_parameters_under_with(project):
+    event, pdf = render(project, """
+        _vars:
+          w: 2.0
+          b01: {span: 4.0, caption: From vars, unrelated: 1}
+        _export:
+          caption: $caption
+          span: $span
+        Beam:
+          - _include: {path: beam_check, vars: $b01, with: {caption: From with}}
+          - "unrelated is {{ unrelated is defined }}"
+    """)
+    text = pdf_text(pdf)
+    # span from vars (over the default 1.0), caption from with (over vars).
+    assert "From with: M = 4.0" in text
+    # Only the partial's declared parameters are taken from the mapping.
+    assert "unrelated is False" in text
+    assert event.exports == {"caption": "From with", "span": 4.0}
+
+
+def test_vars_overrides_document_values_in_a_shared_include(project):
+    _, pdf = render(project, """
+        _vars:
+          w: 2.0
+          caption: From the document
+          b01: {caption: From vars}
+        Beam:
+          - _include: {path: beam_check, vars: $b01}
+    """)
+    assert "From vars: M = 0.25" in pdf_text(pdf)
+
+
+def test_vars_in_a_namespace_and_from_a_namespace(project):
+    event, _ = render(project, """
+        _vars: {w: 2.0}
+        _export: {b1: $b1, b2: $b2}
+        B01:
+          - _include: {path: beam_check, namespace: b1, with: {span: 2.0, caption: B01}}
+        B02:
+          - _include: {path: beam_check, namespace: b2, vars: $b1, with: {caption: B02}}
+    """)
+    assert event.exports["b2"] == {"caption": "B02", "span": 2.0, "M": 1.0}
+
+
+def test_vars_written_in_place(project):
+    _, pdf = render(project, """
+        _vars: {w: 2.0}
+        Beam:
+          - _include: {path: beam_check, vars: {span: 2.0}}
+    """)
+    assert "Default caption: M = 1.0" in pdf_text(pdf)
+
+
+@pytest.mark.parametrize(
+    "vars_value, message",
+    [
+        ("$missing", "no variable named 'missing'"),
+        ("plain", "is not a \\$variable"),
+        ("$numbers", "is a list"),
+        (3, "`vars` must be a \\$variable holding a mapping"),
+    ],
+)
+def test_bad_vars(project, vars_value, message):
+    document = {
+        "_vars": {"w": 2.0, "numbers": [1, 2]},
+        "S": [{"_include": {"path": "beam_check", "vars": vars_value}}],
+    }
+    with pytest.raises(IncludeError, match=message):
+        Ymprint().render(document, project / "doc.pdf", base_dir=project)
+
+
 # --- the partial's own files -----------------------------------------------------------
 
 def test_paths_and_data_resolve_relative_to_the_partial(project, tmp_path):

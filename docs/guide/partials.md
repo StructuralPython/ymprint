@@ -117,11 +117,42 @@ these options:
 | Option | Required | Meaning |
 | --- | --- | --- |
 | `path` | ✅ | The partial's `_data` name, or an absolute path. A relative path is an error. |
-| `with` | | Parameters: a mapping of names to values. They override the partial's `_vars`. A `$var` value passes the variable's object. |
+| `with` | | Parameters: a mapping of names to values. They override `vars` and the partial's `_vars`. A `$var` value passes the variable's object. |
+| `vars` | | A mapping to take parameters from, usually a `$var`. Only the names the partial declares in `_vars` are taken; they override its defaults. See [Parameters from a mapping](#partial-vars). |
 | `namespace` | | Run the partial in its own scope, and put the variables it sets under this name afterwards. |
 
 `_include` works as a key (`_include: …`) or as a list item (`- _include: …`), and
 `_include_<id>` keeps keys unique within one mapping, as with blocks.
+
+(partial-vars)=
+### Parameters from a mapping
+
+A partial with many parameters is tedious to call one `with` value at a time. Give it a
+mapping in `vars` instead, and it takes each of its parameters from there:
+
+```yaml
+_vars:
+  b01:
+    v_f: 120.0
+    v_r: 210.0
+    m_f: 85.0
+    m_r: 140.0
+    span: 6.0          # not a forces_table parameter: ignored there
+Beam B01:
+  - _include: {path: forces_table, vars: $b01, with: {v_units: kip}}
+```
+
+A value comes from the first of these that has it:
+
+1. `with`
+2. `vars`
+3. the partial's `_vars` default
+
+Only names the partial declares in `_vars` are taken from the mapping, so one mapping
+can feed several partials, and its other keys don't leak into the document. `vars`
+must hold a mapping: a `$var` that isn't defined, or holds something else, is an error.
+A namespaced include's results are a mapping too, so `vars: $b1` hands one partial's
+results to the next.
 
 (seeing-what-a-partial-takes)=
 ## Seeing what a partial takes

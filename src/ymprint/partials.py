@@ -395,6 +395,8 @@ def _walk(node: Any, scan: _Scan, base: pathlib.Path, data: dict, info: PartialI
                     parameters = value.get("with")
                     for given in (parameters.values() if isinstance(parameters, dict) else ()):
                         _walk(given, scan, base, data, info, key, True)  # its keys are names, not headings
+                    if value.get("vars") is not None:
+                        _walk(value["vars"], scan, base, data, info, key, True)
                     if value.get("namespace"):
                         scan.set(str(value["namespace"]), key)
             elif code:
