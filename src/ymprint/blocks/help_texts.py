@@ -154,7 +154,8 @@ HELP_TEXTS: dict[str, dict] = {
         "summary": "Builds a partial document in place, at this heading level.",
         "keys": [
             ("path", "Required. The partial's _data name, or an absolute path."),
-            ("with", "Parameters, over the partial's _vars defaults."),
+            ("with", "Parameters, over vars and the partial's _vars defaults."),
+            ("vars", "A mapping ($var) to take the partial's _vars parameters from."),
             ("namespace", "Run in its own scope; results land in _vars[namespace]."),
         ],
         "example": "_include:\n  path: beam_check\n  with: {span: 6.0}",

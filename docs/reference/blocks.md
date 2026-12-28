@@ -925,6 +925,7 @@ Beam B01:
   - _include:
       path: beam_check      # a `_data` name, or an absolute path
       namespace: b1         # optional: run in its own scope
+      vars: $b01            # optional: a mapping to take parameters from
       with: {span: 6.0}     # optional: parameters
 ```
 
@@ -937,7 +938,8 @@ Beam B01:
 | Parameter | Required | Meaning |
 | --- | --- | --- |
 | `path` | ✅ | The partial's `_data` name, or an absolute path. |
-| `with` | | Parameters, over the partial's `_vars` defaults. |
+| `with` | | Parameters, over `vars` and the partial's `_vars` defaults. |
+| `vars` | | A mapping (usually a `$var`) to take parameters from: the names the partial declares in `_vars`, over its defaults. Other keys are ignored. See [Parameters from a mapping](../guide/partials.md#partial-vars). |
 | `namespace` | | Run in a copy of the variables; afterwards, what the partial set is in `_vars[namespace]`. |
 
 `_include: beam_check` is short for `_include: {path: beam_check}`. A partial with

@@ -11,7 +11,8 @@ document includes it by name:
       - _include:
           path: beam_check        # a `_data` name, or an absolute path
           namespace: b1           # optional: run in its own scope
-          with: {span: 6.0}       # parameters, over the partial's `_vars`
+          vars: $beam_b01         # optional: a mapping to take parameters from
+          with: {span: 6.0}       # parameters, over `vars` and the partial's `_vars`
 
 The partial's content is built where the `_include` is, at the current heading
 level and text style, so it renders as if it had been written there. While it
@@ -20,7 +21,9 @@ partial's `_data` names are visible (to `_hc` `path:`, `ym.path()`, Jinja and
 `_py`).
 
 Without `namespace`, the partial runs in the document's variables, as inline
-content would. With `namespace`, it runs in a copy of them, and the names it
+content would. `vars` names a mapping (usually a `$var`) that the partial's
+declared parameters (its `_vars` names) are taken from; `with` values win over
+it, and it wins over the partial's defaults. With `namespace`, it runs in a copy of them, and the names it
 creates or rebinds are put in `_vars[namespace]` afterwards.
 
 See design/scoped_includes.yml.
@@ -30,6 +33,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import pathlib
+from collections.abc import Mapping
 from contextlib import contextmanager
 from typing import Any, Optional
 
@@ -41,7 +45,7 @@ from .fonts import font_names_in_text
 from .yaml_loader import load_yaml
 
 INCLUDE_CODE = "_include"
-OPTIONS = {"path", "with", "namespace"}
+OPTIONS = {"path", "with", "vars", "namespace"}
 # Keys only a whole document may use.
 DOCUMENT_ONLY_KEYS = ("_doc", "_style", "_tablestyle", "_export", "_render")
 PARTIAL_SUFFIXES = (".yml", ".yaml")
@@ -88,7 +92,9 @@ def build_include(key: str, value: Any, context: dict, level: int, current_style
     catalog = child_catalog(context["data"], local_data, path, context)
     namespace = options.get("namespace")
     # `$var` values become the variable's object, as in a block's value.
-    parameters = retrieve_block_variables(options.get("with") or {}, context)
+    given = retrieve_block_variables(options.get("with") or {}, context)
+    # `with` wins over `vars`, which wins over the partial's `_vars` defaults.
+    parameters = {**parameters_from_vars(key, options.get("vars"), defaults, context), **given}
     local_names = set(catalog.sources) - set(context["data"].sources)
     clashes = sorted(set(defaults) & local_names)
     if clashes:
@@ -128,7 +134,7 @@ def include_options(key: str, value: Any) -> dict:
     if not isinstance(value, dict) or "path" not in value:
         raise IncludeError(
             f"{key}: expected the partial's `_data` name (or an absolute path), or a mapping "
-            "with a `path` (and optionally `with` and `namespace`)."
+            "with a `path` (and optionally `with`, `vars` and `namespace`)."
         )
     unknown = set(value) - OPTIONS
     if unknown:
@@ -142,10 +148,36 @@ def include_options(key: str, value: Any) -> dict:
     for name in parameters or {}:
         if not (isinstance(name, str) and name.isidentifier()):
             raise IncludeError(f"{key}: parameter name {name!r} in `with` is not a valid variable name.")
+    source = value.get("vars")
+    if source is not None and not isinstance(source, (str, dict)):
+        raise IncludeError(f"{key}: `vars` must be a $variable holding a mapping, or a mapping.")
     namespace = value.get("namespace")
     if namespace is not None and not (isinstance(namespace, str) and namespace.isidentifier()):
         raise IncludeError(f"{key}: `namespace` must be a valid variable name, got {namespace!r}.")
     return value
+
+
+def parameters_from_vars(key: str, source: Any, defaults: dict, context: dict) -> dict:
+    """
+    The partial's parameters that `vars` 'source' holds: the mapping (a `$var`, or
+    written in place) filtered to the names the partial declares in `_vars`. Its
+    other keys are ignored, so one mapping can feed several partials.
+    """
+    if source is None:
+        return {}
+    resolved = retrieve_block_variables(source, context)
+    if isinstance(resolved, str):
+        where = (
+            f"no variable named {resolved.lstrip('$')!r}" if resolved.startswith("$")
+            else f"{resolved!r} is not a $variable"
+        )
+        raise IncludeError(f"{key}: `vars` must name a mapping with a $variable ({where}).")
+    if not isinstance(resolved, Mapping):
+        raise IncludeError(
+            f"{key}: `vars` must be a mapping of parameter names to values, "
+            f"but {source!r} is a {type(resolved).__name__}."
+        )
+    return {name: resolved[name] for name in defaults if name in resolved}
 
 
 def resolve_partial(key: str, path: Any, context: dict) -> pathlib.Path:
