@@ -25,6 +25,29 @@ class CellPadding(BaseModel):
     bottom: float
 
 
+class RowPadding(BaseModel):
+    """Padding for one kind of row, over `cell-padding`: only the sides given change."""
+    top: float | None = None
+    left: float | None = None
+    right: float | None = None
+    bottom: float | None = None
+
+    @classmethod
+    def of(cls, value: "RowPadding | float | None") -> "RowPadding | None":
+        """A number is every side."""
+        if isinstance(value, (int, float)):
+            return cls(top=value, left=value, right=value, bottom=value)
+        return value
+
+    def commands(self, start, stop) -> list:
+        """The ReportLab padding commands for the cells from `start` to `stop`."""
+        return [
+            (f"{side.upper()}PADDING", start, stop, amount)
+            for side, amount in (("top", self.top), ("bottom", self.bottom), ("left", self.left), ("right", self.right))
+            if amount is not None
+        ]
+
+
 class RowColors(BaseModel):
     even: str
     odd: str
@@ -33,6 +56,13 @@ class RowColors(BaseModel):
 class HeaderRow(BaseModel):
     color: str
     lines: List[Literal["above", "below", "between"]]
+    # A number for every side, or the sides to change.
+    padding: float | RowPadding | None = None
+
+    @field_validator("padding")
+    @classmethod
+    def every_side(cls, value):
+        return RowPadding.of(value)
     
     @property
     def rl_color(self):
@@ -47,6 +77,13 @@ DEFAULT_ROW_STYLES = {"danger": "#f8d7da", "warning": "#fff3cd"}
 class BodyRows(BaseModel):
     color: str | RowColors
     lines: List[Literal["above", "below", "between"]]
+    # A number for every side, or the sides to change.
+    padding: float | RowPadding | None = None
+
+    @field_validator("padding")
+    @classmethod
+    def every_side(cls, value):
+        return RowPadding.of(value)
     # Named row background colours, e.g. {"danger": "#f8d7da"}.
     styles: Dict[str, str] = Field(default_factory=lambda: dict(DEFAULT_ROW_STYLES))
 
@@ -111,6 +148,11 @@ class TableStyle(BaseModel):
             ("LEFTPADDING", (0, 0), (-1, -1), self.cell_padding.left),
             ("RIGHTPADDING", (0, 0), (-1, -1), self.cell_padding.right),
         ]
+        # A row kind's own padding, after the cells' (the later command wins).
+        if self.headers.row.padding:
+            table_commands += self.headers.row.padding.commands((0, 0), (-1, 0))
+        if self.body.rows.padding:
+            table_commands += self.body.rows.padding.commands((0, 1), (-1, -1))
         header_lines = []
         for line_spec in self.headers.row.lines:
             style_spec = (f"LINE{line_spec.upper()}", (0, 0), (-1, 0), 1, 'black')
