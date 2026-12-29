@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Iterable, Mapping, Optional
 import platformdirs
 
 from .config.pdf_postprocessing import DestinationLockedError, replace_destination, staging_path
+from .project_path import project_modules, use_project_path
 
 if TYPE_CHECKING:
     from .app import Ymprint
@@ -152,6 +153,8 @@ class LiveSession:
         self.file_watchers.extend(FileWatcher(p) for p in layers if p.is_file())
         self.file_watchers.extend(FileWatcher(Path(p)) for p in watch)
         self.input_watchers: dict[Path, FileWatcher] = {}
+        # The project's root (project_path.py), set at each render.
+        self._root: Optional[Path] = None
         # Set once the destination is found locked; every later render goes here.
         self.preview: Optional[Path] = None
         self.preview_rendered = False
@@ -176,7 +179,9 @@ class LiveSession:
         # replaces them; a failed one only adds, so a file that might fix the
         # failure stays watched.
         fixed = {w.path.resolve() for w in self.file_watchers}
-        paths = sorted(p for p in event.inputs if p not in fixed)
+        # The project's modules the render imported: editing one re-renders, and imports it again.
+        modules = project_modules(self._root) if self._root else set()
+        paths = sorted(p for p in set(event.inputs) | modules if p not in fixed)
         if not failed:
             for path in set(self.input_watchers) - set(paths):
                 del self.input_watchers[path]
@@ -214,6 +219,7 @@ class LiveSession:
         error: Optional[BaseException] = None
         switched = False
         try:
+            self._root = use_project_path(self.source)
             event, switched = self._render(trigger, text)
             self._watch_inputs(event)
             if self.preview is not None:

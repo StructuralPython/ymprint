@@ -411,6 +411,26 @@ _tablestyle:
 | `body.rows.color` | Row banding — separate colours for `even` and `odd` rows. |
 | `body.rows.styles` | Named row colours that a [`_table`](#block-table)'s `row_style` can apply, e.g. `{critical: "#ff0000"}`. Added to the built-in `danger` (`#f8d7da`) and `warning` (`#fff3cd`). |
 | `body.rows.lines` | Which rule lines to draw around body rows. |
+| `body.rows.padding`, `headers.row.padding` | Those rows' cell padding, in points, over `cell-padding`: a number for every side, or any of `top`, `left`, `right`, `bottom`. |
+
+A compact table: tighter body rows, a roomier header.
+
+<!-- snippet: after=sample-table.yml -->
+```yaml
+_tablestyle:
+  headers:
+    row:
+      padding: {top: 6, bottom: 6}
+  body:
+    rows:
+      padding: {top: 2, bottom: 2}
+```
+
+```{image} /_static/snippets/guide-configuration-10.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 465px
+```
 
 ## Putting it together
 
@@ -433,7 +453,7 @@ Custom styling with PDF backgrounds:
     colours, bullet styles, and table styling all come from the defaults.
 ```
 
-```{image} /_static/snippets/guide-configuration-10.png
+```{image} /_static/snippets/guide-configuration-11.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 600px

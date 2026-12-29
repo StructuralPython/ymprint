@@ -31,6 +31,7 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Callable, Literal, Optional
 
 from .config_hooks import RENDER_STAGES
+from .project_path import project_modules, use_project_path
 from .data_sources import DATA_ACCESS_HOOK, DataSource, config_declarations, config_file, resolve_build_dir
 from .errors import YmprintAuthoringError
 from .fanout import render_specs
@@ -367,6 +368,9 @@ class Build:
         self._frames.append(frame)
         token = DATA_ACCESS_HOOK.set(self._on_access)
         start = time.perf_counter()
+        # The project's root importable, its modules imported fresh: what the step
+        # imports from the project is an input too (project_path.py).
+        use_project_path(step.path)
         try:
             if step.kind == "document":
                 run = self.app.render_all(step.path, mode="build")
@@ -385,6 +389,7 @@ class Build:
             result.error = exc
         finally:
             DATA_ACCESS_HOOK.reset(token)
+            files |= project_modules(self.root)
             self._frames.pop()
             self._stack.pop()
         elapsed = time.perf_counter() - start

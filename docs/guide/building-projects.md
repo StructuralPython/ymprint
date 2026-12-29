@@ -78,7 +78,29 @@ with `_export` instead), see [Produced data — `from:`](#produced-data).
 
 The project is found from the script's own location, so a script also runs on its own
 (`python 3-analysis/frame.py`). Under `ym build`, scripts run in the same process,
-as `python script.py` would run them, with their folder importable.
+as `python script.py` would run them, with their folder (and the project root) importable.
+
+### Modules at the project's root
+
+Whenever ymprint renders a document in a project (`ym convert`, `ym build`, `ym live`, or
+an editor through `ym daemon`), the project's root folder is importable: a `_py` block
+can `import` a module kept beside the project config, such as `designlib.py`.
+
+- **Edits are picked up.** The project's modules are imported afresh for each render, so
+  `ym live` and an editor use the module as it is now. `ym live` watches the modules a
+  document imported, and editing one renders it again.
+- **`ym build` counts them as inputs.** A document (or script) is rebuilt when a project
+  module it imported changes, as when a data file it reads does.
+- **One project at a time.** A daemon that moves on to a document in another project swaps
+  the root, and forgets the modules imported from the old one.
+- **Names Python already has.** The root comes first, as a script's own folder does for
+  `python script.py`, so a `random.py` or `yaml.py` there would be imported in place of the
+  real module, by your document and by ymprint or a library. ymprint warns about such a
+  file the first time it renders in the project; rename it, or keep your modules in a
+  folder (a package) of your own.
+
+A virtual environment inside the project folder isn't the project's code: what's
+installed there is never re-imported or counted as an input.
 
 ## How the order is found: recorded, not declared
 

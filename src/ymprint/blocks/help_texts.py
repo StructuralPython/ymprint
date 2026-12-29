@@ -231,6 +231,7 @@ HELP_TEXTS: dict[str, dict] = {
             ("cell-padding", "Inner padding of every cell, in points."),
             ("headers.text / body.text", "Font, size, colour (and bold for headers)."),
             ("body.rows.color", "Row banding: even and odd colours."),
+            ("body.rows.padding / headers.row.padding", "Those rows' cell padding, over cell-padding: a number, or top/left/right/bottom."),
             ("body.rows.styles", "Named row colours for _table row_style."),
         ],
         "example": "_tablestyle:\n  body:\n    rows:\n      styles: {ok: \"#d4edda\"}",
