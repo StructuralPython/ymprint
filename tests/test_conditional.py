@@ -329,3 +329,42 @@ def test_the_schema_accepts_any_content_in_a_branch():
     bad = {"Checks": [{"_conditional": {"condition": "a", "content": "x", "elif": "y"}}]}
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(bad, schema)
+
+
+# --- block occurrences ----------------------------------------------------------------
+
+@pytest.mark.parametrize("span", [3, 9])
+def test_the_skipped_branch_counts_its_blocks(tmp_path, span):
+    """Whichever branch is built, the Nth `_p` is the same block, so an editor finds it."""
+    from ymprint.errors import YmprintAuthoringError
+
+    document = f"""
+        _vars: {{span: {span}}}
+        Checks:
+          - _p: one
+          - _conditional:
+              condition: span > 6
+              content:
+                - _p: two
+                - _conditional_inner:
+                    condition: True
+                    content: {{_p: three}}
+              else:
+                - _p: four
+          - _p: {{content: five, style: no-such-style}}
+    """
+    with pytest.raises(YmprintAuthoringError) as info:
+        render(tmp_path, document)
+    assert (info.value.block_key, info.value.block_occurrence) == ("_p", 5)
+
+
+def test_a_conditional_error_carries_its_occurrence(tmp_path):
+    from ymprint.errors import YmprintAuthoringError
+
+    with pytest.raises(YmprintAuthoringError) as info:
+        render(tmp_path, """
+            Checks:
+              - _conditional: {condition: "True", content: a}
+              - _conditional: {condition: "spam", content: b}
+        """)
+    assert (info.value.block_key, info.value.block_occurrence) == ("_conditional", 2)
