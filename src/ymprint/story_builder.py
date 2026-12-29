@@ -19,6 +19,7 @@ from .content_converters import (
 from .exceptions import YMPrintSyntaxException
 from .outline import heading_style_name, mark_outline
 from .includes import build_include, extract_include
+from .conditionals import build_conditional, extract_conditional
 from .blocks import convert_blocks, get_variable_name, warn_author
 from .variables import VariableError, is_reference, resolve
 from .blocks.registry import RESERVED_CODES, parse_block_key
@@ -165,6 +166,12 @@ def build_story(
         include = extract_include(k, v)
         if include is not None:
             story.extend(build_include(*include, context, level, current_style, top))
+            continue
+
+        # Content shown only when its condition holds, built as if written in place.
+        conditional = extract_conditional(k, v)
+        if conditional is not None:
+            story.extend(build_conditional(*conditional, context, level, current_style, top))
             continue
 
         # Explicit unordered / ordered lists are structural, intercepted before any

@@ -308,7 +308,7 @@ def _partial(schema: Any) -> Any:
 # --- the document ----------------------------------------------------------------------
 
 # Structural keys: handled by the story builder, not registered blocks.
-STRUCTURAL = ("_ul", "_ol", "_include", "_textstyle", "_slide", "_frame", "_content")
+STRUCTURAL = ("_ul", "_ol", "_include", "_conditional", "_textstyle", "_slide", "_frame", "_content")
 # Keys only meaningful at the top of a document.
 FRONT_MATTER = ("_vars", "_doc", "_style", "_tablestyle", "_data", "_export")
 
@@ -370,12 +370,30 @@ def document_schema(
     if partials:
         include_mapping["allOf"] = [_with_for(name, info) for name, info in sorted(partials.items())]
 
+    conditional_mapping: dict[str, Any] = {
+        "type": "object",
+        "description": "Shows `content` when `condition` holds, else `else` (if given).",
+        "properties": {
+            "condition": by_type([
+                {"type": "string", "description": "An expression over the document's variables, with bare names: "
+                 "and/or/not, in, comparisons, arithmetic, attributes, indexing and unit literals "
+                 "(span > 6 m and kind == \"beam\"). No function calls."},
+                {"type": "boolean"},
+            ]),
+            "content": node_ref | {"description": "What to show when the condition holds."},
+            "else": node_ref | {"description": "What to show when it doesn't. Default: nothing."},
+        },
+        "required": ["condition", "content"],
+        "additionalProperties": False,
+    }
+
     def mapping(root: bool) -> dict:
         patterns: dict[str, Any] = {
             # The items, or a $variable holding them (computed at render time).
             r"^_(ul|ol)(_.+)?$": by_type([{"type": "array", "items": node_ref}, VAR_REF]),
             # `_include: partial` or `_include: {path: partial, with: {...}}`
             r"^_include(_.+)?$": by_type([include_mapping, path_schema]),
+            r"^_conditional(_.+)?$": conditional_mapping,
         }
         for code in codes:
             patterns[f"^{code}(_.+)?$"] = {"$ref": f"#/$defs/block{code}"}

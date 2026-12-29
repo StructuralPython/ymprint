@@ -81,6 +81,7 @@ You can add your own blocks by building a [custom application](../guide/custom-a
 | [`_ul`](#block-ul) | An unordered (bulleted) list. |
 | [`_ol`](#block-ol) | An ordered (numbered) list. |
 | [`_include`](#block-include) | Build a partial document in place. |
+| [`_conditional`](#block-conditional) | Show content only when a condition holds, or other content when it doesn't. |
 | [`_pagebreak`](#block-pagebreak) | Force a page break, optionally switching page template. |
 | [`_nextpagetemplate`](#block-nextpagetemplate) | Arm the page template to switch to at the next break. |
 | [`_slide` / `_frame`](#block-slide) | Choose a slide's layout and template; route content into a frame. Slide mode only. |
@@ -334,7 +335,7 @@ Report:
       scale_ratio: 0.8
 ```
 
-```{image} /_static/snippets/reference-blocks-6.png
+```{image} /_static/snippets/reference-blocks-7.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 530px
@@ -380,7 +381,7 @@ Report:
   - _note: This is useful when you want to give a note.
 ```
 
-```{image} /_static/snippets/reference-blocks-7.png
+```{image} /_static/snippets/reference-blocks-8.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 570px
@@ -411,7 +412,7 @@ _blockquote:
   attribution: Jane Goodall
 ```
 
-```{image} /_static/snippets/reference-blocks-8.png
+```{image} /_static/snippets/reference-blocks-9.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 517px
@@ -440,7 +441,7 @@ _code:
         - cell_size
 ```
 
-```{image} /_static/snippets/reference-blocks-9.png
+```{image} /_static/snippets/reference-blocks-10.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 485px
@@ -483,7 +484,7 @@ _py:
     c = math.sin(a / b)
 ```
 
-```{image} /_static/snippets/reference-blocks-10.png
+```{image} /_static/snippets/reference-blocks-11.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 485px
@@ -525,14 +526,14 @@ YMPrint is **not** intended to be operated as a public-facing web app.
 
 After execution the variables are usable everywhere:
 
-<!-- snippet: wrap before=@reference-blocks-10 -->
+<!-- snippet: wrap before=@reference-blocks-11 -->
 ```yaml
   - - a = {{py1.a}}
     - b = {{py1.b}}
     - c = {{py1.c}}
 ```
 
-```{image} /_static/snippets/reference-blocks-11.png
+```{image} /_static/snippets/reference-blocks-12.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 559px
@@ -564,7 +565,7 @@ Beam design:
   - The factored moment is {{ M_f }} kN·m.
 ```
 
-```{image} /_static/snippets/reference-blocks-12.png
+```{image} /_static/snippets/reference-blocks-13.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -585,7 +586,7 @@ _hc_moment:
   theme_color: "#7A1F1F"
 ```
 
-```{image} /_static/snippets/reference-blocks-13.png
+```{image} /_static/snippets/reference-blocks-14.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 262px
@@ -618,7 +619,7 @@ _data:
     namespace: beam
 ```
 
-```{image} /_static/snippets/reference-blocks-15.png
+```{image} /_static/snippets/reference-blocks-16.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -647,7 +648,7 @@ Calculations:          # h1
         path: beam_calc   # `## Moment check` is h3, `### Factored moment` is h4
 ```
 
-```{image} /_static/snippets/reference-blocks-16.png
+```{image} /_static/snippets/reference-blocks-17.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -682,7 +683,7 @@ _loadjson:
   namespace: extra_vars
 ```
 
-```{image} /_static/snippets/reference-blocks-17.png
+```{image} /_static/snippets/reference-blocks-18.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -693,13 +694,13 @@ _loadjson:
 | `path` | ✅ | Path to the JSON file, relative to the report file. |
 | `namespace` | | Nest the loaded values under this name (access as `{{namespace.key}}`). Without it, they load at the top level. |
 
-<!-- snippet: wrap before=@reference-blocks-17 -->
+<!-- snippet: wrap before=@reference-blocks-18 -->
 ```yaml
   - - bn = {{extra_vars.bn}}
     - dx = {{extra_vars.dx}}
 ```
 
-```{image} /_static/snippets/reference-blocks-18.png
+```{image} /_static/snippets/reference-blocks-19.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 102px
@@ -766,7 +767,7 @@ computed data, `- $rows` is enough; see [Tables from data](#tables-from-data).
     caption: "Table 1: Member utilizations"
 ```
 
-```{image} /_static/snippets/reference-blocks-20.png
+```{image} /_static/snippets/reference-blocks-21.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 297px
@@ -823,7 +824,7 @@ Report:
   - _p: A follow-up paragraph, no heading required.
 ```
 
-```{image} /_static/snippets/reference-blocks-21.png
+```{image} /_static/snippets/reference-blocks-22.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 574px
@@ -843,7 +844,7 @@ Report:
       style: fine-print
 ```
 
-```{image} /_static/snippets/reference-blocks-22.png
+```{image} /_static/snippets/reference-blocks-23.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 569px
@@ -875,7 +876,7 @@ Findings:
       - another sub-point
 ```
 
-```{image} /_static/snippets/reference-blocks-23.png
+```{image} /_static/snippets/reference-blocks-24.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 344px
@@ -899,7 +900,7 @@ Members:
   - _ol: $loads
 ```
 
-```{image} /_static/snippets/reference-blocks-24.png
+```{image} /_static/snippets/reference-blocks-25.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 197px
@@ -920,6 +921,7 @@ Markdown, so `a < b`, `R&D` and `x**2` print as written. Format numbers in Pytho
 Builds a partial document (a YAML content file kept anywhere) where the `_include` is,
 at the current heading level and text style.
 
+<!-- snippet: before=include-b01.yml -->
 ```yaml
 Beam B01:
   - _include:
@@ -929,7 +931,7 @@ Beam B01:
       with: {span: 6.0}     # optional: parameters
 ```
 
-```{image} /_static/snippets/reference-blocks-25.png
+```{image} /_static/snippets/reference-blocks-26.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 636px
@@ -949,6 +951,57 @@ and paths.
 
 ---
 
+(block-conditional)=
+## `_conditional` — Content on a condition
+
+Shows `content` when `condition` holds and `else` when it doesn't. A branch holds
+anything a heading can: text, headings, lists, any block (`_py`, `_hc`, `_table`,
+`_include`, a plugin's block...) and other `_conditional`s, as a list or a mapping.
+It is built where the `_conditional` is, at the current heading level and text style.
+
+```yaml
+_vars: {span: 7.5, kind: beam}
+Beam B01:
+  - _conditional:
+      condition: span > 6 and kind in ["beam", "girder"]
+      content:
+        - "Long span: deflection governs. Check L/360."
+      else: Short span. No deflection check is needed.
+```
+
+```{image} /_static/snippets/reference-blocks-27.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 294px
+```
+
+| Parameter | Required | Meaning |
+| --- | --- | --- |
+| `condition` | ✅ | An expression over the document's variables, or `true`/`false`. |
+| `content` | ✅ | What to show when the condition holds. |
+| `else` | | What to show when it doesn't. Default: nothing. |
+
+The condition names variables as a `_py` block does, without `$`: `_vars`, `_data`
+sources and the results of blocks above it. It may use:
+
+- `and`, `or`, `not`, `in`, `not in`, `is`, `is not`, and the comparisons `==`, `!=`, `<`, `<=`, `>` and `>=` (chained too: `3 < span <= 8`);
+- arithmetic: `+`, `-`, `*`, `/`, `//`, `%` and `**`;
+- attributes and indexing: `beam.span`, `loads["floor"]`, `loads.floor.D`, `members[0]`;
+- numbers, strings, `True`, `False`, `None`, and lists, tuples and sets;
+- unit literals, a number, a space and units: `span > 6 m`, `w <= 2.4 kPa`, `M < 50 kN*m`.
+  They are read with [forallpeople](https://github.com/connorferster/forallpeople) in its
+  active environment, so they need it installed. `in` after a number is always the
+  operator (`10 in sizes`); write inches as `inch`.
+
+Nothing else is evaluated. Function and method calls (`len(members)`), comprehensions,
+`x if c else y`, and names or attributes starting with an underscore are errors, as
+is a name that isn't defined. Compute such a value in a `_py` block above the
+`_conditional`. Only the chosen branch is built, so a `_py` block in the other branch
+doesn't run. `_conditional_<id>` keeps keys unique in a mapping. To choose between
+more than two branches, put another `_conditional` in `else`.
+
+---
+
 (block-ol)=
 ## `_ol` — Ordered lists
 
@@ -964,7 +1017,7 @@ Recommended actions:
       - Nested step two
 ```
 
-```{image} /_static/snippets/reference-blocks-26.png
+```{image} /_static/snippets/reference-blocks-28.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 443px
@@ -993,7 +1046,7 @@ Report:
   - _pagebreak: 1          # equivalently, by index
 ```
 
-```{image} /_static/snippets/reference-blocks-27.png
+```{image} /_static/snippets/reference-blocks-29.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 794px
@@ -1016,7 +1069,7 @@ Report:
     Long content that flows onto a second page, which will use the "body" template.
 ```
 
-```{image} /_static/snippets/reference-blocks-28.png
+```{image} /_static/snippets/reference-blocks-30.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 794px
@@ -1055,7 +1108,7 @@ Next section:
   - Body style again — the disclaimer's scope ended with its list.
 ```
 
-```{image} /_static/snippets/reference-blocks-29.png
+```{image} /_static/snippets/reference-blocks-31.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 408px
@@ -1083,7 +1136,7 @@ Here is what people were doing in 1966:
       source: bbc_1966.png
 ```
 
-```{image} /_static/snippets/reference-blocks-30.png
+```{image} /_static/snippets/reference-blocks-32.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 640px
@@ -1113,7 +1166,7 @@ Use ids (`_hrule_red`, `_hrule_blue`) to keep multiple rules unique in one list.
     cap: round
 ```
 
-```{image} /_static/snippets/reference-blocks-31.png
+```{image} /_static/snippets/reference-blocks-33.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 635px
@@ -1144,7 +1197,7 @@ Report:
   - There is a 20 pt spacer above.
 ```
 
-```{image} /_static/snippets/reference-blocks-32.png
+```{image} /_static/snippets/reference-blocks-34.png
 :alt: The snippet above, rendered by ymprint
 :class: ym-snippet-shot
 :width: 211px

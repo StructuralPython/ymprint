@@ -160,6 +160,16 @@ HELP_TEXTS: dict[str, dict] = {
         ],
         "example": "_include:\n  path: beam_check\n  with: {span: 6.0}",
     },
+    "_conditional": {
+        "kind": "key",
+        "summary": "Shows its content only when a condition holds, or its else content if not.",
+        "keys": [
+            ("condition", "Required. An expression with bare variable names: and, or, not, in, comparisons, arithmetic, attributes, indexing, unit literals (6 m). No function calls."),
+            ("content", "Required. What to show when the condition holds: any content, including blocks and other _conditionals."),
+            ("else", "What to show when it doesn't. Default: nothing."),
+        ],
+        "example": "_conditional:\n  condition: span > 6 m and kind == \"beam\"\n  content: Check deflection.\n  else: No deflection check is needed.",
+    },
     "_slide": {
         "kind": "key",
         "summary": "Slide mode only: the first item of a slide, choosing its layout and template.",
