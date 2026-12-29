@@ -137,25 +137,54 @@ def project_modules(root: pathlib.Path) -> set[pathlib.Path]:
     return {pathlib.Path(m.__file__).resolve() for _, m in _project_items(root)}
 
 
-def clashes(root: pathlib.Path) -> list[str]:
-    """Modules at 'root' named like a standard or installed module, which they would hide."""
+def clashes(root: pathlib.Path) -> list[tuple[str, str]]:
+    """
+    Names at 'root' that Python already has, as (name, kind):
+
+    - "module" (name.py) or "package" (a folder with __init__.py): the project's
+      hides the standard or installed one, from the document and from ymprint
+      or a library that imports it.
+    - "folder" (a folder of modules without __init__.py, a namespace package):
+      the other one hides the project's, since a namespace package loses to any
+      module or package of the name, wherever it is on sys.path. `import name.mod`
+      fails ("'name' is not a package"), or finds the installed one's module.
+    """
     others = [p for p in sys.path if p and pathlib.Path(p).resolve() != root]
-    names = sorted(
-        {p.stem for p in root.glob("*.py")}
-        | {p.name for p in root.iterdir() if p.is_dir() and (p / "__init__.py").is_file()}
-    )
+    found: dict[str, str] = {p.stem: "module" for p in root.glob("*.py") if p.stem.isidentifier()}
+    for d in root.iterdir():
+        if not d.is_dir() or not d.name.isidentifier() or d.name in found or _not_code(d):
+            continue
+        if (d / "__init__.py").is_file():
+            found[d.name] = "package"
+        elif _has_modules(d):
+            found[d.name] = "folder"
     hidden = []
-    for name in names:
+    for name, kind in sorted(found.items()):
         if name in sys.stdlib_module_names or name in sys.builtin_module_names:
-            hidden.append(name)
+            hidden.append((name, kind))
             continue
         try:
             spec = importlib.machinery.PathFinder.find_spec(name, others)
         except (ImportError, ValueError):
             spec = None
-        if spec is not None:
-            hidden.append(name)
+        # A namespace package elsewhere doesn't beat the project's folder: only a real module does.
+        if spec is not None and (kind != "folder" or spec.origin not in (None, "namespace")):
+            hidden.append((name, kind))
     return hidden
+
+
+def _not_code(folder: pathlib.Path) -> bool:
+    """Folders that aren't the project's modules: environments, caches, build output."""
+    return (
+        folder.name.startswith((".", "_"))
+        or folder.name in {"build", "dist", "node_modules", "site-packages"}
+        or (folder / "pyvenv.cfg").exists()
+    )
+
+
+def _has_modules(folder: pathlib.Path) -> bool:
+    """'folder' holds Python modules, itself or in a folder below (two levels at most)."""
+    return any(folder.glob("*.py")) or any(folder.glob("*/*.py"))
 
 
 def _warn_clashes(root: pathlib.Path) -> None:
@@ -163,15 +192,23 @@ def _warn_clashes(root: pathlib.Path) -> None:
         return
     _warned.add(str(root))
     hidden = clashes(root)
-    if hidden:
-        listed = ", ".join(f"{n}.py" for n in hidden)
+    hiding = [f"{n}.py" if k == "module" else f"{n}/" for n, k in hidden if k != "folder"]
+    if hiding:
+        one = len(hiding) == 1
         warn(
-            f"Warning: {listed} in the project folder {root} "
-            f"{'has the name' if len(hidden) == 1 else 'have the names'} of "
-            f"{'a module' if len(hidden) == 1 else 'modules'} Python already has. "
-            "A document's `import` gets the project's file instead, and so may ymprint or a library it uses. "
-            "Rename the file, or move it into a folder (a package) of the project's own."
+            f"Warning: {', '.join(hiding)} in the project folder {root} "
+            f"{'has the name' if one else 'have the names'} of {'a module' if one else 'modules'} Python already has. "
+            "A document's `import` gets the project's instead, and so may ymprint or a library it uses. "
+            "Rename it, or move it into a folder (a package, with an __init__.py) of the project's own."
         )
+    for name, kind in hidden:
+        if kind == "folder":
+            warn(
+                f"Warning: the folder {name}/ in the project folder {root} has no __init__.py, and Python "
+                f"already has a module named {name}, which is imported in its place: `import {name}.<module>` "
+                f"fails or finds the other one's. Add an empty {name}/__init__.py (the project's folder then "
+                f"comes first), or rename the folder."
+            )
 
 
 def _forget_modules(root: pathlib.Path) -> None:

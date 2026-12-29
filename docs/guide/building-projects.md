@@ -98,6 +98,11 @@ can `import` a module kept beside the project config, such as `designlib.py`.
   real module, by your document and by ymprint or a library. ymprint warns about such a
   file the first time it renders in the project; rename it, or keep your modules in a
   folder (a package) of your own.
+- **Give a folder of modules an `__init__.py`.** A folder without one (a namespace
+  package) loses to any installed module of the same name, wherever that is: with
+  pytest's `py.py` installed, `from py.lumber_ewp import ...` fails for a `py/` folder.
+  An empty `py/__init__.py` makes the project's folder come first. ymprint warns about
+  such a folder too.
 
 A virtual environment inside the project folder isn't the project's code: what's
 installed there is never re-imported or counted as an input.
