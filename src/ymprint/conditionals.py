@@ -33,6 +33,7 @@ import operator
 import re
 from typing import Any, Optional
 
+from .blocks import SEEN_KEY
 from .blocks.registry import parse_block_key
 from .errors import BlockError
 
@@ -119,16 +120,64 @@ def conditional_options(key: str, value: Any) -> dict:
 
 def build_conditional(key: str, value: Any, context: dict, level: int, current_style: str, top: bool) -> list:
     """Returns the flowables of the branch of `_conditional` 'value' that its condition picks."""
+    seen = context.setdefault(SEEN_KEY, {})
+    stack = tuple(context.get("include_stack") or ())
+    seen[(stack, key)] = occurrence = seen.get((stack, key), 0) + 1
+    try:
+        options = conditional_options(key, value)
+        holds = evaluate_condition(key, options["condition"], context["vars"])
+    except BlockError as exc:
+        exc.block_occurrence = occurrence  # so an editor finds this `_conditional`
+        raise
+    chosen, skipped = ("content", "else") if holds else ("else", "content")
+    # The skipped branch's blocks still count, as if built: "the Nth block with key K"
+    # then means the same block whichever branch a render takes.
+    if not holds:
+        count_blocks(options.get(skipped), context, stack)
+    story = _build_branch(options.get(chosen), context, level, current_style, top)
+    if holds:
+        count_blocks(options.get(skipped), context, stack)
+    return story
+
+
+def _build_branch(chosen: Any, context: dict, level: int, current_style: str, top: bool) -> list:
     from .story_builder import build_content, build_story
 
-    options = conditional_options(key, value)
-    chosen = options["content"] if evaluate_condition(key, options["condition"], context["vars"]) else options.get("else")
     if chosen is None:
         return []
     if isinstance(chosen, (list, dict)):
         # As an `_include` is: headings inside become slides in slide mode at the top.
         return build_story(chosen, context, level=level, current_style=current_style, top=top)
     return build_content(chosen, context, level, current_style)
+
+
+def count_blocks(value: Any, context: dict, stack: tuple) -> None:
+    """
+    Adds the blocks in 'value' (a branch that isn't built) to the document's block
+    counts, as the story builder would meet them: registered blocks and
+    `_conditional`s (both branches), not the items of `_ul`/`_ol` nor a partial's blocks.
+    """
+    seen = context.setdefault(SEEN_KEY, {})
+    registered = context["blocks"]
+
+    def walk(node: Any) -> None:
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+        elif isinstance(node, dict):
+            for k, v in node.items():
+                parsed = parse_block_key(k)
+                if parsed is None:
+                    walk(v)  # a heading: its content
+                elif parsed[0] == CONDITIONAL_CODE:
+                    seen[(stack, k)] = seen.get((stack, k), 0) + 1
+                    if isinstance(v, dict):
+                        walk(v.get("content"))
+                        walk(v.get("else"))
+                elif parsed[0] in registered:
+                    seen[(stack, k)] = seen.get((stack, k), 0) + 1
+
+    walk(value)
 
 
 # --- the condition ----------------------------------------------------------------------
