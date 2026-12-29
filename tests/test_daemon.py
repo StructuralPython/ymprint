@@ -313,6 +313,20 @@ def test_remove_and_rename_update_the_project_config(tmp_path):
     assert list(ProjectConfig(config).data["_build"]["documents"]) == []
 
 
+def test_rename_takes_a_folder(tmp_path):
+    from ymprint.scaffold import ProjectConfig
+
+    root, config = make_project(tmp_path)
+    daemon, out = daemon_for()
+    daemon.handle(json.dumps({"cmd": "add", "path": str(root / "notes" / "a.yml")}))
+    daemon.handle(json.dumps({"id": 2, "cmd": "rename", "path": str(root / "notes"), "to": str(root / "calcs")}))
+    renamed = messages(out)[-1]
+    assert renamed["event"] == "renamed" and (renamed["old"], renamed["new"]) == ("notes", "calcs")
+    assert renamed["changes"] == ["`_build.documents`: `notes/a.yml` is now `calcs/a.yml`"]
+    assert (root / "calcs" / "a.yml").exists()
+    assert list(ProjectConfig(config).data["_build"]["documents"]) == ["calcs/a.yml"]
+
+
 def test_build_reports_each_step(tmp_path):
     root, _ = make_project(tmp_path)
     daemon, out = daemon_for()

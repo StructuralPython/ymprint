@@ -23,7 +23,7 @@ Requests (``id`` is optional and echoed back in the reply)::
                                                        # "data": NAME (or true), a data file
     {"id": 6, "cmd": "build", "path": "."}             # optional: "targets": [...], "all": true
     {"id": 7, "cmd": "remove", "path": "calcs/b.yml"}  # out of the config; optional: "delete": true
-    {"id": 8, "cmd": "rename", "path": "calcs/b.yml", "to": "calcs/b2.yml"}
+    {"id": 8, "cmd": "rename", "path": "calcs/b.yml", "to": "calcs/b2.yml"}  # a folder too ("rename_folder")
     {"id": 9, "cmd": "inspect", "source": "note.yml"}  # its variables; optional: "text"
     {"id": 10, "cmd": "pdf", "path": "arch/A-set.pdf"}  # its pages; optional: "thumbs": px
     {"id": 11, "cmd": "underlay", "path": "arch/A-set.pdf", "page": 2}
@@ -106,7 +106,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -556,8 +556,8 @@ def remove_document(app: "Ymprint", request: dict) -> dict:
 
 
 def rename_document(app: "Ymprint", request: dict) -> dict:
-    """Renames or moves 'path' to 'to' in its project, as `ymproj rename` does."""
-    from ..scaffold import rename_file
+    """Renames or moves the file or folder 'path' to 'to' in its project, as `ymproj rename` does."""
+    from ..scaffold import rename_file, rename_folder
 
     source = _start(request)
     to = request.get("to")
@@ -568,7 +568,7 @@ def rename_document(app: "Ymprint", request: dict) -> dict:
         raise ValueError(f"{source} is not in a project")
     target = Path(to).expanduser()
     target = (target if target.is_absolute() else source.parent / target).absolute()
-    result = rename_file(app, config, source, target)
+    result = (rename_folder if source.is_dir() else rename_file)(app, config, source, target)
     return {"old": result.old, "new": result.new, "path": str(target), "changes": list(result.changes), "notes": list(result.notes)}
 
 

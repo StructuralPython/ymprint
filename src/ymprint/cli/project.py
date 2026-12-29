@@ -49,6 +49,7 @@ from ..scaffold import (
     other_configs,
     remove_file,
     rename_file,
+    rename_folder,
 )
 from .live import run_live
 from .okular import is_okular_installed
@@ -456,23 +457,24 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
 
     @cli.command(name="rename")
     def rename(
-        path: Annotated[str, typer.Argument(help="The document, script or data file to rename or move.")],
+        path: Annotated[str, typer.Argument(help="The document, script, data file or folder to rename or move.")],
         to: Annotated[str, typer.Argument(help="Its new name or path. Without an extension, it keeps its own.")],
     ):
         """
-        Rename or move a file in the project, and point the project config at
-        its new name: `_build.documents`, `_data`, `from:` lists and `_render`.
+        Rename or move a file or folder in the project, and point the project
+        config at its new name: `_build.documents`, `_data`, `from:` lists and
+        `_render` (for a folder, every entry under it, globs too).
         """
         console = _console()
         source = absolute(pathlib.Path(path))
         config = require_project(console, source.parent)
         new = pathlib.Path(to)
-        if not new.suffix:
+        if not new.suffix and not source.is_dir():
             new = new.with_name(new.name + source.suffix)
         # A bare name stays in the file's folder; a path is from here, as for mv.
         target = absolute(source.parent / new if len(new.parts) == 1 else new)
         try:
-            result = rename_file(ym_app, config, source, target)
+            result = (rename_folder if source.is_dir() else rename_file)(ym_app, config, source, target)
         except (ScaffoldError, YmprintAuthoringError, OSError) as exc:
             _fail(console, str(exc))
         console.print(f"Renamed {escape(result.old)} to {escape(result.new)}.")

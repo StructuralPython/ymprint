@@ -23,6 +23,7 @@ from ymprint.scaffold import (
     project_configs_below,
     remove_file,
     rename_file,
+    rename_folder,
 )
 
 
@@ -524,6 +525,74 @@ def test_rename_refuses_an_existing_file_and_changes_nothing(project, repo):
     with pytest.raises(ScaffoldError, match="already exists"):
         rename_file(Ymprint(), project, repo / "a.yml", repo / "b.yml")
     assert config_text(project) == before and (repo / "a.yml").exists()
+
+
+def test_rename_a_folder_moves_every_entry_under_it(repo):
+    config = write(repo / "p.ymprint.yml", """\
+        _build:
+          documents:
+            - ./notes/*.yml   # the notes
+            - notes/deep/report.yml
+            - summary.yml
+        _data:
+          k_values: partials/k.yml
+          frame:
+            from: [notes/a.py, b.py]
+          loads:
+            path: notes/loads.csv
+          partials_dir: notesbook/x.yml
+        _render:
+          notes/calc.yml: {}
+        _add:
+          documents:
+            template: notes/template.yml
+    """)
+    for f in ["notes/a.yml", "notes/deep/report.yml", "notes/a.py", "notes/loads.csv", "notes/calc.yml",
+              "notes/template.yml", "notesbook/x.yml", "summary.yml", "b.py", "partials/k.yml"]:
+        write(repo / f, "x: 1\n")
+    result = rename_folder(Ymprint(), config, repo / "notes", repo / "calcs")
+    assert (repo / "calcs" / "deep" / "report.yml").exists() and not (repo / "notes").exists()
+    data = ProjectConfig(config).data
+    assert list(data["_build"]["documents"]) == ["./calcs/*.yml", "calcs/deep/report.yml", "summary.yml"]
+    assert list(data["_data"]["frame"]["from"]) == ["calcs/a.py", "b.py"]
+    assert data["_data"]["loads"]["path"] == "calcs/loads.csv"
+    assert data["_data"]["partials_dir"] == "notesbook/x.yml"  # a name that only starts the same
+    assert data["_data"]["k_values"] == "partials/k.yml"
+    assert list(data["_render"]) == ["calcs/calc.yml"]
+    assert data["_add"]["documents"]["template"] == "calcs/template.yml"
+    assert "# the notes" in config.read_text()
+    assert len(result.changes) == 6
+    assert any("Python files" in n for n in result.notes)
+
+
+def test_rename_a_nested_folder_out_of_a_glob_keeps_its_files_built(repo):
+    config = write(repo / "p.ymprint.yml", "_build:\n  documents:\n    - '*/report.yml'\n")
+    write(repo / "sub" / "report.yml", "A: [x]\n")
+    result = rename_folder(Ymprint(), config, repo / "sub", repo / "deep" / "sub")
+    assert list(ProjectConfig(config).data["_build"]["documents"]) == ["*/report.yml", "deep/sub/report.yml"]
+    assert result.changes == ["added `deep/sub/report.yml` to `_build.documents`: `*/report.yml` built it, but doesn't match its new path"]
+
+
+def test_rename_a_folder_refuses_a_clash_itself_and_the_root(repo):
+    config = write(repo / "p.ymprint.yml", "_data:\n  k: a/k.yml\n")
+    write(repo / "a" / "k.yml", "x: 1\n")
+    write(repo / "b" / "keep.yml", "x: 1\n")
+    before = config.read_text()
+    with pytest.raises(ScaffoldError, match="already exists"):
+        rename_folder(Ymprint(), config, repo / "a", repo / "b")
+    with pytest.raises(ScaffoldError, match="into itself"):
+        rename_folder(Ymprint(), config, repo / "a", repo / "a" / "inner")
+    with pytest.raises(ScaffoldError, match="project's own folder"):
+        rename_folder(Ymprint(), config, repo, repo.parent / "elsewhere")
+    assert config.read_text() == before and (repo / "a" / "k.yml").exists()
+
+
+def test_ymproj_rename_takes_a_folder(project, repo):
+    add_file(Ymprint(), project, repo / "docs" / "report.yml")
+    result = run(["rename", str(repo / "docs"), str(repo / "reports")])
+    assert result.exit_code == 0, result.output
+    assert "Renamed docs to reports." in result.output
+    assert "reports/report.yml" in list(ProjectConfig(project).data["_build"]["documents"])
 
 
 # --- edit ----------------------------------------------------------------------------
