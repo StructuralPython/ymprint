@@ -189,7 +189,7 @@ so it never outlives the editor that started it.
   replies with the `changes`, `still_built_by` (a glob that still builds it, or `null`),
   `readers` and `notes`. With `"delete": true` it deletes the file too (`"deleted": true`);
   an editor may rather move it to the trash itself.
-- `rename` renames or moves a file and updates the project config, as `ymproj rename` does.
+- `rename` renames or moves a file or folder and updates the project config, as `ymproj rename` does.
   `to` is a path, relative to the file's folder unless absolute. The reply has `old` and
   `new` (relative to the project), `path` and `changes`.
 - `inspect` renders the document once, to a temporary file, and reports its variables:
@@ -243,7 +243,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.44.1", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.45.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -299,7 +299,7 @@ A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
 `block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
-`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0; `underlay`, the `pdf` and `underlay` requests and drawings over a PDF page, since 0.36.0; `init` and `partial`, those requests, since 0.39.0; `add_data`, `"data"` in an `add` request, since 0.41.0; `conditional`, the `_conditional` key, its errors and the blocks of the branch not taken counted as blocks, since 0.43.1; `project_path`, the document's project root importable during renders and inspections, its modules imported afresh each time, since 0.44.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0; `underlay`, the `pdf` and `underlay` requests and drawings over a PDF page, since 0.36.0; `init` and `partial`, those requests, since 0.39.0; `add_data`, `"data"` in an `add` request, since 0.41.0; `conditional`, the `_conditional` key, its errors and the blocks of the branch not taken counted as blocks, since 0.43.1; `project_path`, the document's project root importable during renders and inspections, its modules imported afresh each time, since 0.44.0; `rename_folder`, a folder in a `rename` request, since 0.45.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 
@@ -405,7 +405,7 @@ ymproj edit [FOLDER] [--no-live]
 | `add` | Creates `PATH` (a `.yml` document or `.py` script) and registers it: in `_build.documents`, or as data source `NAME` (`--data`), or as a producer of `NAME` (`--from`), or as the [partial](../guide/partials.md) `NAME` (`--partial`: a `.yml` file, declared by its path, that documents `_include: NAME`). `--no-build` creates it without registering it. Never overwrites: with `--data`, an existing file is registered as it is. `--notes` starts the file with the project's data sources; `--edit` then opens it as `edit` does. A plain document (not a partial) follows the project's [`_add` rules](../guide/starting-a-project.md#add-rules-add), if it has any. The add hooks in the project's [`_hooks`](../guide/starting-a-project.md#project-hooks-hooks) run too. A new document's first line points editors at the project's `ym.schema.json` (written or refreshed at the root); `--no-schema` leaves it out. See [Editor support](../guide/editor-support.md). |
 | `list` | The documents and scripts, what puts each in the build, and their status from a dry-run build; then the data sources. |
 | `remove` | Takes `PATH` out of `_build.documents`, `_data`, `from:` lists and `_render`, and warns about steps that read its data. `--delete` deletes the file after you confirm. |
-| `rename` | Renames or moves `PATH` to `NEW` and updates its entries in `_build.documents`, `_data`, `from:` lists and `_render`. A bare `NEW` stays in the file's folder; without an extension, it keeps its own. See [`ymproj rename`](../guide/starting-a-project.md#ymproj-rename). |
+| `rename` | Renames or moves the file or folder `PATH` to `NEW` and updates its entries (for a folder, every entry under it) in `_build.documents`, `_data`, `from:` lists and `_render`. A bare `NEW` stays in the file's folder; without an extension, it keeps its own. See [`ymproj rename`](../guide/starting-a-project.md#ymproj-rename). |
 | `schema` | Writes or refreshes the project's schema file (`<app>.schema.json` at the project root) and starts each document without a `yaml-language-server` line with one, after listing them and asking. `--dry-run` only lists them; `--yes` doesn't ask. In an application's combined command (`project_cli()` with the render commands), it is `project-schema`, since `schema` prints the schema. See [Editor support](../guide/editor-support.md#documents-written-before-add-did-this). |
 | `edit` | A numbered browser of the project's documents. The chosen one opens in `$VISUAL`/`$EDITOR` (or the system opener) with `ym live` running on it; `--no-live` opens the editor only. |
 

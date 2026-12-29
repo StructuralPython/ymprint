@@ -244,6 +244,18 @@ the new name to `_build.documents`, so the file is still built. Entries keep the
 `./inputs/loads.csv` becomes `./inputs/wind.csv`. Other documents that name the file
 themselves (in their own `_data`, say) are not changed.
 
+`PATH` can be a folder. Then every entry under it follows: paths and globs in
+`_build.documents` (`notes/*.yml` becomes `calcs/*.yml`), `_data` paths and `from:` lists,
+`_render` keys and `_add.documents.template`. A file that a glob outside the folder built,
+and that the glob no longer matches, gets an entry of its own. If the folder holds Python
+files, `rename` reminds you that imports from it need the new name:
+
+```text
+$ ymproj rename notes calcs
+Renamed notes to calcs.
+p.ymprint.yml: `_build.documents`: `notes/*.yml` is now `calcs/*.yml`.
+```
+
 ## Add rules — `_add`
 
 A project can say how its new documents are added, so that every `add` continues it the

@@ -813,6 +813,103 @@ class ProjectConfig:
             self.changed = True
         return changes
 
+    def reregister_folder(self, old: str, new: str) -> list[str]:
+        """
+        Points every entry under the folder 'old' at the folder 'new' (both
+        relative to the config's folder): `_build.documents` paths and globs
+        that start with it, `_data` paths and `from:` lists, `_render` keys and
+        `_add.documents.template`. A file a glob elsewhere built that the glob
+        doesn't match under its new path gets an entry of its own. Returns what changed.
+        """
+        changes: list[str] = []
+        old_abs, new_abs = self.resolve(old), self.resolve(new)
+        old_posix = pathlib.PurePosixPath(old).as_posix().rstrip("/")
+        new_posix = pathlib.PurePosixPath(new).as_posix().rstrip("/")
+
+        def moved(entry: Any) -> Optional[str]:
+            """The entry pointed into 'new', keeping its "./" style, or None if it isn't under 'old'."""
+            text = str(entry)
+            dotted = text.startswith("./")
+            bare = text.removeprefix("./")
+            if any(c in bare for c in "*?["):
+                if bare == old_posix or bare.startswith(old_posix + "/"):
+                    out = new_posix + bare[len(old_posix):]
+                else:
+                    return None
+            else:
+                target = self.resolve(bare)
+                if target != old_abs and old_abs not in target.parents:
+                    return None
+                out = (pathlib.PurePosixPath(new_posix) / target.relative_to(old_abs).as_posix()).as_posix().removesuffix("/.")
+            return f"./{out}" if dotted else out
+
+        # The files under 'old' that a glob not under 'old' builds, to check once the globs have moved.
+        globbed = []
+        if old_abs.is_dir():
+            for f in sorted(old_abs.rglob("*")):
+                if f.is_file():
+                    rel = self.relative(f)
+                    pattern = self.pattern_matching(rel)
+                    if pattern and any(c in pattern for c in "*?[") and moved(pattern) is None:
+                        globbed.append((rel, pattern))
+
+        build = self.data.get("_build")
+        documents = build.get("documents") if isinstance(build, dict) else None
+        if isinstance(documents, str):
+            if (to := moved(documents)) is not None:
+                build["documents"] = to
+                changes.append(f"`_build.documents`: `{documents}` is now `{to}`")
+        elif isinstance(documents, list):
+            for i, entry in enumerate(list(documents)):
+                if (to := moved(entry)) is not None:
+                    self._writing(documents, "`_build.documents`")[i] = to
+                    changes.append(f"`_build.documents`: `{entry}` is now `{to}`")
+        section = self.data_section(create=False)
+        for name in list(section or {}):
+            entry = section[name]
+            if isinstance(entry, str):
+                if (to := moved(entry)) is not None:
+                    self._writing(section, "`_data`")[name] = to
+                    changes.append(f"`_data` entry {name!r} now reads `{to}`")
+                continue
+            if not isinstance(entry, dict):
+                continue
+            path = entry.get("path")
+            if path is not None and (to := moved(path)) is not None:
+                entry["path"] = to
+                changes.append(f"`_data` entry {name!r} now reads `{to}`")
+            found = entry.get("from")
+            if isinstance(found, str) and (to := moved(found)) is not None:
+                entry["from"] = to
+                changes.append(f"`_data` entry {name!r} now comes from `{to}`")
+            elif isinstance(found, list):
+                for i, producer in enumerate(list(found)):
+                    if (to := moved(producer)) is not None:
+                        found[i] = to
+                        changes.append(f"`_data` entry {name!r} now comes from `{to}`")
+        render = self.render_entries()
+        if render is not None:
+            for position, document in enumerate(list(render)):
+                if (to := moved(document)) is not None:
+                    writing = self._writing(render, "`_render`")
+                    value = writing[document]
+                    del writing[document]
+                    writing.insert(position, to, value)
+                    changes.append(f"`_render` entry `{document}` is now `{to}`")
+        add = self.data.get("_add")
+        rules = add.get("documents") if isinstance(add, dict) else None
+        if isinstance(rules, dict) and rules.get("template") and (to := moved(rules["template"])) is not None:
+            changes.append(f"`_add.documents.template`: `{rules['template']}` is now `{to}`")
+            rules["template"] = to
+        for rel, pattern in globbed:
+            new_rel = new_posix + rel[len(old_posix):]
+            if not self.pattern_matching(new_rel):
+                self._writing(self.build_documents(), "`_build.documents`").append(new_rel)
+                changes.append(f"added `{new_rel}` to `_build.documents`: `{pattern}` built it, but doesn't match its new path")
+        if changes:
+            self.changed = True
+        return changes
+
     def dump(self) -> str:
         import io
 
@@ -1459,6 +1556,41 @@ def rename_file(app: "Ymprint", config_path: pathlib.Path, path: pathlib.Path, t
     source.rename(target)
     config.save()
     return RenameResult(old, new, changes, config.notes)
+
+
+def rename_folder(app: "Ymprint", config_path: pathlib.Path, path: pathlib.Path, to: pathlib.Path) -> RenameResult:
+    """
+    Moves the folder 'path' to 'to' (which must not exist) and points the
+    project config's entries under it at the new path. The config is only
+    saved once the folder has moved.
+    """
+    config = ProjectConfig(pathlib.Path(config_path))
+    source = absolute(pathlib.Path(path))
+    target = absolute(pathlib.Path(to))
+    if not source.is_dir():
+        raise ScaffoldError(f"{source} is not a folder")
+    if source.resolve() == config.root:
+        raise ScaffoldError("That is the project's own folder; rename it outside YmStudio or ymproj.")
+    if config.path.resolve().is_relative_to(source.resolve()):
+        raise ScaffoldError(f"{source.name} holds the project config")
+    if target.exists() and not _same_file(source, target):
+        raise ScaffoldError(f"{target.name} already exists in {target.parent}")
+    if target.resolve().is_relative_to(source.resolve()) and not _same_file(source, target):
+        raise ScaffoldError(f"{source.name} can't move into itself")
+    old, new = config.relative(source), config.relative(target)
+    if new.startswith("../"):
+        raise ScaffoldError(f"{new} is outside the project")
+    changes = config.reregister_folder(old, new)
+    notes = []
+    if any(source.rglob("*.py")):
+        notes.append(
+            f"{old} holds Python files: a `_py` block or module that imports from it "
+            f"(import {old.replace('/', '.')}...) needs its new name."
+        )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source.rename(target)
+    config.save()
+    return RenameResult(old, new, changes, notes + config.notes)
 
 
 def _same_file(a: pathlib.Path, b: pathlib.Path) -> bool:
