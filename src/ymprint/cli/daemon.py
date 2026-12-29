@@ -106,7 +106,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -282,6 +282,7 @@ class Daemon:
 
     def inspect(self, request: dict, request_id: Any) -> None:
         from ..inspect_vars import inspect_document
+        from ..project_path import use_project_path
 
         source = request.get("source")
         if not isinstance(source, str) or not source:
@@ -293,6 +294,7 @@ class Daemon:
         if text is None and not path.is_file():
             raise ValueError(f"no such document: {source}")
         with in_folder(path.parent):
+            use_project_path(path)
             report = inspect_document(self.app, path, text)
         # Values are described as text already; default=str covers anything a hook left.
         self.send({"event": "inspected", "id": request_id, **json.loads(json.dumps(report, default=str))})

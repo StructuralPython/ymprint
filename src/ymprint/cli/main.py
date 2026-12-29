@@ -4,6 +4,7 @@ from .error_display import format_authoring_error
 from ..config.pdf_postprocessing import DestinationLockedError
 from ..errors import YmprintAuthoringError
 from ..fanout import RenderUsageError, parse_assignments
+from ..project_path import use_project_path
 from ..render import RenderCallbackError
 from rich import box
 from rich.console import Console
@@ -92,6 +93,8 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         _strict_fonts(strict_fonts)
 
         try:
+            # A module at the project's root is importable, as in live mode and the build.
+            use_project_path(Path(src))
             if variables:
                 # Explicit values: one render, whatever the document's `_render` entry says.
                 events = [ym_app.render(src, dest, config_dir, mode="convert", vars=variables)]
