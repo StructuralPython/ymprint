@@ -122,6 +122,7 @@ def test_a_module_named_like_a_standard_one_is_warned_about_once(tmp_path, monke
     project_path.use_project_path(doc)
     project_path.use_project_path(doc)
     assert len(said) == 1 and "random.py" in said[0] and "beamlib" not in said[0]
+    assert project_path.clashes((tmp_path / "a").resolve()) == [("random", "module")]
 
 
 def test_an_editable_install_inside_the_project_is_left_alone(tmp_path, monkeypatch):
@@ -136,3 +137,61 @@ def test_an_editable_install_inside_the_project_is_left_alone(tmp_path, monkeypa
     assert sys.modules.get("officeapp") is officeapp
     assert (src / "officeapp" / "__init__.py").resolve() not in project_path.project_modules((tmp_path / "a").resolve())
     sys.modules.pop("officeapp", None)
+
+
+def installed(tmp_path, monkeypatch, name):
+    """A module 'name' installed elsewhere on sys.path, as pytest's py.py is."""
+    site = tmp_path / "site"
+    site.mkdir(exist_ok=True)
+    (site / f"{name}.py").write_text("")
+    monkeypatch.syspath_prepend(str(site))
+
+
+def test_a_folder_without_init_named_like_an_installed_module_is_warned_about(tmp_path, monkeypatch):
+    doc = project(tmp_path / "a", 1)
+    (tmp_path / "a" / "sizerlib").mkdir()
+    (tmp_path / "a" / "sizerlib" / "lumber.py").write_text("X = 1\n")
+    installed(tmp_path, monkeypatch, "sizerlib")
+    said = []
+    monkeypatch.setattr(project_path, "warn", said.append)
+    project_path.use_project_path(doc)
+    assert len(said) == 1 and "sizerlib/ " in said[0] and "__init__.py" in said[0]
+    assert project_path.clashes((tmp_path / "a").resolve()) == [("sizerlib", "folder")]
+
+
+def test_with_an_init_the_project_folder_wins_and_hides_the_installed_one(tmp_path, monkeypatch):
+    doc = project(tmp_path / "a", 1)
+    pkg = tmp_path / "a" / "sizerlib"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("")
+    (pkg / "lumber.py").write_text("X = 7\n")
+    installed(tmp_path, monkeypatch, "sizerlib")
+    assert project_path.clashes((tmp_path / "a").resolve()) == [("sizerlib", "package")]
+    (doc.parent / "doc.yml").write_text("Doc:\n  - _py: {source: 'from sizerlib.lumber import X'}\n  - 'X is {{ X }}'\n")
+    session = LiveSession(Ymprint(), doc, None, None)
+    try:
+        assert session.render().error is None
+        assert sys.modules["sizerlib.lumber"].X == 7
+    finally:
+        session.close()
+
+
+def test_folders_that_clash_with_nothing_or_hold_no_modules_are_quiet(tmp_path, monkeypatch):
+    root = tmp_path / "a"
+    project(root, 1)
+    (root / "mysizer").mkdir()
+    (root / "mysizer" / "lumber.py").write_text("")          # a namespace package, no clash
+    (root / "test").mkdir()
+    (root / "test" / "notes.yml").write_text("")             # stdlib name, but no modules in it
+    (root / "code").mkdir()
+    (root / "code" / "pyvenv.cfg").write_text("")            # an environment
+    (root / "code" / "x.py").write_text("")
+    assert project_path.clashes(root.resolve()) == []
+
+
+def test_a_folder_of_modules_named_like_a_standard_module_is_warned_about(tmp_path):
+    root = tmp_path / "a"
+    project(root, 1)
+    (root / "email" / "checks").mkdir(parents=True)
+    (root / "email" / "checks" / "beam.py").write_text("")
+    assert project_path.clashes(root.resolve()) == [("email", "folder")]
