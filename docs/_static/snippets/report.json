@@ -248,10 +248,14 @@
   "why": "a project config; it draws nothing"
  },
  "guide-partials-5": {
+  "status": "failed",
+  "why": "IncludeError: _include: no data source named 'forces_table' (declared: beam_calc, beam_check, capacities, design, load_schedule, loads, sections). Declare the partial in `_data` (in the project config) and include it by name."
+ },
+ "guide-partials-6": {
   "pages": 1,
   "status": "rendered"
  },
- "guide-partials-6": {
+ "guide-partials-7": {
   "pages": 1,
   "status": "rendered"
  },
@@ -302,6 +306,10 @@
  "guide-starting-a-project-5": {
   "status": "skipped",
   "why": "a project config; it draws nothing"
+ },
+ "guide-starting-a-project-6": {
+  "status": "failed",
+  "why": "YMPrintSyntaxException: `_hooks` belongs in the project config (*.ymprint.yml), not in the document."
  },
  "guide-variables-1": {
   "pages": 1,
@@ -376,12 +384,12 @@
   "status": "rendered"
  },
  "reference-blocks-14": {
-  "status": "skipped",
-  "why": "a project config; it draws nothing"
- },
- "reference-blocks-15": {
   "pages": 1,
   "status": "rendered"
+ },
+ "reference-blocks-15": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
  },
  "reference-blocks-16": {
   "pages": 1,
@@ -396,16 +404,16 @@
   "status": "rendered"
  },
  "reference-blocks-19": {
-  "status": "skipped",
-  "why": "writes JSON files; it draws nothing"
+  "pages": 1,
+  "status": "rendered"
  },
  "reference-blocks-2": {
   "pages": 1,
   "status": "rendered"
  },
  "reference-blocks-20": {
-  "pages": 1,
-  "status": "rendered"
+  "status": "skipped",
+  "why": "writes JSON files; it draws nothing"
  },
  "reference-blocks-21": {
   "pages": 1,
@@ -432,7 +440,7 @@
   "status": "rendered"
  },
  "reference-blocks-27": {
-  "pages": 3,
+  "pages": 1,
   "status": "rendered"
  },
  "reference-blocks-28": {
@@ -440,7 +448,7 @@
   "status": "rendered"
  },
  "reference-blocks-29": {
-  "pages": 1,
+  "pages": 3,
   "status": "rendered"
  },
  "reference-blocks-3": {
@@ -460,6 +468,14 @@
   "status": "rendered"
  },
  "reference-blocks-33": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-34": {
+  "pages": 1,
+  "status": "rendered"
+ },
+ "reference-blocks-35": {
   "status": "skipped",
   "why": "pictures of the _help panel follow below"
  },
@@ -472,8 +488,8 @@
   "status": "rendered"
  },
  "reference-blocks-6": {
-  "pages": 1,
-  "status": "rendered"
+  "status": "skipped",
+  "why": "the export is a separate PDF in the build folder"
  },
  "reference-blocks-7": {
   "pages": 1,

@@ -37,6 +37,7 @@ from jinja2 import meta
 
 from .data_sources import YM_VAR, DataCatalog
 from .errors import IncludeError
+from .conditionals import CONDITIONAL_CODE, condition_names
 from .includes import CONTENT_KEY, INCLUDE_CODE, PARTIAL_SUFFIXES
 from .yaml_loader import load_yaml_text
 
@@ -399,6 +400,11 @@ def _walk(node: Any, scan: _Scan, base: pathlib.Path, data: dict, info: PartialI
                         _walk(value["vars"], scan, base, data, info, key, True)
                     if value.get("namespace"):
                         scan.set(str(value["namespace"]), key)
+            elif code == CONDITIONAL_CODE and isinstance(value, dict):
+                for name in condition_names(value.get("condition")):
+                    scan.use(name, key)
+                for branch in ("content", "else"):  # document content, as under a heading
+                    _walk(value.get(branch), scan, base, data, info, where)
             elif code:
                 _walk(value, scan, base, data, info, key, True)
             else:
