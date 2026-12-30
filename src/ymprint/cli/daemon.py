@@ -37,6 +37,10 @@ Requests (``id`` is optional and echoed back in the reply)::
         what a partial takes and gives, found as the document's `_include`
         would find it (a `_data` name, or an absolute path); with no "name",
         only the names of the document's partials
+    {"id": 14, "cmd": "block", "path": "partials/beam_check.yml", "code": "_beamcheck"}
+        make the partial a block of its project, as `ymproj block` does
+        ("partial_blocks"); "remove": "_beamcheck" (and any "path" in the
+        project) takes a block out
     {"cmd": "quit"}
 
 Events::
@@ -332,6 +336,9 @@ class Daemon:
             elif cmd == "rename":
                 with in_project(request):
                     self.send({"event": "renamed", "id": request_id, **rename_document(self.app, request)})
+            elif cmd == "block":
+                with in_project(request):
+                    self.send({"event": "blocked", "id": request_id, **block_partial(self.app, request)})
             elif cmd == "build":
                 with in_project(request):
                     self.send({"event": "built", "id": request_id, **build_project(self.app, request, self.send, request_id)})
@@ -578,6 +585,27 @@ def remove_document(app: "Ymprint", request: dict) -> dict:
         "readers": list(result.readers),
         "notes": list(result.notes),
         "deleted": deleted,
+    }
+
+
+def block_partial(app: "Ymprint", request: dict) -> dict:
+    """Makes the partial 'path' the block 'code' of its project, or takes the block 'remove' out."""
+    from ..scaffold import add_block, remove_block
+
+    source = _start(request)
+    config = _project_config(source)
+    if config is None:
+        raise ValueError(f"{source} is not in a project")
+    if request.get("remove"):
+        result = remove_block(app, config, str(request["remove"]))
+    else:
+        code = request.get("code")
+        if not isinstance(code, str) or not code:
+            raise ValueError("a block needs 'code': its name, e.g. _beamcheck")
+        result = add_block(app, config, source, code)
+    return {
+        "code": result.code, "source": result.data_name, "params": list(result.params),
+        "changes": list(result.changes), "notes": list(result.notes),
     }
 
 

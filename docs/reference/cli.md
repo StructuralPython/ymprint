@@ -190,6 +190,7 @@ so it never outlives the editor that started it.
   `readers` and `notes`. With `"delete": true` it deletes the file too (`"deleted": true`);
   an editor may rather move it to the trash itself.
 - `rename` renames or moves a file or folder and updates the project config, as `ymproj rename` does.
+- `block` makes the partial `path` a block of its project (`code`), as `ymproj block` does; with `remove` (a code), it takes the block out. The reply is `blocked`: `code`, `source`, `params`, `changes`, `notes`.
   `to` is a path, relative to the file's folder unless absolute. The reply has `old` and
   `new` (relative to the project), `path` and `changes`.
 - `inspect` renders the document once, to a temporary file, and reports its variables:

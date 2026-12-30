@@ -272,3 +272,22 @@ def test_removing_the_partial_removes_its_block(project, monkeypatch):
     result = ymproj(["remove", "partials/beam_check.yml"], project, monkeypatch)
     assert result.exit_code == 0, result.output
     assert "_beamcheck" not in (project / "project.ymprint.yml").read_text()
+
+
+def test_the_daemon_makes_and_removes_a_block(tmp_path):
+    root = tmp_path / "proj"
+    write(root / "proj.ymprint.yml", "_build:\n  documents: []\n")
+    partial = write(root / "partials" / "beam_check.yml", BEAM)
+    requests = [
+        {"id": 1, "cmd": "block", "path": str(partial), "code": "_beamcheck"},
+        {"id": 2, "cmd": "block", "path": str(partial), "code": "_py"},
+        {"id": 3, "cmd": "block", "path": str(root), "remove": "_beamcheck"},
+    ]
+    stdin = io.StringIO("".join(json.dumps(r) + "\n" for r in requests))
+    stdout = io.StringIO()
+    run_daemon(Ymprint(), stdin=stdin, stdout=stdout, watch=False)
+    events = {e.get("id"): e for e in (json.loads(line) for line in stdout.getvalue().splitlines())}
+    assert events[1]["event"] == "blocked" and events[1]["source"] == "beam_check" and events[1]["params"] == ["span", "w"]
+    assert events[2]["event"] == "error" and "already a block" in events[2]["message"]
+    assert events[3]["event"] == "blocked"
+    assert "_blocks" not in (root / "proj.ymprint.yml").read_text()
