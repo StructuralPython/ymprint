@@ -311,7 +311,7 @@ def build_cli(ym_app: "Ymprint") -> Typer:
             help="List each block and where its schema came from (on stderr)."
         )] = False,
         project: Annotated[Optional[str], typer.Option(
-            help="A directory inside a project: add its partials, so `_include` suggests their `with:` parameters, and its own fonts."
+            help="A directory inside a project: add its blocks made from partials (`_blocks`), its partials, so `_include` suggests their `with:` parameters, and its own fonts."
         )] = None,
     ):
         """
@@ -326,9 +326,12 @@ def build_cli(ym_app: "Ymprint") -> Typer:
         from ..schema import document_schema, project_partials
 
         found: dict[str, str] = {}
+        from ..partial_blocks import project_blocks
+
         partials = project_partials(Path(project)) if project else None
         fonts = schema_font_names(project_font_dirs(ym_app, Path(project))) if project else None
-        text = json.dumps(document_schema(ym_app, found, partials, fonts=fonts), indent=2, ensure_ascii=False)
+        blocks = project_blocks(Path(project)) if project else None
+        text = json.dumps(document_schema(ym_app, found, partials, fonts=fonts, blocks=blocks), indent=2, ensure_ascii=False)
         if output:
             Path(output).write_text(text + "\n", encoding="utf-8")
             Console(stderr=True).print(f"Schema written: {Path(output).resolve()}")

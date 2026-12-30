@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import TypeAdapter, ValidationError
 from ruamel.yaml import YAML
 
-from .errors import BlockError
+from .errors import BlockError, YmprintAuthoringError
 from .variables import PATTERN as VAR_PATTERN
 
 if TYPE_CHECKING:
@@ -184,12 +184,22 @@ def block_value_schema(code: str, convert: Any, defs: dict) -> tuple[dict, str]:
         except BlockError as err:  # a broken plugin must not take the whole schema down
             return {"description": str(err)}, "load_failed"
 
-    declared = getattr(convert, "ym_schema", None)
+    try:
+        declared = getattr(convert, "ym_schema", None)
+    except YmprintAuthoringError as err:  # a block made from a partial that can't be read
+        return {"description": str(err)}, "load_failed"
     if declared is not None:
         schema = _to_schema(declared, code, defs)
         doc = inspect.getdoc(convert)
         if doc and "description" not in schema:
             schema["description"] = doc
+        partial = getattr(convert, "partial_path", None)
+        if callable(partial):
+            schema["x-ym-partial"] = str(partial())
+            if not schema.get("required"):
+                # `- _beamcheck_b1:` with nothing under it takes every default.
+                schema["type"] = ["object", "null"]
+            return schema, "partial"
         return schema, "declared"
 
     scraped = _from_help_texts(code)
@@ -212,7 +222,7 @@ def block_value_schema(code: str, convert: Any, defs: dict) -> tuple[dict, str]:
 _MAPS = ("properties", "patternProperties", "$defs")
 _BRANCHES = ("anyOf", "oneOf", "allOf")
 _ONE = ("items", "additionalProperties", "not")
-_HOIST = ("title", "description", "default", "examples", "deprecated")
+_HOIST = ("title", "description", "default", "examples", "deprecated", "x-ym-partial")
 _NULL = {"type": "null"}
 
 
@@ -315,7 +325,7 @@ FRONT_MATTER = ("_vars", "_doc", "_style", "_tablestyle", "_data", "_export")
 
 def document_schema(
     app: "Ymprint", sources: dict[str, str] | None = None, partials: dict[str, "PartialInfo"] | None = None,
-    fonts: list[str] | None = None,
+    fonts: list[str] | None = None, blocks: dict[str, Any] | None = None,
 ) -> dict:
     """
     Returns a JSON Schema (draft 2020-12) for 'app's documents. If 'sources' is
@@ -330,9 +340,16 @@ def document_schema(
     node (text, a list of nodes, a mapping). A key that starts with an underscore
     must be a known block or structural key: ymprint renders an unknown one, such
     as a typo, as a heading (with a warning), so the schema flags it.
+
+    'blocks' ({code: converter}) are a project's own blocks, made from partials
+    (see ymprint.partial_blocks.project_blocks). One that clashes with the app's is
+    left out, as the render refuses it.
     """
     from .config import DocConfig, TableStyle
     registry = app.render_blocks()
+    for code, convert in (blocks or {}).items():
+        if code not in registry:
+            registry.register(code, convert)
     codes = sorted(registry.codes())
     defs: dict[str, Any] = {}
     blocks: dict[str, Any] = {}
@@ -580,9 +597,12 @@ def write_schema_file(app: "Ymprint", path: pathlib.Path) -> bool:
     from .fonts import project_font_dirs, schema_font_names
 
     path = pathlib.Path(path)
+    from .partial_blocks import project_blocks
+
     fonts = schema_font_names(project_font_dirs(app, path.parent))
     text = json.dumps(
-        document_schema(app, partials=project_partials(path.parent), fonts=fonts), indent=2, ensure_ascii=False
+        document_schema(app, partials=project_partials(path.parent), fonts=fonts, blocks=project_blocks(path.parent)),
+        indent=2, ensure_ascii=False,
     ) + "\n"
     if path.is_file() and path.read_text(encoding="utf-8") == text:
         return False

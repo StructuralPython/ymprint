@@ -602,6 +602,29 @@ class ProjectConfig:
             raise ScaffoldError(f"`_data` in {self.path.name} must be a mapping of names to data sources.")
         return section
 
+    def blocks_section(self, create: bool = True) -> Optional[CommentedMap]:
+        section = self.data.get("_blocks")
+        if section is None:
+            if not create:
+                return None
+            section = CommentedMap()
+            self.data["_blocks"] = section
+        if not isinstance(section, CommentedMap):
+            raise ScaffoldError(f"`_blocks` in {self.path.name} must map block codes to partials' `_data` names.")
+        return section
+
+    def drop_blocks_of(self, names: set[str]) -> list[str]:
+        """Takes out the `_blocks` entries made from the `_data` 'names'. Returns what changed."""
+        section = self.blocks_section(create=False)
+        changes = []
+        for code in list(section or {}):
+            if str(section[code]) in names:
+                delete_entry(self._writing(section, "`_blocks`"), code)
+                changes.append(f"removed the block {code}, made from that partial")
+        if changes:
+            self.changed = True
+        return changes
+
     def build_documents(self, create: bool = True) -> Optional[CommentedSeq]:
         build = self.data.get("_build")
         if build is None:
@@ -729,6 +752,7 @@ class ProjectConfig:
             if path is not None and not producers and self.resolve(path) == target:
                 delete_entry(self._writing(section, "`_data`"), name)
                 changes.append(f"removed `_data` entry {name!r}")
+                changes.extend(self.drop_blocks_of({str(name)}))
                 continue
             keep = [p for p in producers if self.resolve(p) != target]
             if len(keep) == len(producers):
@@ -1591,6 +1615,113 @@ def rename_folder(app: "Ymprint", config_path: pathlib.Path, path: pathlib.Path,
     source.rename(target)
     config.save()
     return RenameResult(old, new, changes, notes + config.notes)
+
+
+@dataclass
+class BlockResult:
+    code: str
+    data_name: str
+    partial: str
+    params: list[str]
+    changes: list[str]
+    notes: list[str]
+
+
+def add_block(app: "Ymprint", config_path: pathlib.Path, partial: pathlib.Path, code: str) -> BlockResult:
+    """
+    Makes the partial at 'partial' a block named 'code' (`_beamcheck`): a `_blocks`
+    entry naming its `_data` name, which is added (after the file's name) if the
+    project doesn't declare it yet. Refreshes the project's schema file, if it has one.
+    """
+    from .blocks.registry import BLOCK_CODE_PATTERN, RESERVED_CODES
+    from .partial_blocks import PartialBlockError, block_model
+    from .partials import describe
+    from .errors import IncludeError
+
+    config = ProjectConfig(pathlib.Path(config_path))
+    source = absolute(pathlib.Path(partial))
+    if not code.startswith("_"):
+        code = "_" + code
+    if not BLOCK_CODE_PATTERN.match(code):
+        raise ScaffoldError(
+            f"{code!r} isn't a block code: an underscore, then letters and digits only (`_beamcheck`). "
+            "A second underscore would start the block's id."
+        )
+    if code in RESERVED_CODES:
+        raise ScaffoldError(f"{code} is one of ymprint's own keys. Choose another code.")
+    if code in app.render_blocks():
+        raise ScaffoldError(f"{code} is already a block (built in, or from an installed plugin). Choose another code.")
+    blocks = config.blocks_section(create=False)
+    if blocks is not None and code in blocks:
+        raise ScaffoldError(f"{code} is already a block of this project, made from {blocks[code]}.")
+    if not source.is_file():
+        raise ScaffoldError(f"{source} is not a file")
+    relative = config.relative(source)
+    try:
+        info = describe(source)
+        block_model(info, code)
+    except (IncludeError, PartialBlockError) as exc:
+        raise ScaffoldError(str(exc)) from None
+
+    changes = []
+    section = config.data_section(create=False)
+    name = None
+    for key in section or {}:
+        entry = section[key]
+        path = entry if isinstance(entry, str) else entry.get("path") if isinstance(entry, dict) else None
+        if path is not None and not config.producers(entry) and config.resolve(path) == source.resolve():
+            name = str(key)
+            break
+    if name is None:
+        base = re.sub(r"\W", "_", source.stem).strip("_") or "partial"
+        if base[0].isdigit():
+            base = "p_" + base
+        name, n = base, 2
+        while section is not None and name in section:
+            name, n = f"{base}_{n}", n + 1
+        config.register_data(name, relative)
+        changes.append(f"added `_data` entry {name!r}: {relative}")
+    add_entry(config._writing(config.blocks_section(), "`_blocks`"), code, name)
+    config.changed = True
+    changes.append(f"added the block {code}, made from {name}")
+    config.save()
+    notes = list(config.notes)
+    from .schema import schema_file, write_schema_file
+
+    target = schema_file(app, config.root)
+    if target.is_file():
+        try:
+            if write_schema_file(app, target):
+                notes.append(f"Updated {target.name}, so editors offer {code}.")
+        except Exception as exc:  # noqa: BLE001 - the block works; only the editors' hint is stale
+            notes.append(f"Couldn't update {target.name}: {exc}")
+    return BlockResult(code, name, relative, [p.name for p in info.params], changes, notes)
+
+
+def remove_block(app: "Ymprint", config_path: pathlib.Path, code: str) -> BlockResult:
+    """Takes the block 'code' out of `_blocks`. Its partial and `_data` entry stay."""
+    config = ProjectConfig(pathlib.Path(config_path))
+    if not code.startswith("_"):
+        code = "_" + code
+    blocks = config.blocks_section(create=False)
+    if blocks is None or code not in blocks:
+        known = ", ".join(map(str, blocks or {})) or "none"
+        raise ScaffoldError(f"{code} isn't a block of this project (its blocks: {known}).")
+    name = str(blocks[code])
+    delete_entry(config._writing(blocks, "`_blocks`"), code)
+    if not len(blocks):
+        del config.data["_blocks"]
+    config.changed = True
+    config.save()
+    from .schema import schema_file, write_schema_file
+
+    target = schema_file(app, config.root)
+    if target.is_file():
+        try:
+            write_schema_file(app, target)
+        except Exception:  # noqa: BLE001
+            pass
+    return BlockResult(code, name, "", [], [f"removed the block {code}"], list(config.notes))
 
 
 def _same_file(a: pathlib.Path, b: pathlib.Path) -> bool:

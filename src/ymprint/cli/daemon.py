@@ -51,7 +51,7 @@ Events::
      "report": {"vars": [...], "blocks": [...], "templates": {...}, "error": null}}  # with "report": true
     {"event": "rendered", "ok": false, ..., "error": {"kind": "authoring",
      "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
-    {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...]}
+    {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...], "blocks": [...]}  # blocks: "partial_blocks"
     {"event": "initialized", "id": 12, "config": "...", "copied": [...]}
     {"event": "partial", "id": 13, "partials": [...], "error": null, "path": "...", "params": [...],
      "needs": [...], "creates": [...], ...}   # "error": a partial that can't be read, as text
@@ -106,7 +106,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder", "partial_blocks"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -432,7 +432,33 @@ def project_info(app: "Ymprint", request: dict) -> dict:
             {"name": s.name, "origin": s.origin, "produced": s.produced, "exists": s.exists}
             for s in listing.sources
         ],
+        "blocks": _project_blocks(config),
     }
+
+
+def _project_blocks(config: Path) -> list[dict]:
+    """
+    The project's blocks made from partials (`_blocks`): code, `_data` name, the
+    partial's path and parameters, or the problem that keeps it from being used.
+    """
+    from ..partial_blocks import PartialBlockError, config_blocks
+    from ..partials import catalog_for
+
+    try:
+        blocks = config_blocks([config], catalog_for(config.parent))
+    except PartialBlockError as exc:
+        return [{"code": None, "source": None, "path": None, "params": [], "problem": str(exc)}]
+    found = []
+    for code, block in blocks.items():
+        entry = {"code": code, "source": block.data_name, "path": None, "params": [], "problem": None}
+        try:
+            entry["path"] = str(block.partial_path())
+            fields = block.ym_schema.model_fields
+            entry["params"] = [name for name in fields if name != "vars"]
+        except Exception as exc:  # noqa: BLE001 - reported, not raised: the pane shows it
+            entry["problem"] = str(exc)
+        found.append(entry)
+    return found
 
 
 def init_project(app: "Ymprint", request: dict) -> dict:

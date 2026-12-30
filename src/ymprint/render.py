@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Callable, Literal, Optional
 
 from .blocks.registry import BlockRegistry
 from .config_hooks import HOOKS_KEY, with_render_hooks
+from .partial_blocks import BLOCKS_KEY, with_config_blocks
 from .config import DocConfig
 from .config.config_loaders import load_report_config
 from .config.font_registry import register_fonts
@@ -224,6 +225,8 @@ def _run_render(
     catalog = document_vars.catalog
     project_root = document_vars[YM_VAR].project_root
     textstyles, tablestyles, doc_data = load_report_config(source_data, list(event.config_paths))
+    # The project's blocks made from partials (`_blocks`), resolved through its data names.
+    blocks = with_config_blocks(blocks, event.config_paths, catalog)
     doctemplate = DocConfig.model_validate(doc_data['_doc'])
     event.page = page_box(doctemplate)
     context = build_context(
@@ -330,10 +333,11 @@ def document_variables(event: RenderEvent, source_data: dict) -> DocumentVars:
             raise YMPrintSyntaxException(
                 "`_render` belongs in the project config (*.ymprint.yml), not in the document."
             )
-        if HOOKS_KEY in source_data:
-            raise YMPrintSyntaxException(
-                f"`{HOOKS_KEY}` belongs in the project config (*.ymprint.yml), not in the document."
-            )
+        for key in (HOOKS_KEY, BLOCKS_KEY):
+            if key in source_data:
+                raise YMPrintSyntaxException(
+                    f"`{key}` belongs in the project config (*.ymprint.yml), not in the document."
+                )
     project_root = event.project_root or event.base_dir
     catalog = DataCatalog.from_config(
         event.config_paths, document_data, event.base_dir, event.source, project_root
