@@ -200,6 +200,9 @@ def block_value_schema(code: str, convert: Any, defs: dict) -> tuple[dict, str]:
                 # `- _beamcheck_b1:` with nothing under it takes every default.
                 schema["type"] = ["object", "null"]
             return schema, "partial"
+        if getattr(convert, "ym_choices", None) is not None:
+            # An editor asks the daemon for this block's choices as its fields change.
+            schema["x-ym-choices"] = True
         return schema, "declared"
 
     scraped = _from_help_texts(code)
@@ -222,7 +225,7 @@ def block_value_schema(code: str, convert: Any, defs: dict) -> tuple[dict, str]:
 _MAPS = ("properties", "patternProperties", "$defs")
 _BRANCHES = ("anyOf", "oneOf", "allOf")
 _ONE = ("items", "additionalProperties", "not")
-_HOIST = ("title", "description", "default", "examples", "deprecated", "x-ym-partial")
+_HOIST = ("title", "description", "default", "examples", "deprecated", "x-ym-partial", "x-ym-choices")
 _NULL = {"type": "null"}
 
 

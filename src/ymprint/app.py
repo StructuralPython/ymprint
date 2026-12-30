@@ -98,14 +98,14 @@ class Ymprint:
     # --- blocks ------------------------------------------------------------------
 
     def register_block(self, code: str, convert: BlockConverter, *, override: bool = False,
-                       schema: Any = None) -> None:
+                       schema: Any = None, choices: Any = None) -> None:
         """Adds a block to this application. See BlockRegistry.register."""
-        self.blocks.register(code, convert, override=override, schema=schema)
+        self.blocks.register(code, convert, override=override, schema=schema, choices=choices)
 
-    def block(self, code: str, *, override: bool = False,
-              schema: Any = None) -> Callable[[BlockConverter], BlockConverter]:
+    def block(self, code: str, *, override: bool = False, schema: Any = None,
+              choices: Any = None) -> Callable[[BlockConverter], BlockConverter]:
         """Decorator form of register_block()."""
-        return self.blocks.block(code, override=override, schema=schema)
+        return self.blocks.block(code, override=override, schema=schema, choices=choices)
 
     def json_schema(self) -> dict:
         """

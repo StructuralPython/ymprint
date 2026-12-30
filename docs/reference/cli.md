@@ -191,6 +191,7 @@ so it never outlives the editor that started it.
   an editor may rather move it to the trash itself.
 - `rename` renames or moves a file or folder and updates the project config, as `ymproj rename` does.
 - `block` makes the partial `path` a block of its project (`code`), as `ymproj block` does; with `remove` (a code), it takes the block out. The reply is `blocked`: `code`, `source`, `params`, `changes`, `notes`.
+- `choices` gives the values each field of the block `code` (a code, or a whole key such as `_address_home`) may take, given the fields set in `value`, from the block's choices function. `doc`, optional, is the document it's in, for a function that reads the project's files. The reply is `choices`: `code`, `fields` (`{name: {"choices": [{"value", "label"}], "note"}}`; a field not named isn't narrowed) and `error` (text, or null). A block without choices replies with no fields.
   `to` is a path, relative to the file's folder unless absolute. The reply has `old` and
   `new` (relative to the project), `path` and `changes`.
 - `inspect` renders the document once, to a temporary file, and reports its variables:
@@ -244,7 +245,7 @@ handled as in live mode: the daemon renders to a local preview copy (`"locked": 
 **Events.**
 
 ```json
-{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.46.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder", "partial_blocks"]}
+{"event": "ready", "protocol": 1, "app": "ym", "ymprint": "0.47.0", "watch": true, "features": ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder", "partial_blocks", "block_choices"]}
 {"event": "rendering", "id": 1, "source": "/work/note.yml", "trigger": null}
 {"event": "rendered", "id": 1, "ok": true, "source": "/work/note.yml", "pdf": "/work/note.pdf", "destination": "/work/note.pdf", "trigger": null, "ms": 31, "locked": false, "inputs": ["/work/values.yml"], "warnings": []}
 {"event": "rendered", "id": 1, "ok": false, "...": "...", "error": {"kind": "authoring", "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
@@ -300,7 +301,7 @@ A
 re-render caused by watching has no `id`, and its `trigger` names the file that changed.
 `features` in `ready` lists what this ymprint's daemon does beyond 0.21's (`text`,
 `block_occurrence`, `project`, `add`, `build`, `remove`, `rename`; `inspect` and
-`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0; `underlay`, the `pdf` and `underlay` requests and drawings over a PDF page, since 0.36.0; `init` and `partial`, those requests, since 0.39.0; `add_data`, `"data"` in an `add` request, since 0.41.0; `conditional`, the `_conditional` key, its errors and the blocks of the branch not taken counted as blocks, since 0.43.1; `project_path`, the document's project root importable during renders and inspections, its modules imported afresh each time, since 0.44.0; `rename_folder`, a folder in a `rename` request, since 0.45.0; `partial_blocks`, `_blocks` in the project config and `"blocks"` in a `project` reply, since 0.46.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
+`any_folder` since 0.25.2; `slides` since 0.27.0; `nested_frame`, a `_frame` anywhere in a slide's content, since 0.28.0; `page`, the page on each `rendered` event, since 0.29.0; `drawing`, the `_drawing` block, since 0.30.0; `add_partial`, `"partial"` in an `add` request, since 0.34.0; `render_report`, `"report"` on a `render`, and `outputs`, each block's outputs in a report, since 0.35.0; `underlay`, the `pdf` and `underlay` requests and drawings over a PDF page, since 0.36.0; `init` and `partial`, those requests, since 0.39.0; `add_data`, `"data"` in an `add` request, since 0.41.0; `conditional`, the `_conditional` key, its errors and the blocks of the branch not taken counted as blocks, since 0.43.1; `project_path`, the document's project root importable during renders and inspections, its modules imported afresh each time, since 0.44.0; `rename_folder`, a folder in a `rename` request, since 0.45.0; `partial_blocks`, `_blocks` in the project config and `"blocks"` in a `project` reply, since 0.46.0; `block_choices`, the `choices` request and choices checked at render, since 0.47.0), so an editor can tell. Messages are ASCII-only JSON, so they read the same through any pipe encoding.
 
 ## `ym build`
 

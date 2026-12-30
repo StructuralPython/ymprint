@@ -153,7 +153,7 @@ class LazyBlock:
         return self._convert
 
     # Options a converter declares as attributes. Reading one imports the plugin.
-    _FORWARDED = frozenset({"raw_value", "ym_schema"})
+    _FORWARDED = frozenset({"raw_value", "ym_schema", "ym_choices"})
 
     def __getattr__(self, name: str) -> Any:
         if name in LazyBlock._FORWARDED:
