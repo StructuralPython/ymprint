@@ -177,6 +177,64 @@ docstring: each field's `description`, whether it's required, and its default. A
 block declares one with the attribute `beam_block.ym_schema = BeamParams` (see
 [Installed blocks](../reference/api.md#plugin-blocks)).
 
+### Choices that depend on other fields
+
+A field can offer a list of values that depends on the fields set before it: a
+region list for the chosen country, the sizes a chosen product comes in, the rooms on a
+chosen floor. Pass `choices=` a function that takes the block's value, as written, and
+returns the values each field may take:
+
+```python
+from typing import Optional
+
+REGIONS = {
+    "Canada": [("AB", "Alberta"), ("BC", "British Columbia"), ("ON", "Ontario")],
+    "United States": [("CA", "California"), ("WA", "Washington")],
+}
+
+class Address(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    country: Optional[str] = None
+    region: Optional[str] = None
+    street: str = ""
+
+def address_choices(value: dict) -> dict:
+    out = {"country": list(REGIONS)}
+    if value.get("country") in REGIONS:
+        out["region"] = [{"value": code, "label": name} for code, name in REGIONS[value["country"]]]
+    else:
+        out["region"] = {"choices": [], "note": "Pick a country first"}
+    return out
+
+
+@app.block("_address", schema=Address, choices=address_choices)
+def address_block(block_key, block_value: Address, context):
+    ...
+```
+
+For each field it names, the function gives a list of values, each one plain or
+`{"value": ..., "label": ...}` (the label is what an editor shows), or
+`{"choices": [], "note": "..."}` for a field that has nothing to pick yet, and why. A
+field it doesn't name isn't narrowed: its schema alone applies.
+
+- **In an editor:** [YmStudio](editor-support.md) asks for the choices each time a field
+  of the card changes, and shows each narrowed field as a list of those values only. A
+  value that an earlier change has left out is marked on the card.
+- **At render:** ymprint calls the same function with the value (after `$var`
+  substitution) and stops with an error naming the choices when a field holds
+  something else:
+
+  ```text
+  Block '_address': region: 'BC' isn't one of its choices: California, Washington.
+  ```
+
+Values match a choice when they're equal or read the same, so `14` matches `"14"`.
+To read choices from the project's files, take a second argument: a
+`ymprint.choices.ChoicesContext`, with the document's folder (`base_dir`) and the
+project's root (`project_root`). A plugin block sets the attribute
+`address_block.ym_choices = address_choices`. The function runs each time a field
+changes in the editor, so keep it quick: read files once and keep what you read.
+
 Each application starts from its own **copy** of the built-in blocks, so blocks you
 register never leak into `ym` or into another application. To replace a built-in
 block, pass `override=True`. Registering a code that already exists otherwise raises

@@ -41,6 +41,11 @@ Requests (``id`` is optional and echoed back in the reply)::
         make the partial a block of its project, as `ymproj block` does
         ("partial_blocks"); "remove": "_beamcheck" (and any "path" in the
         project) takes a block out
+    {"id": 15, "cmd": "choices", "code": "_address", "value": {"country": "Canada"}, "doc": "note.yml"}
+        the values each field of the block may take, given the fields set in
+        "value", from the block's choices function ("block_choices"); "code"
+        may be the whole key (`_address_home`); "doc" (optional) is where the
+        block is, for a function that reads the project's files
     {"cmd": "quit"}
 
 Events::
@@ -56,6 +61,9 @@ Events::
     {"event": "rendered", "ok": false, ..., "error": {"kind": "authoring",
      "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
     {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...], "blocks": [...]}  # blocks: "partial_blocks"
+    {"event": "choices", "id": 15, "code": "_address", "fields": {"province": {"choices":
+     [{"value": "AB", "label": "Alberta"}, ...], "note": null}}, "error": null}  # fields not
+                                                 # named are not narrowed; "error": as text
     {"event": "initialized", "id": 12, "config": "...", "copied": [...]}
     {"event": "partial", "id": 13, "partials": [...], "error": null, "path": "...", "params": [...],
      "needs": [...], "creates": [...], ...}   # "error": a partial that can't be read, as text
@@ -110,7 +118,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder", "partial_blocks"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder", "partial_blocks", "block_choices"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -336,6 +344,8 @@ class Daemon:
             elif cmd == "rename":
                 with in_project(request):
                     self.send({"event": "renamed", "id": request_id, **rename_document(self.app, request)})
+            elif cmd == "choices":
+                self.send({"event": "choices", "id": request_id, **block_choices(self.app, request)})
             elif cmd == "block":
                 with in_project(request):
                     self.send({"event": "blocked", "id": request_id, **block_partial(self.app, request)})
@@ -607,6 +617,46 @@ def block_partial(app: "Ymprint", request: dict) -> dict:
         "code": result.code, "source": result.data_name, "params": list(result.params),
         "changes": list(result.changes), "notes": list(result.notes),
     }
+
+
+def block_choices(app: "Ymprint", request: dict) -> dict:
+    """
+    The choices of each field of the block 'code' (a code or a whole key), given
+    the fields set in 'value'. A block without choices has none; a problem working
+    them out is returned as 'error', for the editor to show on the card.
+    """
+    from ..blocks.registry import parse_block_key
+    from ..choices import ChoicesContext, choices_function, field_choices
+    from ..errors import BlockError
+
+    key = request.get("code")
+    parsed = parse_block_key(key) if isinstance(key, str) else None
+    if parsed is None:
+        raise ValueError("a choices request needs 'code': the block, e.g. _address")
+    code = parsed[0]
+    convert = app.render_blocks().get(code)
+    if convert is None:
+        return {"code": code, "fields": {}, "error": f"There's no block {code!r}."}
+    try:
+        fn = choices_function(convert)
+    except BlockError as exc:  # a plugin that fails to load
+        return {"code": code, "fields": {}, "error": str(exc)}
+    if fn is None:
+        return {"code": code, "fields": {}, "error": None}
+    where = ChoicesContext()
+    doc = request.get("doc")
+    if isinstance(doc, str) and doc:
+        base = Path(doc).expanduser().absolute().parent
+        try:
+            root = app.project_root(base)
+        except Exception:  # noqa: BLE001 - a document outside any project
+            root = None
+        where = ChoicesContext(base, root)
+    try:
+        found = field_choices(str(key), fn, request.get("value"), where)
+    except BlockError as exc:
+        return {"code": code, "fields": {}, "error": str(exc)}
+    return {"code": code, "fields": {name: f.as_json() for name, f in found.items()}, "error": None}
 
 
 def rename_document(app: "Ymprint", request: dict) -> dict:

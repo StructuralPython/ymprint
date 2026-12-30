@@ -37,8 +37,8 @@ Ymprint(
 | Member | Description |
 | --- | --- |
 | `blocks` | This application's `BlockRegistry`. |
-| `register_block(code, convert, *, override=False, schema=None)` | Adds a block. `schema` declares its value (see [`BlockRegistry`](#blockregistry)). |
-| `@block(code, *, override=False, schema=None)` | Decorator form of `register_block`. |
+| `register_block(code, convert, *, override=False, schema=None, choices=None)` | Adds a block. `schema` declares its value and `choices` the values its fields may take (see [`BlockRegistry`](#blockregistry)). |
+| `@block(code, *, override=False, schema=None, choices=None)` | Decorator form of `register_block`. |
 | `render_blocks()` | The blocks a render uses: `blocks`, plus each installed plugin block whose code isn't in `blocks` (with `plugin_blocks=True`). |
 | `json_schema()` | A JSON Schema (draft 2020-12) for the application's documents, built from `render_blocks()`. See [Document schema](../guide/custom-applications.md#document-schema). |
 | `@before_render` | Registers `fn(event)` to run before every render. |
@@ -145,8 +145,8 @@ A mapping of block codes to converter functions.
 
 | Member | Description |
 | --- | --- |
-| `register(code, convert, *, override=False, schema=None)` | Adds a block. Raises `ValueError` for an invalid or reserved code, and `BlockExistsError` for a duplicate unless `override=True`. |
-| `@block(code, *, override=False, schema=None)` | Decorator form of `register`. |
+| `register(code, convert, *, override=False, schema=None, choices=None)` | Adds a block. Raises `ValueError` for an invalid or reserved code, and `BlockExistsError` for a duplicate unless `override=True`. |
+| `@block(code, *, override=False, schema=None, choices=None)` | Decorator form of `register`. |
 | `get(code)` | The converter for `code`, or `None`. |
 | `codes()` | The registered codes. |
 | `copy()` | An independent copy. |
@@ -159,6 +159,7 @@ Two attributes on a converter change how it is called:
 | Attribute | Effect |
 | --- | --- |
 | `convert.ym_schema = Model` | Declares the value's shape: a Pydantic model or any type Pydantic validates. The value is validated after `$var` substitution and passed as the validated value (a `Model` instance); a mismatch raises a `BlockError` listing each problem. It also feeds `Ymprint.json_schema()`. `schema=` on `register` sets it. |
+| `convert.ym_choices = fn` | The values each field may take, given the others: `fn(value)` or `fn(value, where)` returns `{field: [values]}` (see [Choices that depend on other fields](../guide/custom-applications.md#choices-that-depend-on-other-fields)). A render checks each field against them; editors ask for them through the daemon's `choices` request. The block's schema gets `"x-ym-choices": true`. `choices=` on `register` sets it. |
 | `convert.raw_value = True` | The value is passed as written, without `$var` substitution. |
 
 Reserved codes, which are handled by YMPrint itself: `_ul`, `_ol`, `_textstyle`, `_slide`,

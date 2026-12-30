@@ -52,7 +52,7 @@ class BlockRegistry:
             self.register(code, convert)
 
     def register(self, code: str, convert: BlockConverter, *, override: bool = False,
-                 schema: Any = None) -> None:
+                 schema: Any = None, choices: Optional[Callable[..., Any]] = None) -> None:
         """
         Returns None. Adds a block to the registry.
 
@@ -81,6 +81,11 @@ class BlockRegistry:
             substitution, and passes the converter the validated value (a model
             instance for a model). It also describes the block in the document
             JSON Schema (`Ymprint.json_schema()`).
+        'choices': a function that returns the values each field may take,
+            worked out from the fields already set: choices(value) -> {field:
+            [values]}. Stored as `convert.ym_choices`. Editors ask for it as the
+            fields change, and a render checks each value against it. See
+            ymprint.choices.
         """
         if not isinstance(code, str) or not BLOCK_CODE_PATTERN.match(code):
             raise ValueError(
@@ -97,13 +102,17 @@ class BlockRegistry:
             )
         if schema is not None:
             convert.ym_schema = schema
+        if choices is not None:
+            if not callable(choices):
+                raise TypeError(f"The choices for block {code!r} must be a function, not {type(choices).__name__}.")
+            convert.ym_choices = choices
         self._blocks[code] = convert
 
-    def block(self, code: str, *, override: bool = False,
-              schema: Any = None) -> Callable[[BlockConverter], BlockConverter]:
+    def block(self, code: str, *, override: bool = False, schema: Any = None,
+              choices: Optional[Callable[..., Any]] = None) -> Callable[[BlockConverter], BlockConverter]:
         """Decorator form of register()."""
         def decorator(convert: BlockConverter) -> BlockConverter:
-            self.register(code, convert, override=override, schema=schema)
+            self.register(code, convert, override=override, schema=schema, choices=choices)
             return convert
         return decorator
 
