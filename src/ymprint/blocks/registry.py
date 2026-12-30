@@ -27,7 +27,7 @@ def parse_block_key(key) -> Optional[tuple[str, Optional[str]]]:
 # the story is built. A block may not take one of these codes.
 RESERVED_CODES = frozenset({
     "_ul", "_ol", "_textstyle", "_slide", "_frame", "_include", "_content",
-    "_vars", "_style", "_doc", "_tablestyle", "_data", "_export", "_conditional",
+    "_vars", "_style", "_doc", "_tablestyle", "_data", "_export", "_conditional", "_blocks",
 })
 
 BLOCK_CODE_PATTERN = re.compile(r"^_[a-zA-Z0-9]+$")

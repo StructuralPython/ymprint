@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import shlex
 import subprocess
 import sys
@@ -480,6 +481,52 @@ def build_project_cli(ym_app: "Ymprint", name: Optional[str] = None, *, render_c
         console.print(f"Renamed {escape(result.old)} to {escape(result.new)}.")
         for change in result.changes:
             console.print(f"{escape(config.name)}: {escape(change)}.")
+        for note in result.notes:
+            console.print(f"[yellow]{escape(note)}[/yellow]")
+
+    @cli.command(name="block")
+    def block(
+        partial: Annotated[Optional[str], typer.Argument(help="The partial (.yml) to make a block.")] = None,
+        code: Annotated[Optional[str], typer.Option("--code", "-c", help="The block's code, e.g. _beamcheck. Default: the file's name, without underscores.")] = None,
+        remove: Annotated[Optional[str], typer.Option("--remove", help="Take this block out of the project (its partial stays).")] = None,
+    ):
+        """
+        Make a partial a block of the project: `_beamcheck_b1: {span: 7.5}` in any
+        document then renders the partial with those values. Its `_vars` are the
+        block's fields. Without arguments, list the project's blocks.
+        """
+        from ..partial_blocks import config_blocks
+        from ..partials import catalog_for
+        from ..scaffold import add_block, remove_block
+
+        console = _console()
+        start = absolute(pathlib.Path(partial)).parent if partial else pathlib.Path.cwd()
+        config = require_project(console, start)
+        try:
+            if remove:
+                result = remove_block(ym_app, config, remove)
+            elif partial:
+                source = absolute(pathlib.Path(partial))
+                chosen = code or "_" + re.sub(r"[^A-Za-z0-9]", "", source.stem)
+                result = add_block(ym_app, config, source, chosen)
+            else:
+                blocks = config_blocks([config], catalog_for(config.parent))
+                if not blocks:
+                    console.print("No blocks yet. `ymproj block partials/beam_check.yml` makes one.")
+                for found_code, found in blocks.items():
+                    try:
+                        params = [n for n in found.ym_schema.model_fields if n != "vars"]
+                        console.print(f"{found_code}  from {found.data_name} ({escape(str(found.partial_path().relative_to(config.parent)))}): {', '.join(params) or 'no parameters'}")
+                    except Exception as exc:  # noqa: BLE001
+                        console.print(f"{found_code}  from {found.data_name}: [red]{escape(str(exc))}[/red]")
+                return
+        except (ScaffoldError, YmprintAuthoringError, OSError) as exc:
+            _fail(console, str(exc))
+        for change in result.changes:
+            console.print(f"{escape(config.name)}: {escape(change)}.")
+        if partial and not remove:
+            params = ", ".join(f"{p}: …" for p in result.params)
+            console.print(f"Use it in a document as `- {result.code}_b1: {{{params}}}`; its results are then b1.<name>.")
         for note in result.notes:
             console.print(f"[yellow]{escape(note)}[/yellow]")
 

@@ -263,6 +263,14 @@
   "pages": 1,
   "status": "rendered"
  },
+ "guide-partials-8": {
+  "status": "skipped",
+  "why": "a project config; it draws nothing"
+ },
+ "guide-partials-9": {
+  "pages": 1,
+  "status": "rendered"
+ },
  "guide-pdf-backgrounds-1": {
   "pages": 1,
   "status": "rendered"

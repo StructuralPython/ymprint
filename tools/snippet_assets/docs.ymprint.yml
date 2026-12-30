@@ -7,3 +7,5 @@ _data:
   load_schedule: data/load_schedule.csv
   beam_check: partials/beam_check.yml
   beam_calc: calcs/beam_moment.py
+_blocks:
+  _beamcheck: beam_check

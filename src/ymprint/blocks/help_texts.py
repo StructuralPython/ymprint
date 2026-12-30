@@ -201,6 +201,12 @@ HELP_TEXTS: dict[str, dict] = {
         ],
         "example": "_data:\n  design: 4-design/design.yml\n  frame:\n    from: 3-analysis/frame.py",
     },
+    "_blocks": {
+        "kind": "key",
+        "summary": "Project config only: new blocks made from partials. Each code names a partial by its _data name; the partial's _vars become the block's fields.",
+        "keys": [],
+        "example": "_blocks:\n  _beamcheck: beam_check",
+    },
     "_export": {
         "kind": "key",
         "summary": "Values this document hands to others, evaluated after its content is built.",

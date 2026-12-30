@@ -262,8 +262,92 @@ So the same partial fits at any depth. See [Heading levels](#heading-levels). He
 comments in an `_hc` calculation continue the same way (see
 [Calc headings](../reference/blocks.md#calc-headings)).
 
+(blocks-made-from-partials)=
+## Blocks made from partials
+
+A partial used in many documents can become a block of its own: `_beamcheck` in place of
+`_include: beam_check`. Its `_vars` become the block's fields, so an editor offers each
+one with its default and note, and a misspelt name is an error rather than ignored.
+Name it in the project config's `_blocks`, by the partial's `_data` name:
+
+<!-- snippet: skip a project config; it draws nothing -->
+```yaml
+# project.ymprint.yml
+_data:
+  beam_check: partials/beam_check.yml
+_blocks:
+  _beamcheck: beam_check
+```
+
+`ymproj block partials/beam_check.yml` writes both entries (`--code` picks another code).
+In YmStudio, **Use as block** on a partial in the project pane does the same. Then use it
+as any block:
+
+```yaml
+Beam B01:
+  - _beamcheck_b1:
+      span: 7.5
+      w: 14.2
+  - "The block's moment, as computed: {{ b1.M_f }}"
+```
+
+```{image} /_static/snippets/guide-partials-9.png
+:alt: The snippet above, rendered by ymprint
+:class: ym-snippet-shot
+:width: 636px
+```
+
+How the partial becomes a block:
+
+| In the partial | In the block |
+| --- | --- |
+| each `_vars` name | a field |
+| its default | the field's default. With no default (`w: ~`), the field is required. |
+| its comment (`# kN/m, the factored load`) | the field's description, shown by editors |
+| the comment at the top of the file | the block's description |
+| its content | what the block renders, at the block's heading level and text style |
+
+A block always runs in its own scope, like an `_include` with a `namespace`. Its id is
+the namespace: after `_beamcheck_b1`, the names the partial created are `b1.M_f` and so
+on. Without an id (`_beamcheck: …`), they are dropped, so two blocks never overwrite each
+other's names. The id must be a valid name: `_beamcheck_b1`, not `_beamcheck_1`.
+
+- `vars:` takes the parameters from a mapping, as `_include`'s does
+  ([Parameters from a mapping](#partial-vars)), and values written beside it win:
+  `_beamcheck_b2: {vars: $b02, w: 10}`. So a partial with a parameter named `vars` can't
+  be a block.
+- A block with nothing under it (`- _beamcheck_b3:`) takes every default.
+- Values aren't checked against the default's type, so `span: $L` works when `L` is a
+  units quantity. The schema still gives the type to editors.
+- A block's code can't be one that ymprint or an installed plugin already has.
+- If the partial is missing, only the documents that use the block fail.
+- `ym schema --project` and the project's schema file include the blocks.
+
+`_blocks` belongs in the project config. A document can't declare blocks.
+
+### Sharing blocks across projects
+
+A plugin package can ship partials as blocks for every project that installs it. Make
+each one with `partial_block` and name it under the `ymprint.blocks` entry point, as any
+[plugin block](../reference/api.md#plugin-blocks):
+
+```python
+# my_checks/blocks.py
+from importlib.resources import files
+from ymprint import partial_block
+
+beam_check = partial_block(files("my_checks") / "beam_check.yml", code="_beamcheck")
+```
+
+```toml
+[project.entry-points."ymprint.blocks"]
+_beamcheck = "my_checks.blocks:beam_check"
+```
+
+An application can register one too: `app.register_block("_beamcheck", partial_block(path))`.
+
 ## `ym live` and `ym build`
 
 The partial and every file it reads (its `_data`, JSON, images, `_hc` `.py` files) are
-inputs of the document. `ym live` re-renders when any of them changes, and `ym build`
+inputs of the document, whether it is included or used as a block. `ym live` re-renders when any of them changes, and `ym build`
 rebuilds the document.

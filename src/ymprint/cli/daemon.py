@@ -37,6 +37,10 @@ Requests (``id`` is optional and echoed back in the reply)::
         what a partial takes and gives, found as the document's `_include`
         would find it (a `_data` name, or an absolute path); with no "name",
         only the names of the document's partials
+    {"id": 14, "cmd": "block", "path": "partials/beam_check.yml", "code": "_beamcheck"}
+        make the partial a block of its project, as `ymproj block` does
+        ("partial_blocks"); "remove": "_beamcheck" (and any "path" in the
+        project) takes a block out
     {"cmd": "quit"}
 
 Events::
@@ -51,7 +55,7 @@ Events::
      "report": {"vars": [...], "blocks": [...], "templates": {...}, "error": null}}  # with "report": true
     {"event": "rendered", "ok": false, ..., "error": {"kind": "authoring",
      "type": "BlockError", "message": "...", "text": "...", "block": "_p"}}
-    {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...]}
+    {"event": "project", "id": 4, "root": "...", "config": "...", "steps": [...], "sources": [...], "blocks": [...]}  # blocks: "partial_blocks"
     {"event": "initialized", "id": 12, "config": "...", "copied": [...]}
     {"event": "partial", "id": 13, "partials": [...], "error": null, "path": "...", "params": [...],
      "needs": [...], "creates": [...], ...}   # "error": a partial that can't be read, as text
@@ -106,7 +110,7 @@ if TYPE_CHECKING:
 
 PROTOCOL = 1
 # What this daemon can do beyond protocol 1's first release (ymprint 0.21).
-FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder"]
+FEATURES = ["text", "block_occurrence", "project", "add", "build", "remove", "rename", "inspect", "any_folder", "slides", "nested_frame", "page", "drawing", "add_partial", "render_report", "outputs", "underlay", "init", "partial", "add_data", "conditional", "project_path", "rename_folder", "partial_blocks"]
 
 # Seconds between polls of the watched files.
 POLL_INTERVAL = 0.25
@@ -332,6 +336,9 @@ class Daemon:
             elif cmd == "rename":
                 with in_project(request):
                     self.send({"event": "renamed", "id": request_id, **rename_document(self.app, request)})
+            elif cmd == "block":
+                with in_project(request):
+                    self.send({"event": "blocked", "id": request_id, **block_partial(self.app, request)})
             elif cmd == "build":
                 with in_project(request):
                     self.send({"event": "built", "id": request_id, **build_project(self.app, request, self.send, request_id)})
@@ -432,7 +439,33 @@ def project_info(app: "Ymprint", request: dict) -> dict:
             {"name": s.name, "origin": s.origin, "produced": s.produced, "exists": s.exists}
             for s in listing.sources
         ],
+        "blocks": _project_blocks(config),
     }
+
+
+def _project_blocks(config: Path) -> list[dict]:
+    """
+    The project's blocks made from partials (`_blocks`): code, `_data` name, the
+    partial's path and parameters, or the problem that keeps it from being used.
+    """
+    from ..partial_blocks import PartialBlockError, config_blocks
+    from ..partials import catalog_for
+
+    try:
+        blocks = config_blocks([config], catalog_for(config.parent))
+    except PartialBlockError as exc:
+        return [{"code": None, "source": None, "path": None, "params": [], "problem": str(exc)}]
+    found = []
+    for code, block in blocks.items():
+        entry = {"code": code, "source": block.data_name, "path": None, "params": [], "problem": None}
+        try:
+            entry["path"] = str(block.partial_path())
+            fields = block.ym_schema.model_fields
+            entry["params"] = [name for name in fields if name != "vars"]
+        except Exception as exc:  # noqa: BLE001 - reported, not raised: the pane shows it
+            entry["problem"] = str(exc)
+        found.append(entry)
+    return found
 
 
 def init_project(app: "Ymprint", request: dict) -> dict:
@@ -552,6 +585,27 @@ def remove_document(app: "Ymprint", request: dict) -> dict:
         "readers": list(result.readers),
         "notes": list(result.notes),
         "deleted": deleted,
+    }
+
+
+def block_partial(app: "Ymprint", request: dict) -> dict:
+    """Makes the partial 'path' the block 'code' of its project, or takes the block 'remove' out."""
+    from ..scaffold import add_block, remove_block
+
+    source = _start(request)
+    config = _project_config(source)
+    if config is None:
+        raise ValueError(f"{source} is not in a project")
+    if request.get("remove"):
+        result = remove_block(app, config, str(request["remove"]))
+    else:
+        code = request.get("code")
+        if not isinstance(code, str) or not code:
+            raise ValueError("a block needs 'code': its name, e.g. _beamcheck")
+        result = add_block(app, config, source, code)
+    return {
+        "code": result.code, "source": result.data_name, "params": list(result.params),
+        "changes": list(result.changes), "notes": list(result.notes),
     }
 
 

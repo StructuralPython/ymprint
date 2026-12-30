@@ -78,10 +78,33 @@ def _is_include_key(key) -> bool:
 
 def build_include(key: str, value: Any, context: dict, level: int, current_style: str, top: bool) -> list:
     """Returns the flowables of the partial that `_include` 'value' names."""
-    from .story_builder import build_story
-
     options = include_options(key, value)
     path = resolve_partial(key, options["path"], context)
+    _content, _local, defaults = load_partial(key, path, context)
+    # `$var` values become the variable's object, as in a block's value.
+    given = retrieve_block_variables(options.get("with") or {}, context)
+    # `with` wins over `vars`, which wins over the partial's `_vars` defaults.
+    parameters = {**parameters_from_vars(key, options.get("vars"), defaults, context), **given}
+    namespace = options.get("namespace")
+    return include_partial(
+        key, path, parameters, context, level, current_style, top,
+        namespace=namespace, scoped=namespace is not None,
+    )
+
+
+def include_partial(
+    key: str, path: pathlib.Path, parameters: dict, context: dict, level: int, current_style: str, top: bool,
+    *, namespace: Optional[str] = None, scoped: bool = False,
+) -> list:
+    """
+    Builds the partial at 'path' (from resolve_partial) with 'parameters' over its
+    `_vars` defaults, and returns its flowables. Not 'scoped', it runs in the
+    document's own variables. 'scoped', it runs in a copy of them, and what it
+    creates goes to `_vars[namespace]` ('namespace' given) or is dropped (None).
+    `_include` and blocks made from partials (ymprint.partial_blocks) both use it.
+    """
+    from .story_builder import build_story
+
     stack: list[pathlib.Path] = context.setdefault(STACK_KEY, [])
     if path in stack:
         chain = " → ".join(p.name for p in [*stack, path])
@@ -90,11 +113,6 @@ def build_include(key: str, value: Any, context: dict, level: int, current_style
 
     parent_vars = context["vars"]
     catalog = child_catalog(context["data"], local_data, path, context)
-    namespace = options.get("namespace")
-    # `$var` values become the variable's object, as in a block's value.
-    given = retrieve_block_variables(options.get("with") or {}, context)
-    # `with` wins over `vars`, which wins over the partial's `_vars` defaults.
-    parameters = {**parameters_from_vars(key, options.get("vars"), defaults, context), **given}
     local_names = set(catalog.sources) - set(context["data"].sources)
     clashes = sorted(set(defaults) & local_names)
     if clashes:
@@ -105,7 +123,7 @@ def build_include(key: str, value: Any, context: dict, level: int, current_style
 
     stack.append(path)
     try:
-        if namespace is None:
+        if not scoped:
             with _shared_scope(parent_vars, catalog, defaults, parameters):
                 with _swapped(context, base_dir=path.parent, data=catalog):
                     return build_story(content, context, level=level, current_style=current_style, top=top)
@@ -116,7 +134,8 @@ def build_include(key: str, value: Any, context: dict, level: int, current_style
         scope[YM_VAR] = _ym_with(parent_vars, catalog)
         with _swapped(context, base_dir=path.parent, data=catalog, vars=scope):
             story = build_story(content, context, level=level, current_style=current_style, top=top)
-        parent_vars[namespace] = scope_results(scope, before)
+        if namespace is not None:
+            parent_vars[namespace] = scope_results(scope, before)
         return story
     except YmprintAuthoringError as exc:
         # Keep the innermost chain: it is set first, as the error unwinds.
