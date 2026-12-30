@@ -291,3 +291,11 @@ def test_the_daemon_makes_and_removes_a_block(tmp_path):
     assert events[2]["event"] == "error" and "already a block" in events[2]["message"]
     assert events[3]["event"] == "blocked"
     assert "_blocks" not in (root / "proj.ymprint.yml").read_text()
+
+
+def test_ymproj_block_refuses_a_data_file(tmp_path, monkeypatch):
+    root = tmp_path / "proj"
+    write(root / "proj.ymprint.yml", "_build:\n  documents: []\n")
+    write(root / "loads.yml", "floor: {D: 2.4, L: 1.9}\n")
+    result = ymproj(["block", "loads.yml"], root, monkeypatch)
+    assert result.exit_code != 0 and "doesn't look like a partial" in result.output

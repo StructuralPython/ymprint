@@ -1656,6 +1656,13 @@ def add_block(app: "Ymprint", config_path: pathlib.Path, partial: pathlib.Path, 
         raise ScaffoldError(f"{code} is already a block of this project, made from {blocks[code]}.")
     if not source.is_file():
         raise ScaffoldError(f"{source} is not a file")
+    from .partials import looks_like_partial
+
+    if not looks_like_partial(source):
+        raise ScaffoldError(
+            f"{source.name} doesn't look like a partial: a block is made from a .yml file with content "
+            "(a list, `_content`, or headings), usually with `_vars` for its parameters."
+        )
     relative = config.relative(source)
     try:
         info = describe(source)
