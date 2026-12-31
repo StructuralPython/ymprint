@@ -112,12 +112,13 @@ def _convert_block(block_key: str, block_value: YAML_Values, context: dict) -> l
             raise BlockError(block_key, f"Block {block_key!r}: {exc}") from exc
     # A block with choices (`convert.ym_choices`): each field's value must be one of
     # the choices its other fields leave, checked as written, before the schema.
-    from ..choices import ChoicesContext, check_choices, choices_function
+    from ..choices import ChoicesContext, check_choices, choices_function, schema_fields
 
     choices = choices_function(block_converter)
     if choices is not None:
         check_choices(block_key, choices, block_value_w_python_objects,
-                      ChoicesContext(context.get("base_dir"), context.get("project_root")))
+                      ChoicesContext(context.get("base_dir"), context.get("project_root")),
+                      schema_fields(block_converter))
     # A block that declares its value's shape (`convert.ym_schema`) gets the value
     # validated, as a model instance when the schema is a model.
     schema = getattr(block_converter, "ym_schema", None)

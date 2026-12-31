@@ -162,6 +162,13 @@ Two attributes on a converter change how it is called:
 | `convert.ym_choices = fn` | The values each field may take, given the others: `fn(value)` or `fn(value, where)` returns `{field: [values]}` (see [Choices that depend on other fields](../guide/custom-applications.md#choices-that-depend-on-other-fields)). A render checks each field against them; editors ask for them through the daemon's `choices` request. The block's schema gets `"x-ym-choices": true`. `choices=` on `register` sets it. |
 | `convert.raw_value = True` | The value is passed as written, without `$var` substitution. |
 
+`ymprint.choices.tree_choices(source, *, labels=None)` returns a ready-made choices
+function from nested data: `source` is a file name (looked for in the project's root,
+then the document's folder), a path, or a mapping. `labels` maps a field to
+`{value: label}` or to a file of it. Data in the wrong shape raises
+`ymprint.choice_tree.ChoicesDataError` (a `ValueError`) naming where. See
+[Ready-made: choices from nested data](../guide/custom-applications.md#ready-made-choices-from-nested-data).
+
 Reserved codes, which are handled by YMPrint itself: `_ul`, `_ol`, `_textstyle`, `_slide`,
 `_frame`, `_vars`, `_style`, `_doc`, `_tablestyle`, `_data`, `_export`.
 

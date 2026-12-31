@@ -325,6 +325,39 @@ other's names. The id must be a valid name: `_beamcheck_b1`, not `_beamcheck_1`.
 
 `_blocks` belongs in the project config. A document can't declare blocks.
 
+(choices-in-a-partial-block)=
+### Choices in a partial block
+
+A partial block's fields can offer only the values that fit the fields picked before
+them, as a [`tree_choices`](custom-applications.md#ready-made-choices-from-nested-data)
+block does in Python. Put the nested data under `_choices`, or name a file of it
+(relative to the partial):
+
+<!-- snippet: skip a partial; it draws nothing on its own -->
+```yaml
+# partials/address.yml
+# A mailing address.
+_vars:
+  country: ""
+  region: ""
+  city: ""
+_choices: places.yml
+_choices_labels:
+  region: {BC: British Columbia, ON: Ontario, WA: Washington}
+_content:
+  - "{{ city }}, {{ region }}, {{ country }}"
+```
+
+- `_choices` alternates field names and their choices: `country`, then each country,
+  then `region` under it, and so on. A choice can have several fields under it.
+- `_choices_labels` is optional. For each field, it maps a stored value to the label
+  an editor shows, or names a file of that mapping.
+- The fields in `_choices` must be `_vars` names.
+- In YmStudio, each of those fields becomes a list on the card that narrows as you pick.
+  At render, a value that isn't one of its choices is an error naming the choices.
+- A problem in `_choices` is reported where the block is used, not when the partial is
+  included with `_include`, which ignores `_choices`.
+
 ### Sharing blocks across projects
 
 A plugin package can ship partials as blocks for every project that installs it. Make
