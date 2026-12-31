@@ -180,7 +180,9 @@ so it never outlives the editor that started it.
   `{"type": "error", "text": ...}`. The block's `ms` is how long it ran.
 - `project` describes the project around a file or folder: its `root`, `config`, `steps`
   (each document and script, with `id`, `path`, `kind`, `origin`, and the `status` and
-  `reasons` a dry-run build gives) and `sources`. Outside any project, `root` is `null`.
+  `reasons` a dry-run build gives) and `sources` (each `_data` entry, with `name`, `origin`,
+  `produced`, `exists`, and `partial`: whether its file is shaped like content, a partial,
+  rather than data). Outside any project, `root` is `null`.
 - `add` creates and registers a document or script, as `ymproj add PATH` does (with the
   project's `_add` rules, and the add hooks of the application and of the project's `_hooks`), and replies with its `path`.
   `"partial": NAME` (or `true`, a name from the file's) adds a partial, as `--partial NAME` does, and

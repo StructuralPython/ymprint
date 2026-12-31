@@ -446,7 +446,7 @@ def project_info(app: "Ymprint", request: dict) -> dict:
             for step in listing.steps
         ],
         "sources": [
-            {"name": s.name, "origin": s.origin, "produced": s.produced, "exists": s.exists}
+            {"name": s.name, "origin": s.origin, "produced": s.produced, "exists": s.exists, "partial": s.partial}
             for s in listing.sources
         ],
         "blocks": _project_blocks(config),

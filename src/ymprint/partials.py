@@ -135,11 +135,36 @@ def describe(path: str | pathlib.Path, known: Iterable[str] = ()) -> PartialInfo
     return info
 
 
+def _is_block(item) -> bool:
+    """A block of content: a paragraph, or a mapping of one key (a `_code` block, or a heading over its content)."""
+    return isinstance(item, str) or (isinstance(item, dict) and len(item) == 1)
+
+
+def _is_blocks(value) -> bool:
+    return isinstance(value, list) and bool(value) and all(_is_block(i) for i in value)
+
+
+def looks_like_document(document) -> bool:
+    """
+    Whether parsed YAML is shaped like content (a partial or document) rather than
+    data: a list of blocks, a mapping with front matter (keys starting with "_",
+    such as `_vars` and `_content`), or headings over lists of blocks (a heading
+    may also hold a paragraph). Records, and lists beside other values, are data.
+    """
+    if isinstance(document, list):
+        return _is_blocks(document)
+    if not isinstance(document, dict) or not document:
+        return False
+    if any(str(k).startswith("_") for k in document):
+        return True
+    values = list(document.values())
+    return all(isinstance(v, str) or _is_blocks(v) for v in values) and any(_is_blocks(v) for v in values)
+
+
 def looks_like_partial(path: pathlib.Path) -> bool:
     """
     Whether a `_data` file is a partial rather than data: a .yml file (not a
-    project config) holding a list, or a mapping with `_vars`, `_content` or a
-    heading with content under it.
+    project config) shaped like content (looks_like_document).
     """
     path = pathlib.Path(path)
     if path.suffix.lower() not in PARTIAL_SUFFIXES or path.name.endswith(CONFIG_SUFFIX) or not path.is_file():
@@ -148,11 +173,7 @@ def looks_like_partial(path: pathlib.Path) -> bool:
         document = load_yaml_text(path.read_text(encoding="utf-8"), path)
     except Exception:  # noqa: BLE001 - not readable, so not offered
         return False
-    if isinstance(document, list):
-        return True
-    return isinstance(document, dict) and (
-        CONTENT_KEY in document or "_vars" in document or any(isinstance(v, list) for v in document.values())
-    )
+    return looks_like_document(document)
 
 
 def partials_in(catalog: DataCatalog) -> dict[str, pathlib.Path]:
