@@ -1933,6 +1933,8 @@ class ListedSource:
     origin: str
     produced: bool
     exists: bool
+    # Shaped like content (a partial, edited as a document) rather than data.
+    partial: bool = False
 
 
 @dataclass
@@ -1949,6 +1951,7 @@ def list_project(app: "Ymprint", config_path: pathlib.Path) -> ProjectListing:
     """The project's steps, with their status from a dry-run build, and its data sources."""
     from .build import Build, discover_steps
     from .fanout import render_specs
+    from .partials import looks_like_partial
 
     config_path = pathlib.Path(config_path).resolve()
     project = project_for(app, config_path)
@@ -1962,7 +1965,8 @@ def list_project(app: "Ymprint", config_path: pathlib.Path) -> ProjectListing:
     for name, source in catalog.sources.items():
         files = source.files()
         origin = ", ".join(rel(p) for p in source.producers) if source.producers else rel(source.path)
-        sources.append(ListedSource(name, origin, bool(source.producers), all(f.exists() for f in files)))
+        partial = not source.producers and source.path is not None and looks_like_partial(source.path)
+        sources.append(ListedSource(name, origin, bool(source.producers), all(f.exists() for f in files), partial))
 
     statuses: dict[str, tuple[str, list[str]]] = {}
     problem = None

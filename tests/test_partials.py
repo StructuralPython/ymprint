@@ -173,6 +173,20 @@ def test_which_data_are_partials(project):
     assert not looks_like_partial(project / "project.ymprint.yml")
 
 
+@pytest.mark.parametrize("text, partial", [
+    ("- Some text\n- _hc: x = 1\n", True),
+    ("_vars: {a: 1}\n_content: [text]\n", True),
+    ("Loads:\n  - Dead load.\n  - Tables:\n    - {Item: 1, Where: Kitchen}\nNotes: a paragraph\n", True),
+    # data: records, and lists beside other values (an extracted manufacturer table)
+    ("source: {document: Guide, pages: [17]}\nnotes: [Factored.]\njoists:\n  - {series: NI-20, depth: 241}\n", False),
+    ("- {series: NI-20, depth: 241}\n- {series: NI-40, depth: 302}\n", False),
+    ("sizes: [9.5, 11.875]\nnotes: [Dressed sizes.]\n", False),
+    ("factor: 1.5\n", False),
+])
+def test_partial_or_data_by_shape(tmp_path, text, partial):
+    assert looks_like_partial(write(tmp_path / "f.yml", text)) is partial
+
+
 def test_a_documents_own_data(project):
     document = write(project / "reports" / "r.yml", """
         _data:
@@ -289,3 +303,11 @@ def test_cli_bad_partial(project, app):
     result = run(app, project, "sign_off")
     assert result.exit_code == 1
     assert "syntax error" in result.output
+
+
+def test_the_daemon_says_which_sources_are_partials(project):
+    from ymprint.app import default_app
+    from ymprint.cli.daemon import project_info
+
+    sources = {s["name"]: s["partial"] for s in project_info(default_app, {"path": str(project)})["sources"]}
+    assert sources == {"beam_check": True, "sign_off": True, "loads": False, "settings": False}
