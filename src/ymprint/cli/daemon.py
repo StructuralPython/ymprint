@@ -626,7 +626,7 @@ def block_choices(app: "Ymprint", request: dict) -> dict:
     them out is returned as 'error', for the editor to show on the card.
     """
     from ..blocks.registry import parse_block_key
-    from ..choices import ChoicesContext, choices_function, field_choices
+    from ..choices import ChoicesContext, choices_function, field_choices, schema_fields
     from ..errors import BlockError
 
     key = request.get("code")
@@ -634,7 +634,13 @@ def block_choices(app: "Ymprint", request: dict) -> dict:
     if parsed is None:
         raise ValueError("a choices request needs 'code': the block, e.g. _address")
     code = parsed[0]
+    doc = request.get("doc")
     convert = app.render_blocks().get(code)
+    if convert is None and isinstance(doc, str) and doc:
+        # A block the document's project makes from a partial (`_blocks`).
+        from ..partial_blocks import project_blocks
+
+        convert = project_blocks(Path(doc).expanduser().absolute().parent).get(code)
     if convert is None:
         return {"code": code, "fields": {}, "error": f"There's no block {code!r}."}
     try:
@@ -644,7 +650,6 @@ def block_choices(app: "Ymprint", request: dict) -> dict:
     if fn is None:
         return {"code": code, "fields": {}, "error": None}
     where = ChoicesContext()
-    doc = request.get("doc")
     if isinstance(doc, str) and doc:
         base = Path(doc).expanduser().absolute().parent
         try:
@@ -653,7 +658,7 @@ def block_choices(app: "Ymprint", request: dict) -> dict:
             root = None
         where = ChoicesContext(base, root)
     try:
-        found = field_choices(str(key), fn, request.get("value"), where)
+        found = field_choices(str(key), fn, request.get("value"), where, schema_fields(convert))
     except BlockError as exc:
         return {"code": code, "fields": {}, "error": str(exc)}
     return {"code": code, "fields": {name: f.as_json() for name, f in found.items()}, "error": None}

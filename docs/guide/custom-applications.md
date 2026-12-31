@@ -228,7 +228,64 @@ field it doesn't name isn't narrowed: its schema alone applies.
   Block '_address': region: 'BC' isn't one of its choices: California, Washington.
   ```
 
-Values match a choice when they're equal or read the same, so `14` matches `"14"`.
+(ready-made-choices-from-nested-data)=
+#### Ready-made: choices from nested data
+
+When each list follows from the picks above it, the function doesn't need writing.
+`tree_choices` makes one from nested data in a file (or a mapping):
+
+```python
+from ymprint.choices import tree_choices
+
+@app.block("_address", schema=Address, choices=tree_choices("places.yml"))
+def address_block(block_key, block_value: Address, context):
+    ...
+```
+
+<!-- snippet: skip data for tree_choices; it draws nothing -->
+```yaml
+# places.yml
+country:
+  Canada:
+    region:
+      British Columbia:
+        city: [Vancouver, Victoria, Kelowna]
+        business_unit: &units [Sales, Service]
+      Ontario:
+        city: [Toronto, Ottawa]
+        business_unit: *units
+  United States:
+    region:
+      Washington:
+        city: [Seattle, Spokane]
+```
+
+The data alternates field names and their choices. There are no other keys:
+
+- Under a field, each key is one of its choices. A plain list is choices with nothing
+  under them.
+- Under a choice, each key is a field that depends on it. A choice can have several
+  (`city` and `business_unit` above).
+- A field lists the choices under whatever is picked above it. Until that's picked, it
+  has none, and the card says what to pick first (`Pick the country, then the region.`).
+  A field that the picked branch doesn't have has none for it (`There are none for
+  Washington.`).
+- What the data holds is what gets written and shown. To store a short code and show a
+  name, pass labels by field: `tree_choices("places.yml", labels={"region":
+  "regions.yml"})`, where `regions.yml` maps `BC: British Columbia`. A mapping works in
+  place of either file.
+- Lists shared by several branches can use YAML anchors (`&units`, `*units`).
+
+A file name is looked for in the project's root, then in the document's folder, and the
+file is read again whenever it changes. The field names must be fields of the block's
+schema. A choices function that names a field the block doesn't have is an error.
+A partial used as a block can declare the same data with
+[`_choices`](partials.md#choices-in-a-partial-block).
+
+#### How values match
+
+Values match a choice when they're equal or read the same, so `14` matches `"14"`. An
+empty value (`""` or `~`) is not picked yet, so it is never wrong.
 To read choices from the project's files, take a second argument: a
 `ymprint.choices.ChoicesContext`, with the document's folder (`base_dir`) and the
 project's root (`project_root`). A plugin block sets the attribute

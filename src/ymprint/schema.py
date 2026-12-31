@@ -193,6 +193,9 @@ def block_value_schema(code: str, convert: Any, defs: dict) -> tuple[dict, str]:
         doc = inspect.getdoc(convert)
         if doc and "description" not in schema:
             schema["description"] = doc
+        if getattr(convert, "ym_choices", None) is not None:
+            # An editor asks the daemon for this block's choices as its fields change.
+            schema["x-ym-choices"] = True
         partial = getattr(convert, "partial_path", None)
         if callable(partial):
             schema["x-ym-partial"] = str(partial())
@@ -200,9 +203,6 @@ def block_value_schema(code: str, convert: Any, defs: dict) -> tuple[dict, str]:
                 # `- _beamcheck_b1:` with nothing under it takes every default.
                 schema["type"] = ["object", "null"]
             return schema, "partial"
-        if getattr(convert, "ym_choices", None) is not None:
-            # An editor asks the daemon for this block's choices as its fields change.
-            schema["x-ym-choices"] = True
         return schema, "declared"
 
     scraped = _from_help_texts(code)
@@ -323,7 +323,7 @@ def _partial(schema: Any) -> Any:
 # Structural keys: handled by the story builder, not registered blocks.
 STRUCTURAL = ("_ul", "_ol", "_include", "_conditional", "_textstyle", "_slide", "_frame", "_content")
 # Keys only meaningful at the top of a document.
-FRONT_MATTER = ("_vars", "_doc", "_style", "_tablestyle", "_data", "_export")
+FRONT_MATTER = ("_vars", "_doc", "_style", "_tablestyle", "_data", "_export", "_choices", "_choices_labels")
 
 
 def document_schema(
@@ -370,6 +370,16 @@ def document_schema(
         "_vars": {"type": "object", "description": "Document variables, used as {{name}} and $name."},
         "_data": {"type": "object", "description": "Named data sources."},
         "_export": {"type": "object", "description": "Values exported from the document."},
+        "_choices": {
+            "type": ["object", "string"],
+            "description": "In a partial used as a block: the values its fields may take, as nested data "
+                           "(field, then its choices, then the fields under each choice) or a file of it.",
+        },
+        "_choices_labels": {
+            "type": "object",
+            "description": "In a partial with `_choices`: labels to show, as {field: {value: label}} "
+                           "or {field: file}.",
+        },
     }
 
     path_schema = _partial_path(partials or {})

@@ -250,6 +250,9 @@ def _relative(path: pathlib.Path, root: Optional[pathlib.Path]) -> str:
         return str(path)
 
 
+CHOICES_KEYS = ("_choices", "_choices_labels")
+
+
 def load_partial(key: str, path: pathlib.Path, context: dict) -> tuple[Any, Any, dict]:
     """
     Returns (content, `_data`, `_vars`) of the partial at 'path', as fresh copies.
@@ -278,10 +281,12 @@ def _parse_partial(key: str, path: pathlib.Path) -> tuple[Any, Any, dict]:
         if used:
             raise IncludeError(
                 f"{key}: the partial {path.name} uses {', '.join(used)}, which only a document "
-                "may use. A partial has content, and optionally `_data` and `_vars`."
+                "may use. A partial has content, and optionally `_data`, `_vars` and `_choices`."
             )
         local_data = data.pop("_data", None)
         defaults = data.pop("_vars", None) or {}
+        for key_ in CHOICES_KEYS:  # read by a block made from the partial, not rendered
+            data.pop(key_, None)
         if not isinstance(defaults, dict):
             raise IncludeError(f"{key}: `_vars` in the partial {path.name} must be a mapping.")
         if CONTENT_KEY in data:

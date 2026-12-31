@@ -126,7 +126,7 @@ def describe(path: str | pathlib.Path, known: Iterable[str] = ()) -> PartialInfo
     scan = _Scan({*known, *local, *(str(k) for k in defaults)})
     content: Any = document
     if isinstance(document, dict):
-        content = {k: v for k, v in document.items() if k not in ("_vars", "_data")}
+        content = {k: v for k, v in document.items() if k not in ("_vars", "_data", "_choices", "_choices_labels")}
         if list(content) == [CONTENT_KEY]:
             content = content[CONTENT_KEY]
     _walk(content, scan, path.parent, local, info)

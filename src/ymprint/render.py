@@ -221,6 +221,10 @@ def _run_render(
     source_data = load_source(event.source, data)
     register_fonts()
     export_declarations = source_data.pop("_export", None) if isinstance(source_data, dict) else None
+    if isinstance(source_data, dict):
+        # A partial rendered on its own: its `_choices` are for the block made from it.
+        source_data.pop("_choices", None)
+        source_data.pop("_choices_labels", None)
     document_vars = document_variables(event, source_data)
     catalog = document_vars.catalog
     project_root = document_vars[YM_VAR].project_root

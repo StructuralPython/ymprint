@@ -136,6 +136,8 @@ class PartialBlock:
         self._model: Optional[type[BaseModel]] = None
         self._stamp: Any = None
         self._error: Optional[str] = None
+        self._choices: Any = None
+        self._choices_stamp: Any = None
 
     # --- where the partial is ---------------------------------------------------
 
@@ -176,6 +178,22 @@ class PartialBlock:
         return self._model
 
     @property
+    def ym_choices(self):
+        """
+        The choices function from the partial's `_choices` (and `_choices_labels`),
+        or None when it has none. Read again whenever the partial changes.
+        """
+        try:
+            path = self.partial_path()
+            stamp = path.stat().st_mtime_ns
+        except (PartialBlockError, OSError):
+            return None
+        if stamp != self._choices_stamp:
+            self._choices = partial_choices(path)
+            self._choices_stamp = stamp
+        return self._choices
+
+    @property
     def __doc__(self) -> str:  # read by the schema, when the model has no description
         return f"{self.code}: a block made from a partial."
 
@@ -211,6 +229,60 @@ class PartialBlock:
 
     def __repr__(self) -> str:
         return f"PartialBlock({self.code!r}, {str(self.path or self.data_name)!r})"
+
+
+def partial_choices(path: pathlib.Path):
+    """
+    A choices function from the partial at 'path': `_choices` is nested data
+    (ymprint.choice_tree) or a file of it, and `_choices_labels` maps fields to
+    {value: label} or files of it. File names are relative to the partial. None
+    when the partial has no `_choices`. A `_choices` that can't be read gives a
+    function that reports why, so the block says so where it's used.
+    """
+    from .choice_tree import ChoicesDataError, tree_choices
+    from .yaml_loader import load_yaml
+
+    try:
+        front = load_yaml(path)
+    except Exception:  # noqa: BLE001 - reported when the partial is rendered
+        return None
+    if not isinstance(front, Mapping) or ("_choices" not in front and "_choices_labels" not in front):
+        return None
+
+    def relative(source: Any) -> Any:
+        return (path.parent / source).resolve() if isinstance(source, str) else source
+
+    try:
+        if "_choices" not in front:
+            raise ChoicesDataError(f"{path.name} has `_choices_labels` but no `_choices` for them to label.")
+        source = front["_choices"]
+        if not isinstance(source, (str, Mapping)):
+            raise ChoicesDataError(
+                f"`_choices` in {path.name} must be nested choices (a mapping) or the name of a file of them."
+            )
+        labels = front.get("_choices_labels") or {}
+        if not isinstance(labels, Mapping):
+            raise ChoicesDataError(
+                f"`_choices_labels` in {path.name} must map fields to labels (a mapping) or to a file of them."
+            )
+        where = f"`_choices` in {path.name}"
+        if isinstance(source, Mapping):
+            from .choice_tree import check_tree
+
+            source = check_tree(source, where)
+        bad = [f for f, given in labels.items() if not isinstance(given, (str, Mapping))]
+        if bad:
+            raise ChoicesDataError(
+                f"`_choices_labels` in {path.name}: {bad[0]} must be a mapping of values to labels, or a file of one."
+            )
+        return tree_choices(relative(source), labels={str(f): relative(g) for f, g in labels.items()})
+    except ChoicesDataError as exc:
+        error = exc
+
+        def failing(value, context=None):
+            raise error
+
+        return failing
 
 
 def partial_block(path: str | pathlib.Path | Traversable, *, code: str = "_partial") -> PartialBlock:
